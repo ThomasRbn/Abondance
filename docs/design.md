@@ -60,7 +60,7 @@ Text keeps a contrast ratio of at least 4.5:1. A status is never shown by color 
 - **Unknown dates** on high-risk products show an "Add date" button.
 - **Pantry cards** offer three answers of equal size: "I have it" in green, "Not enough" and "No" outlined.
 - **Cart progress** lists each item with a status icon and word: Added, Swapped, Searching, Waiting.
-- **Icons** are 24 px line icons with a 1.8 px stroke. No emoji.
+- **Icons** come from [Phosphor Icons](https://phosphoricons.com), regular weight, 24 px (18 to 22 px inside buttons). In code, use `@phosphor-icons/react`. No emoji.
 
 ## Still to design
 

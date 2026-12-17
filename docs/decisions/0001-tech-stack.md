@@ -29,6 +29,7 @@ Images are stored in a mounted folder by default.
 | Database access | Drizzle ORM |
 | Job queue | pg-boss |
 | UI | Tailwind CSS and shadcn/ui |
+| Icons | Phosphor Icons (`@phosphor-icons/react`) |
 | Authentication | Better Auth |
 | Translations | Paraglide |
 | Offline use and notifications | Service worker and Web Push |

@@ -28,7 +28,24 @@ This is the tiebreaker for every design decision.
 - **AI and online grocery shopping are optional.** Without them, manual entry, planning, the list and the pantry still work.
 - Everyone uses their own AI key and their own grocery account.
 - **No retailer or AI is imposed.** They go through connectors (section 5), and the rest of the app knows neither Leclerc nor Gemini.
-- One installation serves one household.
+- One installation serves one household. It can have several accounts, which share the same data, with no roles.
+
+### Language and region
+
+- The interface is written in English, with a French translation in the first version. All interface text is kept separate from the code, so other languages can be added.
+- Each account chooses its language, defaulting to the browser's.
+- Recipes keep the language they were written in and are never translated.
+- Units are metric. Currency and date format are settings, with the euro as the default currency.
+
+### Notifications
+
+- Web push notifications on the phone, with no extra app.
+- [ntfy](https://ntfy.sh) as an option, for self-hosters who already use it.
+
+### Portability
+
+- Recipes can be exported and imported as JSON, so nobody is locked in.
+- Importing from Mealie comes later (M6).
 
 ### Data
 
@@ -46,7 +63,7 @@ This is the tiebreaker for every design decision.
 ### Choose meals
 
 1. From a recipe, "Add to week" adds it without a date, with the default number of servings.
-2. They can then pick a day or change the number of servings.
+2. Any account in the household can then pick a day or change the number of servings.
 3. The shopping list updates itself.
 
 ### Shop
@@ -75,6 +92,10 @@ If the retailer has no connector, or it is broken, Abondance provides a prompt f
 3. "I cooked it" deducts the ingredients, with undo.
 
 ## 4. Business rules
+
+### Appliance settings
+
+A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Cookeo, oven...): temperature, speed, duration and program. For example: "100 °C, speed 2, 5 min".
 
 ### Quantities and units
 
@@ -194,11 +215,12 @@ Logical model, to be adapted to the chosen stack (#2).
 
 | Entity | Main content | Links |
 |---|---|---|
-| **User** | username, password hash | |
-| **Settings** | default servings, shopping preferences | active store |
+| **User** | username, password hash, language | |
+| **Settings** | default servings, shopping preferences, currency, date format | active store |
+| **Notification channel** | type (web push, ntfy), address, enabled | user |
 | **AI configuration** | task, provider, URL, model, fallback model, key reference | |
 | **Recipe** | title, servings, time, appliance, source, notes, favorite, status (to review, approved) | recipe ingredients, steps, photos |
-| **Step** | order, text, duration, appliance setting | recipe |
+| **Step** | order, text, appliance, temperature, speed, duration, program | recipe |
 | **Recipe ingredient** | order, original text, quantity, unit, optional | recipe, ingredient |
 | **Ingredient** | name, aisle, staple, estimated shelf life by location, real date required, restock threshold | synonyms, equivalences |
 | **Synonym** | name | ingredient |
@@ -225,7 +247,7 @@ Logical model, to be adapted to the chosen stack (#2).
 - Native iOS or Android app
 - Nutrition tracking and budget
 - Receipt photo, fridge photo and dictation, planned next (M6)
-- Interface languages other than French, with strings kept separate from code to allow them later
+- Interface languages other than English and French
 
 ## 8. Success criteria
 

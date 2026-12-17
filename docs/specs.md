@@ -211,7 +211,7 @@ Leclerc Drive and Gemini, because they can be tested in real conditions. Other r
 
 ## 6. Data model
 
-Logical model, to be adapted to the chosen stack (#2).
+Logical model, to be implemented with the stack chosen in [decision 0001](decisions/0001-tech-stack.md).
 
 | Entity | Main content | Links |
 |---|---|---|
@@ -262,7 +262,6 @@ Logical model, to be adapted to the chosen stack (#2).
 
 ## 9. Open questions
 
-- Tech stack (#2)
 - Recommended model for printed and handwritten recipes (#13)
 - Feasibility of a server-side dedicated browser, and the retailer's terms of use (#25)
 

@@ -1,0 +1,249 @@
+# Abondance: specifications
+
+> Living document, tracked in issue #1.
+
+## 1. Goal
+
+Keep all your recipes in one place, choose your meals, get a shopping list that accounts for what you already have, then fill your online grocery cart.
+
+Abondance is a web app that anyone can self-host, designed for phones first.
+
+## 2. Principles
+
+### Simplicity
+
+This is the tiebreaker for every design decision.
+
+- **Four tabs, no submenus**: Recipes, Week, Shopping, Pantry. Settings sit behind an icon.
+- **One main action per screen**, visible without scrolling.
+- **One tap for common actions**: add a recipe to the week, check off an item, finish a product, "I cooked it".
+- **Undo rather than confirm.** Confirmation is only asked for a permanent deletion or a doubt that would skew the shopping.
+- **Defaults everywhere.** Rare options stay in settings.
+- **The app explains its choices**: why this item, for which recipe, why this product.
+
+### Self-hosting
+
+- Installation uses containers and does not depend on Proxmox.
+- No user-specific value in the code: store, servings, keys and addresses are settings.
+- **AI and online grocery shopping are optional.** Without them, manual entry, planning, the list and the pantry still work.
+- Everyone uses their own AI key and their own grocery account.
+- **No retailer or AI is imposed.** They go through connectors (section 5), and the rest of the app knows neither Leclerc nor Gemini.
+- One installation serves one household.
+
+### Data
+
+- Data stays on the server. Only the following leaves it: photos to read and products to choose between, sent to the configured AI provider (nothing leaves with a local model); searches on the grocery site; unknown barcodes, sent to Open Food Facts.
+- Grocery site credentials are never stored by Abondance. The dedicated browser session is kept on the server, however, and must be protected.
+
+## 3. User journeys
+
+### Import a recipe
+
+1. The user takes one or more photos, pastes a link or types the recipe.
+2. The extracted recipe lands in "To review", photo next to the text, with suspicious values highlighted.
+3. They correct it, then approve it. Until then, the recipe cannot be planned.
+
+### Choose meals
+
+1. From a recipe, "Add to week" adds it without a date, with the default number of servings.
+2. They can then pick a day or change the number of servings.
+3. The shopping list updates itself.
+
+### Shop
+
+1. The Shopping tab shows what to buy, grouped by aisle.
+2. "To check" shows cards for ingredients whose stock is unknown or uncertain: **I have it**, **Not enough** or **No**. Answering is optional.
+3. The user chooses:
+   - **in store**: they check off items, even offline;
+   - **online**: they tap "Fill my cart".
+
+### Fill the cart
+
+1. If the online cart is not empty, Abondance asks whether to keep or empty it.
+2. Usual products are added directly. Others are searched for, then chosen according to preferences.
+3. The cart is checked before and after each addition.
+4. Captcha, expired session or unexpected change: filling stops and the user is notified.
+5. The summary shows products, prices, substitutions and missing items.
+6. The user checks the cart and pays on the retailer's site themselves.
+
+If the retailer has no connector, or it is broken, Abondance provides a prompt for an external AI agent, then imports its report.
+
+### Put away and cook
+
+1. "Groceries picked up" adds products to the pantry, after any corrections.
+2. A purchase made elsewhere is added by burst barcode scanning or quick entry.
+3. "I cooked it" deducts the ingredients, with undo.
+
+## 4. Business rules
+
+### Quantities and units
+
+- Three unit families: mass, volume, count. Conversions only happen within a family, unless an equivalence is defined for the ingredient (1 onion ≈ 100 g, for example).
+- Two quantities that cannot be converted stay on two lines.
+- A missing quantity ("a pinch") is neither added up nor deducted.
+- A recipe's original quantities are kept. Servings are calculated on display.
+
+### Shopping list
+
+**To buy = planned meal needs − available stock − items already ordered**
+
+- The calculation covers all planned meals together: the same stock is never used twice.
+- Cooked or removed meals no longer count.
+- Uncertain stock is only deducted after confirmation.
+- Manual additions and corrections are kept when the list is recalculated.
+- Items ordered but not yet picked up are not bought again.
+
+### Choosing a product online
+
+1. Usual product, if available in the store.
+2. Otherwise, a product of the right type according to preferences (price, brand, organic).
+3. The size that covers the need with the least excess, with an adjustable tolerance of 20% below the need.
+4. A larger size is accepted if it costs less in total and the rest keeps.
+5. In case of real doubt, nothing is added and the item is flagged.
+
+Site content is treated as data, never as instructions. Abondance never places an order, books a slot, pays, or bypasses a captcha.
+
+### Pantry
+
+- **Exact** tracking (quantity and unit) or **approximate** tracking (full, opened, almost empty).
+- Every change goes through a movement, which enables history and undo.
+- Stock never goes negative. If a quantity is missing, it is set to zero and the product is marked uncertain.
+- The same groceries can only be added to stock once.
+- A use-by date is optional and records whether it was entered or estimated.
+
+### Fast pantry
+
+The pantry must stay up to date with almost no typing. **No initial inventory is required**, and incomplete stock never blocks shopping.
+
+**"I have it / Not enough / No" cards**
+
+- Only ingredients needed for planned meals, with unknown or uncertain stock, are shown.
+- **I have it**: the need is covered, the item leaves the list and the product enters stock as approximate.
+- **Not enough**: the full need stays on the list by default, with an editable quantity.
+- **No**: the full need stays on the list and stock is set to zero.
+- Without an answer, the item stays on the list marked "unverified".
+
+**Ways in, from easiest to most manual**
+
+1. Groceries bought through Abondance: taken from the summary, no typing.
+2. Burst barcode scanning: one product per scan, no form. Scanning twice adds two, and the last scan can be undone in one tap.
+3. Quick entry by name, with a default quantity.
+4. Later: receipt photo, fridge photo and dictation. The result is always reviewed before entering stock.
+
+A barcode identifies a product and often its size, but **contains neither the use-by date nor what is left** in an opened package. An unknown barcode is linked manually once, then remembered.
+
+**Quantities**
+
+- A package enters stock with its size, when known.
+- "Opened" and "Finished" take one tap.
+
+**Dates**
+
+- Long-life products: no date asked.
+- Common fresh products: date estimated from the ingredient and location, shown as an estimate.
+- Meat, fish and other high-risk products: **never estimated**. The label date is asked for, in two taps or by photo. Without an answer, the product shows "unknown date".
+
+## 5. Connectors
+
+### Retailers
+
+Two levels of support:
+
+| Level | Retailers | How it works |
+|---|---|---|
+| **Universal** | any retailer with an online grocery site | prompt for an external AI agent, then report import |
+| **Automatic** | retailers with a connector | "Fill my cart" without leaving Abondance |
+
+A retailer connector can only:
+
+- recognize a store from its URL;
+- tell whether the session is active;
+- search for products and read a product page, in a common format;
+- read the cart;
+- add a product to the cart, and empty the cart if the user asked;
+- report a block, a captcha or an unrecognized page.
+
+It has **no ordering, booking or payment function**. Choice rules, cart checks, usual products and the summary are shared by all retailers. A connector declares which functions it supports.
+
+### AI
+
+Abondance asks for tasks, never for a specific model:
+
+- **read a recipe**: images in, a structured recipe out;
+- **choose between products**: a need and candidates in, a choice and its reason out;
+- **list products**, later: a receipt, a photo or dictation in, a list of products out.
+
+For each task, the user chooses a provider and a model, with an optional fallback model. Both online services and local models are targeted, favoring an interface compatible with several providers.
+
+- Every response is validated by Abondance, whatever the model.
+- A "Test" button checks the key, image reading and the response format.
+- Without AI, recipes are typed manually and products to choose between are shown to the user.
+
+### Verification
+
+- Each connector type has a shared test suite that every implementation must pass.
+- A fake retailer and a fake AI make it possible to test the whole flow with no account and no key.
+
+### First connectors
+
+Leclerc Drive and Gemini, because they can be tested in real conditions. Other retailers use universal mode until they have a connector.
+
+## 6. Data model
+
+Logical model, to be adapted to the chosen stack (#2).
+
+| Entity | Main content | Links |
+|---|---|---|
+| **User** | username, password hash | |
+| **Settings** | default servings, shopping preferences | active store |
+| **AI configuration** | task, provider, URL, model, fallback model, key reference | |
+| **Recipe** | title, servings, time, appliance, source, notes, favorite, status (to review, approved) | recipe ingredients, steps, photos |
+| **Step** | order, text, duration, appliance setting | recipe |
+| **Recipe ingredient** | order, original text, quantity, unit, optional | recipe, ingredient |
+| **Ingredient** | name, aisle, staple, estimated shelf life by location, real date required, restock threshold | synonyms, equivalences |
+| **Synonym** | name | ingredient |
+| **Equivalence** | from unit, to unit, factor | ingredient |
+| **Barcode** | code, product name, brand, size, source (Open Food Facts, manual) | ingredient |
+| **Photo** | file, type (source, dish) | recipe or import |
+| **Import** | type (photo, link), status, model used, error, warnings | photos, created recipe |
+| **Planned meal** | optional date, servings, status (planned, cooked) | recipe |
+| **Shopping trip** | status (in progress, ordered, picked up), dates | items, cart runs |
+| **Shopping item** | free name, quantity, unit, origin (calculated, manual), correction, checked | shopping trip, optional ingredient, related meals |
+| **Stock item** | location, tracking, quantity or level, use-by date, date source (entered, estimated, unknown), uncertain | ingredient, optional barcode |
+| **Stock movement** | change, reason (shopping, scan, card, cooking, correction), date, undone movement | stock item, meal or shopping trip |
+| **Store** | retailer, optional connector, name, URL | |
+| **Store product** | retailer ID, name, brand, size, URL, last price, price date | store |
+| **Usual product** | priority | ingredient, store product |
+| **Cart run** | status, mode (automatic, universal), start, end, stop reason | shopping trip, store |
+| **Cart run line** | status (added, substituted, missing, to decide), count, price, reason | cart run, shopping item, store product |
+
+## 7. Out of scope for the first version
+
+- Automatic payment or order placement
+- Automatic connectors for retailers other than Leclerc Drive (universal mode covers them)
+- Several households on one installation, public recipe sharing
+- Native iOS or Android app
+- Nutrition tracking and budget
+- Receipt photo, fridge photo and dictation, planned next (M6)
+- Interface languages other than French, with strings kept separate from code to allow them later
+
+## 8. Success criteria
+
+- From an open recipe, adding it to the week takes **one tap**.
+- Once the list is ready, starting to fill the cart takes **one tap**.
+- Every main feature is reachable in **two taps or fewer** from any tab.
+- The pantry is useful **from the first week, with no inventory**.
+- Scanning a known product requires **no typing**.
+- At least **90%** of products added to the cart are suitable, with no duplicates or unreported missing items.
+- Adding a retailer or an AI requires **no change** outside its connector and its declaration.
+- A newcomer can install Abondance using only the documentation.
+
+## 9. Open questions
+
+- Tech stack (#2)
+- Recommended model for printed and handwritten recipes (#13)
+- Feasibility of a server-side dedicated browser, and the retailer's terms of use (#25)
+
+## 10. License
+
+Abondance is released under the AGPL-3.0 license. Open Food Facts data has its own license, whose attribution requirements must be followed (#46).

@@ -1,11 +1,11 @@
 # Design guide
 
-The phone mockups were approved on 2026-12-17 (#3). This guide records their look so the app matches it.
+The mockups for phone, tablet and desktop were approved on 2026-12-17 (#3). This guide records their look so the app matches it.
 
 ## Principles
 
 - Phone first, usable with one hand, in the kitchen or in the store.
-- Four tabs at the bottom: Recipes, Week, Shopping, Pantry.
+- Four sections: Recipes, Week, Shopping, Pantry.
 - One main action per screen, in the brand green, always visible.
 - No photos required: a recipe without a photo shows a colored tile with its first letter.
 
@@ -62,7 +62,16 @@ Text keeps a contrast ratio of at least 4.5:1. A status is never shown by color 
 - **Cart progress** lists each item with a status icon and word: Added, Swapped, Searching, Waiting.
 - **Icons** come from [Phosphor Icons](https://phosphoricons.com), regular weight, 24 px (18 to 22 px inside buttons). In code, use `@phosphor-icons/react`. No emoji.
 
-## Still to design
+- **To review** shows the source photo first, with a zoom button, then every field ready to edit. A suspicious value gets an orange background, a thicker outline on the field concerned and a short reason ("Quantity missing", "5 kg of salt looks unusual", "Unreadable word"). "Read again" and "Approve" stay at the bottom.
 
-- The "To review" screen
-- Adapting the screens to tablets and desktops
+## Screen sizes
+
+| Size | Navigation | Layout |
+|---|---|---|
+| Phone | Tab bar at the bottom | One column, main action fixed at the bottom |
+| Tablet | 96 px rail on the left, icons with labels | Main content, plus a 300 px side column for the cards and the main action |
+| Desktop | 220 px side menu with the app name and Settings | Content grid, plus a "This week" panel on the right |
+
+- Recipe grids fill the width with cards at least 190 px wide.
+- Side panels move under the main content when the window gets narrow.
+- On tablet and desktop, the main action moves from the bottom bar into a side panel.

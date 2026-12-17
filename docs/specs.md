@@ -50,6 +50,7 @@ This is the tiebreaker for every design decision.
 ### Data
 
 - Data stays on the server. Only the following leaves it: photos to read and products to choose between, sent to the configured AI provider (nothing leaves with a local model); searches on the grocery site; unknown barcodes, sent to Open Food Facts.
+- Uploaded photos are stripped of their metadata, including GPS location, before being stored. They are only visible to signed-in users.
 - Grocery site credentials are never stored by Abondance. The dedicated browser session is kept on the server, however, and must be protected.
 
 ## 3. User journeys
@@ -226,7 +227,7 @@ Logical model, to be implemented with the stack chosen in [decision 0001](decisi
 | **Synonym** | name | ingredient |
 | **Equivalence** | from unit, to unit, factor | ingredient |
 | **Barcode** | code, product name, brand, size, source (Open Food Facts, manual) | ingredient |
-| **Photo** | file, type (source, dish) | recipe or import |
+| **Photo** | storage key, type (source, dish), format, sizes available, original width and height, weight | recipe or import |
 | **Import** | type (photo, link), status, model used, error, warnings | photos, created recipe |
 | **Planned meal** | optional date, servings, status (planned, cooked) | recipe |
 | **Shopping trip** | status (in progress, ordered, picked up), dates | items, cart runs |

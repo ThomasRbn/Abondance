@@ -14,30 +14,30 @@ Anyone should be able to install it with as few services as possible (see [specs
 
 One language, TypeScript, in a single repository, deployed as three containers:
 
-| Service | Role |
-|---|---|
-| **web** | The TanStack Start app: interface and server functions |
-| **worker** | Long tasks: imports, cart filling, notifications |
-| **db** | PostgreSQL |
+| Service    | Role                                                   |
+| ---------- | ------------------------------------------------------ |
+| **web**    | The TanStack Start app: interface and server functions |
+| **worker** | Long tasks: imports, cart filling, notifications       |
+| **db**     | PostgreSQL                                             |
 
 Images are stored in a mounted folder by default.
 
-| Need | Choice |
-|---|---|
-| Full-stack framework | [TanStack Start](https://tanstack.com/start) 1.x (React) |
-| Database | PostgreSQL |
-| Database access | Drizzle ORM |
-| Job queue | pg-boss |
-| UI | Tailwind CSS and shadcn/ui |
-| Icons | Phosphor Icons (`@phosphor-icons/react`) |
-| Authentication | Better Auth |
-| Translations | Paraglide |
-| Offline use and notifications | Service worker and Web Push |
-| Validation | Zod |
-| Browser automation | Playwright |
-| Image storage | Local folder by default, any S3-compatible service as an option |
-| Image processing | sharp |
-| Tests | Vitest, and Playwright for end-to-end tests |
+| Need                          | Choice                                                          |
+| ----------------------------- | --------------------------------------------------------------- |
+| Full-stack framework          | [TanStack Start](https://tanstack.com/start) 1.x (React)        |
+| Database                      | PostgreSQL                                                      |
+| Database access               | Drizzle ORM                                                     |
+| Job queue                     | pg-boss                                                         |
+| UI                            | Tailwind CSS and shadcn/ui                                      |
+| Icons                         | Phosphor Icons (`@phosphor-icons/react`)                        |
+| Authentication                | Better Auth                                                     |
+| Translations                  | Paraglide                                                       |
+| Offline use and notifications | Service worker and Web Push                                     |
+| Validation                    | Zod                                                             |
+| Browser automation            | Playwright                                                      |
+| Image storage                 | Local folder by default, any S3-compatible service as an option |
+| Image processing              | sharp                                                           |
+| Tests                         | Vitest, and Playwright for end-to-end tests                     |
 
 ### Rules that follow
 
@@ -67,4 +67,4 @@ Images are stored in a mounted folder by default.
 - A single backup of PostgreSQL covers both data and pending jobs. Images are backed up separately, and a restore must keep both consistent (#6).
 - Moving images to S3-compatible storage later only requires changing the configuration and copying the files.
 - Moving to RabbitMQ later would only require a new implementation of the internal job interface.
-- Package manager, repository layout and tooling are chosen in #4.
+- Tooling chosen in #4: Bun as package manager, one package for both the web app and the worker, Biome for linting and formatting. The worker runs on Node, as Playwright does not officially support the Bun runtime.

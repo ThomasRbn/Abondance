@@ -13,35 +13,35 @@ The mockups for phone, tablet and desktop were approved on 2026-12-17 (#3). This
 
 [Manrope](https://fonts.google.com/specimen/Manrope) for everything.
 
-| Use | Size | Weight |
-|---|---|---|
-| Screen title | 32 px, letter spacing −0.02em | 700 |
-| Recipe title | 28 px | 700 |
-| Section title | 18 px | 600 |
-| Section label | 13 px, uppercase, letter spacing 0.06em | 600 |
-| Body and list items | 15 px | 400 to 600 |
-| Secondary text | 13 to 14 px | 400 |
-| Small labels and tab names | 12 px | 500 to 600 |
+| Use                        | Size                                    | Weight     |
+| -------------------------- | --------------------------------------- | ---------- |
+| Screen title               | 32 px, letter spacing −0.02em           | 700        |
+| Recipe title               | 28 px                                   | 700        |
+| Section title              | 18 px                                   | 600        |
+| Section label              | 13 px, uppercase, letter spacing 0.06em | 600        |
+| Body and list items        | 15 px                                   | 400 to 600 |
+| Secondary text             | 13 to 14 px                             | 400        |
+| Small labels and tab names | 12 px                                   | 500 to 600 |
 
 Inputs use 16 px text, so phones do not zoom in on focus.
 
 ## Colors
 
-| Token | Value | Use |
-|---|---|---|
-| `background` | `#F6F4EF` | Screen background |
-| `surface` | `#FFFFFF` | Cards, bars, inputs |
-| `ink` | `#1B1D1A` | Main text, dark buttons |
-| `muted` | `#5E625C` | Secondary text, inactive tabs |
-| `border` | `#E3E0D8` | Bars and inputs |
-| `border-soft` | `#ECE9E1` | Cards and list dividers |
-| `subtle` | `#F0EEE8` | Secondary buttons |
-| `primary` | `#2C6A4B` | Main actions, active tab |
-| `primary-soft` | `#E4EEE7` | "In pantry" badge, add buttons |
-| `warning-soft` | `#FBEFD5` | Items to review, use-by dates |
-| `warning-ink` | `#6B4700` | Text on `warning-soft` |
-| `info-soft` | `#E6E9F2` | Appliance settings, work in progress |
-| `info-ink` | `#3D4F7A` | Text on `info-soft` |
+| Token          | Value     | Use                                  |
+| -------------- | --------- | ------------------------------------ |
+| `background`   | `#F6F4EF` | Screen background                    |
+| `surface`      | `#FFFFFF` | Cards, bars, inputs                  |
+| `ink`          | `#1B1D1A` | Main text, dark buttons              |
+| `muted`        | `#5E625C` | Secondary text, inactive tabs        |
+| `border`       | `#E3E0D8` | Bars and inputs                      |
+| `border-soft`  | `#ECE9E1` | Cards and list dividers              |
+| `subtle`       | `#F0EEE8` | Secondary buttons                    |
+| `primary`      | `#2C6A4B` | Main actions, active tab             |
+| `primary-soft` | `#E4EEE7` | "In pantry" badge, add buttons       |
+| `warning-soft` | `#FBEFD5` | Items to review, use-by dates        |
+| `warning-ink`  | `#6B4700` | Text on `warning-soft`               |
+| `info-soft`    | `#E6E9F2` | Appliance settings, work in progress |
+| `info-ink`     | `#3D4F7A` | Text on `info-soft`                  |
 
 Recipe tiles rotate through four tints, each with a darker letter color: green `#E4EEE7` / `#2C6A4B`, clay `#F5E6D8` / `#8A4B1F`, blue `#E6E9F2` / `#3D4F7A`, ochre `#F3EBD3` / `#6E5A12`.
 
@@ -66,11 +66,11 @@ Text keeps a contrast ratio of at least 4.5:1. A status is never shown by color 
 
 ## Screen sizes
 
-| Size | Navigation | Layout |
-|---|---|---|
-| Phone | Tab bar at the bottom | One column, main action fixed at the bottom |
-| Tablet | 96 px rail on the left, icons with labels | Main content, plus a 300 px side column for the cards and the main action |
-| Desktop | 220 px side menu with the app name and Settings | Content grid, plus a "This week" panel on the right |
+| Size    | Navigation                                      | Layout                                                                    |
+| ------- | ----------------------------------------------- | ------------------------------------------------------------------------- |
+| Phone   | Tab bar at the bottom                           | One column, main action fixed at the bottom                               |
+| Tablet  | 96 px rail on the left, icons with labels       | Main content, plus a 300 px side column for the cards and the main action |
+| Desktop | 220 px side menu with the app name and Settings | Content grid, plus a "This week" panel on the right                       |
 
 - Recipe grids fill the width with cards at least 190 px wide.
 - Side panels move under the main content when the window gets narrow.

@@ -171,10 +171,10 @@ A barcode identifies a product and often its size, but **contains neither the us
 
 Two levels of support:
 
-| Level | Retailers | How it works |
-|---|---|---|
+| Level         | Retailers                                | How it works                                        |
+| ------------- | ---------------------------------------- | --------------------------------------------------- |
 | **Universal** | any retailer with an online grocery site | prompt for an external AI agent, then report import |
-| **Automatic** | retailers with a connector | "Fill my cart" without leaving Abondance |
+| **Automatic** | retailers with a connector               | "Fill my cart" without leaving Abondance            |
 
 A retailer connector can only:
 
@@ -214,31 +214,31 @@ Leclerc Drive and Gemini, because they can be tested in real conditions. Other r
 
 Logical model, to be implemented with the stack chosen in [decision 0001](decisions/0001-tech-stack.md).
 
-| Entity | Main content | Links |
-|---|---|---|
-| **User** | username, password hash, language | |
-| **Settings** | default servings, shopping preferences, currency, date format | active store |
-| **Notification channel** | type (web push, ntfy), address, enabled | user |
-| **AI configuration** | task, provider, URL, model, fallback model, key reference | |
-| **Recipe** | title, servings, time, appliance, source, notes, favorite, status (to review, approved) | recipe ingredients, steps, photos |
-| **Step** | order, text, appliance, temperature, speed, duration, program | recipe |
-| **Recipe ingredient** | order, original text, quantity, unit, optional | recipe, ingredient |
-| **Ingredient** | name, aisle, staple, estimated shelf life by location, real date required, restock threshold | synonyms, equivalences |
-| **Synonym** | name | ingredient |
-| **Equivalence** | from unit, to unit, factor | ingredient |
-| **Barcode** | code, product name, brand, size, source (Open Food Facts, manual) | ingredient |
-| **Photo** | storage key, type (source, dish), format, sizes available, original width and height, weight | recipe or import |
-| **Import** | type (photo, link), status, model used, error, warnings | photos, created recipe |
-| **Planned meal** | optional date, servings, status (planned, cooked) | recipe |
-| **Shopping trip** | status (in progress, ordered, picked up), dates | items, cart runs |
-| **Shopping item** | free name, quantity, unit, origin (calculated, manual), correction, checked | shopping trip, optional ingredient, related meals |
-| **Stock item** | location, tracking, quantity or level, use-by date, date source (entered, estimated, unknown), uncertain | ingredient, optional barcode |
-| **Stock movement** | change, reason (shopping, scan, card, cooking, correction), date, undone movement | stock item, meal or shopping trip |
-| **Store** | retailer, optional connector, name, URL | |
-| **Store product** | retailer ID, name, brand, size, URL, last price, price date | store |
-| **Usual product** | priority | ingredient, store product |
-| **Cart run** | status, mode (automatic, universal), start, end, stop reason | shopping trip, store |
-| **Cart run line** | status (added, substituted, missing, to decide), count, price, reason | cart run, shopping item, store product |
+| Entity                   | Main content                                                                                             | Links                                             |
+| ------------------------ | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| **User**                 | username, password hash, language                                                                        |                                                   |
+| **Settings**             | default servings, shopping preferences, currency, date format                                            | active store                                      |
+| **Notification channel** | type (web push, ntfy), address, enabled                                                                  | user                                              |
+| **AI configuration**     | task, provider, URL, model, fallback model, key reference                                                |                                                   |
+| **Recipe**               | title, servings, time, appliance, source, notes, favorite, status (to review, approved)                  | recipe ingredients, steps, photos                 |
+| **Step**                 | order, text, appliance, temperature, speed, duration, program                                            | recipe                                            |
+| **Recipe ingredient**    | order, original text, quantity, unit, optional                                                           | recipe, ingredient                                |
+| **Ingredient**           | name, aisle, staple, estimated shelf life by location, real date required, restock threshold             | synonyms, equivalences                            |
+| **Synonym**              | name                                                                                                     | ingredient                                        |
+| **Equivalence**          | from unit, to unit, factor                                                                               | ingredient                                        |
+| **Barcode**              | code, product name, brand, size, source (Open Food Facts, manual)                                        | ingredient                                        |
+| **Photo**                | storage key, type (source, dish), format, sizes available, original width and height, weight             | recipe or import                                  |
+| **Import**               | type (photo, link), status, model used, error, warnings                                                  | photos, created recipe                            |
+| **Planned meal**         | optional date, servings, status (planned, cooked)                                                        | recipe                                            |
+| **Shopping trip**        | status (in progress, ordered, picked up), dates                                                          | items, cart runs                                  |
+| **Shopping item**        | free name, quantity, unit, origin (calculated, manual), correction, checked                              | shopping trip, optional ingredient, related meals |
+| **Stock item**           | location, tracking, quantity or level, use-by date, date source (entered, estimated, unknown), uncertain | ingredient, optional barcode                      |
+| **Stock movement**       | change, reason (shopping, scan, card, cooking, correction), date, undone movement                        | stock item, meal or shopping trip                 |
+| **Store**                | retailer, optional connector, name, URL                                                                  |                                                   |
+| **Store product**        | retailer ID, name, brand, size, URL, last price, price date                                              | store                                             |
+| **Usual product**        | priority                                                                                                 | ingredient, store product                         |
+| **Cart run**             | status, mode (automatic, universal), start, end, stop reason                                             | shopping trip, store                              |
+| **Cart run line**        | status (added, substituted, missing, to decide), count, price, reason                                    | cart run, shopping item, store product            |
 
 ## 7. Out of scope for the first version
 

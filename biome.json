@@ -1,10 +1,16 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": {
-    "includes": ["**", "!src/routeTree.gen.ts", "!dist", "!.output"]
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
   },
-  "tailwind": { "stylesheet": "src/styles.css" },
+  "files": {
+    "includes": ["**", "!src/routeTree.gen.ts", "!dist", "!.output", "!drizzle"]
+  },
+  "tailwind": {
+    "stylesheet": "src/styles.css"
+  },
   "formatter": {
     "enabled": true,
     "indentStyle": "space",
@@ -20,18 +26,27 @@
     }
   },
   "css": {
-    "parser": { "tailwindDirectives": true }
+    "parser": {
+      "tailwindDirectives": true
+    }
   },
   "assist": {
     "enabled": true,
-    "actions": { "source": { "organizeImports": "on" } }
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
   },
   "linter": {
     "enabled": true,
     "rules": {
       "preset": "recommended",
       "nursery": {
-        "useTailwindSortedClasses": { "level": "warn", "fix": "safe" }
+        "useTailwindSortedClasses": {
+          "level": "warn",
+          "fix": "safe"
+        }
       }
     }
   }

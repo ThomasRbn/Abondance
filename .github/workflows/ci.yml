@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: abondance
+          POSTGRES_PASSWORD: abondance
+          POSTGRES_DB: abondance_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U abondance -d abondance_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      TEST_DATABASE_URL: postgres://abondance:abondance@localhost:5432/abondance_test
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint and format
+        run: bunx biome ci
+
+      - name: Type check
+        run: bun run typecheck
+
+      - name: Migrations match the schema
+        run: |
+          bun run db:generate
+          git diff --exit-code -- drizzle
+          test -z "$(git status --porcelain -- drizzle)"
+
+      - name: Test
+        run: bun run test
+
+      - name: Build
+        run: bun run build

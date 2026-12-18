@@ -6,7 +6,15 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!src/routeTree.gen.ts", "!dist", "!.output", "!drizzle"]
+    "includes": [
+      "**",
+      "!src/routeTree.gen.ts",
+      "!src/paraglide",
+      "!project.inlang/cache",
+      "!dist",
+      "!.output",
+      "!drizzle"
+    ]
   },
   "tailwind": {
     "stylesheet": "src/styles.css"
@@ -49,5 +57,21 @@
         }
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["src/components/ui/**"],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "useSemanticElements": "off",
+            "noLabelWithoutControl": "off"
+          },
+          "suspicious": {
+            "noArrayIndexKey": "off"
+          }
+        }
+      }
+    }
+  ]
 }

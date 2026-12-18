@@ -1,0 +1,22 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "not_found_title": "Page introuvable",
+  "not_found_description": "Cette page n’existe pas ou a été déplacée.",
+  "home_title": "Abondance",
+  "home_description": "Recettes, garde-manger, menus de la semaine et liste de courses.",
+  "back_home": "Accueil",
+  "settings_title": "Réglages",
+  "settings_personal_title": "Pour vous",
+  "language_label": "Langue",
+  "language_description": "Chaque personne choisit la sienne. Elle est retenue sur cet appareil.",
+  "settings_household_title": "Pour le foyer",
+  "settings_household_description": "Ces réglages s’appliquent à toutes les personnes du foyer.",
+  "settings_region_label": "Pays ou région",
+  "settings_region_description": "Définit l’ordre des dates et l’écriture des nombres.",
+  "settings_currency_label": "Devise",
+  "settings_currency_option": "{name} ({code})",
+  "settings_example": "Aperçu",
+  "settings_saving": "Enregistrement…",
+  "settings_saved": "Enregistré",
+  "settings_save_failed": "Impossible d’enregistrer. Vérifiez votre connexion et réessayez."
+}

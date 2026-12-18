@@ -1,0 +1,22 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "not_found_title": "Page not found",
+  "not_found_description": "This page does not exist or has moved.",
+  "home_title": "Abondance",
+  "home_description": "Recipes, pantry, weekly meal plan and shopping list.",
+  "back_home": "Home",
+  "settings_title": "Settings",
+  "settings_personal_title": "For you",
+  "language_label": "Language",
+  "language_description": "Everyone picks their own. It is remembered on this device.",
+  "settings_household_title": "For the household",
+  "settings_household_description": "These settings apply to everyone in the household.",
+  "settings_region_label": "Country or region",
+  "settings_region_description": "Sets the order of dates and how numbers are written.",
+  "settings_currency_label": "Currency",
+  "settings_currency_option": "{name} ({code})",
+  "settings_example": "Preview",
+  "settings_saving": "Saving…",
+  "settings_saved": "Saved",
+  "settings_save_failed": "Couldn’t save. Check your connection and try again."
+}

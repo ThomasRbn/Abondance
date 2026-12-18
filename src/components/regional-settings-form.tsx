@@ -39,6 +39,8 @@ export function RegionalSettingsForm({
 
   // The last values the server stored, to go back to when a save fails.
   const saved = useRef(initial)
+  // The values the page's data was last loaded with, preview included.
+  const loaded = useRef(initial)
   // Only the latest change may report its outcome: an older save that ends
   // late must not show "Saved" or "Failed" for a newer one.
   const latest = useRef(0)
@@ -49,19 +51,26 @@ export function RegionalSettingsForm({
     const request = ++latest.current
     setValues(next)
     setStatus("saving")
+
+    let ok = true
     try {
       const saving = queue.current.then(() => save({ data: next }))
       queue.current = saving.catch(() => {})
       await saving
       saved.current = next
-      if (request !== latest.current) return
-      await router.invalidate({ sync: true })
-      if (request === latest.current) setStatus("saved")
     } catch {
-      if (request !== latest.current) return
-      setValues(saved.current)
-      setStatus("failed")
+      ok = false
     }
+    if (request !== latest.current) return
+
+    if (!ok) setValues(saved.current)
+    // Reload when the server holds something new, even if this save failed
+    // after an earlier one succeeded.
+    if (saved.current !== loaded.current) {
+      loaded.current = saved.current
+      await router.invalidate({ sync: true })
+    }
+    if (request === latest.current) setStatus(ok ? "saved" : "failed")
   }
 
   return (

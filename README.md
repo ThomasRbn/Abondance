@@ -55,7 +55,7 @@ Three checks catch secrets:
 
 - A pre-commit hook scans staged changes with [gitleaks](https://github.com/gitleaks/gitleaks), installed or through Docker. `bun install` turns it on.
 - GitHub push protection rejects a push that contains a known token format.
-- CI scans the whole history on every push.
+- CI scans the whole history on pull requests and on pushes to `master`.
 
 If a secret is ever pushed, revoke it first: removing it from the history is not enough.
 

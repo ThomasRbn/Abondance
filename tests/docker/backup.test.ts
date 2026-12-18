@@ -311,10 +311,15 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
       )
     })
 
-    it("lets the app work again at once", async () => {
+    it("lets the app work again at once without exposing household data", async () => {
       await waitFor(async () => expect(await stack.health()).toBe(200))
-      const page = await fetch(`${stack.url}/settings`)
-      expect(await page.text()).toContain("Suisse")
+      const page = await fetch(`${stack.url}/settings`, { redirect: "manual" })
+      expect([302, 307]).toContain(page.status)
+      expect(page.headers.get("location")).toMatch(/\/setup$/)
+      expect(await page.text()).not.toContain("Suisse")
+      const setup = await fetch(`${stack.url}/setup`)
+      expect(setup.status).toBe(200)
+      expect(await setup.text()).toContain("Créer le premier compte")
     })
 
     it("refuses to run while the app is connected", async () => {

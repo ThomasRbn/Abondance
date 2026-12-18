@@ -46,6 +46,17 @@ describe.skipIf(!imagesBuilt)("production setup", () => {
     it("runs the app as an unprivileged user who owns its files", async () => {
       expect(ok(await stack.exec("web", ["id", "-u"])).trim()).toBe("1000")
       ok(await stack.sh("web", "touch /data/probe && rm /data/probe"))
+      // Session signing secret is generated automatically with 0600 owned by node.
+      expect(
+        ok(
+          await stack.exec("web", [
+            "stat",
+            "-c",
+            "%u:%g %a",
+            "/data/.auth-secret",
+          ])
+        ).trim()
+      ).toBe("1000:1000 600")
       // The app cannot write anywhere else.
       const result = await stack.sh("web", "touch /app/probe")
       expect(result.code).not.toBe(0)

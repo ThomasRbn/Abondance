@@ -59,7 +59,71 @@ describe("readEnv", () => {
   it("ignores unrelated variables", () => {
     expect(
       readEnv({ DATABASE_URL: "postgres://db/abondance", PATH: "/usr/bin" })
-    ).toEqual({ DATABASE_URL: "postgres://db/abondance" })
+    ).toEqual({
+      DATABASE_URL: "postgres://db/abondance",
+      AUTH_SECRET: undefined,
+      APP_URL: undefined,
+    })
+  })
+
+  it("treats empty AUTH_SECRET and APP_URL as unset", () => {
+    expect(
+      readEnv({
+        DATABASE_URL: "postgres://db/abondance",
+        AUTH_SECRET: "   ",
+        APP_URL: "",
+      })
+    ).toEqual({
+      DATABASE_URL: "postgres://db/abondance",
+      AUTH_SECRET: undefined,
+      APP_URL: undefined,
+    })
+  })
+
+  it("accepts a valid AUTH_SECRET and APP_URL", () => {
+    const secret = "a".repeat(32)
+    expect(
+      readEnv({
+        DATABASE_URL: "postgres://db/abondance",
+        AUTH_SECRET: secret,
+        APP_URL: "https://abondance.example.com",
+      })
+    ).toEqual({
+      DATABASE_URL: "postgres://db/abondance",
+      AUTH_SECRET: secret,
+      APP_URL: "https://abondance.example.com",
+    })
+  })
+
+  it("rejects a short AUTH_SECRET without leaking it", () => {
+    const shortSecret = "too-short-secret-value"
+    try {
+      readEnv({
+        DATABASE_URL: "postgres://db/abondance",
+        AUTH_SECRET: shortSecret,
+      })
+      expect.unreachable()
+    } catch (error) {
+      expect(String(error)).toMatch(/AUTH_SECRET/)
+      expect(String(error)).not.toContain(shortSecret)
+    }
+  })
+
+  it("rejects invalid APP_URL values", () => {
+    for (const url of [
+      "ftp://abondance.example.com",
+      "javascript:alert(1)",
+      "abondance.example.com",
+    ]) {
+      expect(
+        () =>
+          readEnv({
+            DATABASE_URL: "postgres://db/abondance",
+            APP_URL: url,
+          }),
+        url
+      ).toThrow(/APP_URL/)
+    }
   })
 })
 

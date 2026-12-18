@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { buttonVariants } from "@/components/ui/button"
 import { m } from "@/paraglide/messages"
 
-export const Route = createFileRoute("/")({ component: App })
+export const Route = createFileRoute("/_authed/")({ component: App })
 
 function App() {
   return (

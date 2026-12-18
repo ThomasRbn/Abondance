@@ -82,6 +82,20 @@ describe.skipIf(!testDatabaseUrl)("server lifecycle", () => {
       expect(server.output()).not.toContain("visible-if-leaked")
     })
 
+    it("refuses a short AUTH_SECRET without printing it", async () => {
+      const shortSecret = "short-leaked-secret"
+      const server = await run(
+        {
+          DATABASE_URL: testDatabaseUrl ?? "",
+          AUTH_SECRET: shortSecret,
+        },
+        false
+      )
+      expect(await exitWithin(server, 5000)).toBe(1)
+      expect(server.output()).toMatch(/AUTH_SECRET/)
+      expect(server.output()).not.toContain(shortSecret)
+    })
+
     it("listens on the port it is given", async () => {
       const { url } = await freshDatabase()
       const server = await run({ DATABASE_URL: url })

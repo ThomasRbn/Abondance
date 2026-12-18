@@ -1,4 +1,5 @@
 import { type APIResponse, expect, type Page, test } from "@playwright/test"
+import { signInAsDefault } from "./auth-helper"
 
 /** Fails the test on any console error or uncaught exception, such as a hydration mismatch. */
 function watchErrors(page: Page) {
@@ -19,11 +20,21 @@ async function openSettings(page: Page) {
 const region = (page: Page) => page.getByLabel("Pays ou région")
 const currency = (page: Page) => page.getByLabel("Devise")
 const preview = (page: Page) => page.getByText(/2026 ·/)
-const status = (page: Page) => page.locator("[aria-live]")
+const status = (page: Page) =>
+  page
+    .locator("fieldset", { has: region(page) })
+    .locator("[aria-live]")
+    .first()
 
-/** Puts the household back to France and euros. */
+/** Signs in and puts the household back to France, euros, and French. */
 async function reset(page: Page) {
+  await signInAsDefault(page)
   await openSettings(page)
+  if ((await page.locator("html").getAttribute("lang")) !== "fr") {
+    await page.getByLabel(/Langue|Language/).selectOption("fr")
+    await expect(page.locator("html")).toHaveAttribute("lang", "fr")
+    await page.waitForLoadState("networkidle")
+  }
   if ((await region(page).inputValue()) !== "FR") {
     await region(page).selectOption("FR")
     await expect(status(page)).toHaveText("Enregistré")
@@ -184,8 +195,11 @@ test.describe("regional settings", () => {
 
     const other = await browser.newContext({ locale: "en-US" })
     const otherPage = await other.newPage()
+    await signInAsDefault(otherPage)
     await otherPage.goto("/settings")
-    await expect(otherPage.getByLabel("Country or region")).toHaveValue("CA")
+    await expect(
+      otherPage.getByLabel(/Pays ou région|Country or region/)
+    ).toHaveValue("CA")
     await other.close()
   })
 
@@ -246,10 +260,12 @@ test.describe("regional settings", () => {
 })
 
 test.describe("language", () => {
-  test("follows the browser's language at first", async ({ browser }) => {
+  test("follows the browser's language on the sign-in screen before signing in", async ({
+    browser,
+  }) => {
     const context = await browser.newContext({ locale: "en-GB" })
     const page = await context.newPage()
-    await page.goto("/settings")
+    await page.goto("/sign-in")
     await expect(page.locator("html")).toHaveAttribute("lang", "en")
     await expect(page.getByLabel("Language")).toHaveValue("en")
     await context.close()
@@ -282,5 +298,7 @@ test.describe("language", () => {
     await expect(status(page)).toHaveText("Enregistré")
     await page.getByLabel("Langue").selectOption("en")
     await expect(page.getByLabel("Country or region")).toHaveValue("CH")
+    await page.getByLabel("Language").selectOption("fr")
+    await expect(page.locator("html")).toHaveAttribute("lang", "fr")
   })
 })

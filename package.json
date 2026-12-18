@@ -31,6 +31,7 @@
     "start": "node --env-file-if-exists=.env scripts/start.ts"
   },
   "dependencies": {
+    "better-auth": "^1.7.31",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1",
     "srvx": "1.0.10",

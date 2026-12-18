@@ -81,6 +81,7 @@ async function createMockServices() {
     body: { status: "ok", database: "ok", version: "dev", commit: null },
   }
   let corruptDigestFor: string | null = null
+  const failPutFor = new Set<string>()
   const streamClients: ServerResponse[] = []
 
   function publishRelease(opts: {
@@ -185,6 +186,11 @@ async function createMockServices() {
       }
       if (req.method === "PUT") {
         const body = await readBody(req)
+        if (failPutFor.has(`${repo}:${ref}`)) {
+          res.writeHead(500)
+          res.end("simulated registry failure")
+          return
+        }
         const digest = sha256(body)
         const contentType =
           req.headers["content-type"] ??
@@ -297,6 +303,7 @@ async function createMockServices() {
     setCorruptDigest(key: string | null) {
       corruptDigestFor = key
     },
+    failPutFor,
     pushWakeMessage(message: string) {
       for (const client of streamClients) {
         client.write(`${JSON.stringify({ event: "message", message })}\n`)
@@ -430,6 +437,89 @@ describe("promote-tag.sh", () => {
     expect(res.code).not.toBe(0)
     expect(res.stderr).toMatch(/Digest mismatch/)
     expect(mock.putRequests).toEqual([])
+  })
+
+  it("rolls back earlier repos and names split repos when a second PUT fails", async () => {
+    const mock = await createMockServices()
+    cleanups.push(() => mock.close())
+
+    const oldCommit = "1".repeat(40)
+    const oldWeb = mock.publishRelease({
+      repo: "thomasrbn/abondance",
+      tags: ["sha-1111111", "production"],
+      version: "sha-1111111",
+      commit: oldCommit,
+    })
+    const oldBackup = mock.publishRelease({
+      repo: "thomasrbn/abondance-backup",
+      tags: ["sha-1111111", "production"],
+      version: "sha-1111111",
+      commit: oldCommit,
+    })
+
+    const newCommit = "2".repeat(40)
+    mock.publishRelease({
+      repo: "thomasrbn/abondance",
+      tags: ["sha-2222222"],
+      version: "sha-2222222",
+      commit: newCommit,
+    })
+    mock.publishRelease({
+      repo: "thomasrbn/abondance-backup",
+      tags: ["sha-2222222"],
+      version: "sha-2222222",
+      commit: newCommit,
+    })
+
+    // Fail the second repo's PUT: the first repo should be rolled back to oldWeb.
+    mock.failPutFor.add("thomasrbn/abondance-backup:production")
+    const res = await runScript(
+      promoteScript,
+      [
+        "sha-2222222",
+        "production",
+        "thomasrbn/abondance",
+        "thomasrbn/abondance-backup",
+      ],
+      {
+        REGISTRY_URL: mock.baseUrl,
+        REGISTRY_USER: "actor",
+        REGISTRY_TOKEN: "secret",
+      }
+    )
+
+    expect(res.code).not.toBe(0)
+    expect(res.stderr).toMatch(/Rolled back thomasrbn\/abondance:production/)
+    expect(res.stderr).toMatch(/Re-run Deploy with version sha-2222222/)
+    expect(mock.manifests.get("thomasrbn/abondance:production")?.digest).toBe(
+      oldWeb
+    )
+    expect(
+      mock.manifests.get("thomasrbn/abondance-backup:production")?.digest
+    ).toBe(oldBackup)
+
+    // When no previous tag existed, report the split repos and re-run command.
+    mock.manifests.delete("thomasrbn/abondance:production")
+    mock.manifests.delete("thomasrbn/abondance-backup:production")
+    const res2 = await runScript(
+      promoteScript,
+      [
+        "sha-2222222",
+        "production",
+        "thomasrbn/abondance",
+        "thomasrbn/abondance-backup",
+      ],
+      {
+        REGISTRY_URL: mock.baseUrl,
+        REGISTRY_USER: "actor",
+        REGISTRY_TOKEN: "secret",
+      }
+    )
+    expect(res2.code).not.toBe(0)
+    expect(res2.stderr).toMatch(
+      /left split across:.*thomasrbn\/abondance.*thomasrbn\/abondance-backup/
+    )
+    expect(res2.stderr).toMatch(/Re-run Deploy with version sha-2222222/)
   })
 })
 
@@ -984,5 +1074,18 @@ describe("abondance-deploy agent", () => {
     await waitUntil(() => box.deployed()?.version === "sha-fffffff")
     expect(mock.deployments).toHaveLength(1)
     expect(mock.deployments[0].statuses.at(-1)?.state).toBe("success")
+  })
+
+  it("exits with EX_CONFIG (78) in watch mode when NTFY_WAKE_URL is unset", async () => {
+    const mock = await createMockServices()
+    cleanups.push(() => mock.close())
+    const box = createAgentSandbox(mock)
+
+    const res = await runScript(agentScript, ["watch"], {
+      ...box.env,
+      NTFY_WAKE_URL: "",
+    })
+    expect(res.code).toBe(78)
+    expect(res.stderr).toMatch(/NTFY_WAKE_URL must be set/)
   })
 })

@@ -743,7 +743,8 @@ cmd_check() {
 cmd_watch() {
   if [ -z "$NTFY_WAKE_URL" ]; then
     echo "NTFY_WAKE_URL must be set for watch mode." >&2
-    exit 1
+    # EX_CONFIG: tells systemd (RestartPreventExitStatus=78) not to loop.
+    exit 78
   fi
 
   local stream_url="${NTFY_WAKE_URL%/}/json"

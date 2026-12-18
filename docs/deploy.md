@@ -62,11 +62,16 @@ done
 
 Edit `/etc/abondance/deploy.env` and fill in `GITHUB_TOKEN`, `APP_URL` (for example `https://abondance.example.com`), and optionally `NTFY_WAKE_URL` / `NTFY_NOTIFY_URL`.
 
-Enable the periodic check (and the instant wake-up watcher if `NTFY_WAKE_URL` is set):
+Enable the periodic check:
 
 ```bash
 systemctl daemon-reload
 systemctl enable --now abondance-deploy.timer
+```
+
+If you configured `NTFY_WAKE_URL`, also enable the instant wake-up watcher:
+
+```bash
 systemctl enable --now abondance-deploy-watch.service
 ```
 

@@ -111,8 +111,11 @@ accept_header="application/vnd.oci.image.index.v1+json, application/vnd.docker.d
 declare -a tokens=()
 declare -a content_types=()
 declare -a digests=()
+declare -a prev_digests=()
+declare -a prev_ctypes=()
 
-# Phase 1: fetch and verify every source manifest before mutating any tag.
+# Phase 1: fetch and verify every source manifest before mutating any tag,
+# and record any existing target manifest so we can roll back a partial failure.
 for i in "${!repos[@]}"; do
   repo="${repos[$i]}"
   token="$(get_bearer_token "$repo")"
@@ -123,7 +126,7 @@ for i in "${!repos[@]}"; do
   bearer_cfg="$work/bearer-$i.cfg"
   (
     umask 077
-    printf 'header = "Authorization: Bearer %s"\n' "$token" >"$bearer_cfg"
+    printf 'header = "Authorization: Bearer %s"\n' "$(escape_curl "$token")" >"$bearer_cfg"
   )
 
   http_code="$(curl -sS -o "$body_file" -D "$hdr_file" -w '%{http_code}' \
@@ -151,7 +154,56 @@ for i in "${!repos[@]}"; do
 
   content_types[$i]="$ctype"
   digests[$i]="$actual_digest"
+
+  # Snapshot existing target_tag if present (best effort for rollback on split failure).
+  prev_hdr="$work/prev-headers-$i"
+  prev_body="$work/prev-manifest-$i"
+  prev_code="$(curl -sS -o "$prev_body" -D "$prev_hdr" -w '%{http_code}' \
+    --config "$bearer_cfg" \
+    -H "Accept: $accept_header" \
+    "${registry_url}/v2/${repo}/manifests/${target_tag}" || true)"
+  if [ "$prev_code" = "200" ]; then
+    prev_ctypes[$i]="$(header_value "$prev_hdr" "content-type")"
+    prev_digests[$i]="$(sha256_file "$prev_body")"
+  else
+    prev_ctypes[$i]=""
+    prev_digests[$i]=""
+    rm -f "$prev_body"
+  fi
 done
+
+rollback_promoted() {
+  local failed_idx="$1"
+  local split_repos=()
+  for ((j = 0; j < failed_idx; j++)); do
+    local r="${repos[$j]}"
+    local prev_body="$work/prev-manifest-$j"
+    local prev_ct="${prev_ctypes[$j]}"
+    local prev_d="${prev_digests[$j]}"
+    local bearer_cfg="$work/bearer-$j.cfg"
+    if [ -n "$prev_d" ] && [ -n "$prev_ct" ] && [ -f "$prev_body" ]; then
+      local rb_code
+      rb_code="$(curl -sS -X PUT -o /dev/null -w '%{http_code}' \
+        --config "$bearer_cfg" \
+        -H "Content-Type: $prev_ct" \
+        --data-binary "@${prev_body}" \
+        "${registry_url}/v2/${r}/manifests/${target_tag}" || true)"
+      if [[ "$rb_code" =~ ^20[012]$ ]]; then
+        echo "Rolled back ${r}:${target_tag} to previous digest ${prev_d}" >&2
+      else
+        echo "Failed to roll back ${r}:${target_tag} (HTTP ${rb_code}); previous digest was ${prev_d}" >&2
+        split_repos+=("${r} (previous: ${prev_d})")
+      fi
+    else
+      echo "Cannot automatically revert ${r}:${target_tag} (no previous tag existed)" >&2
+      split_repos+=("${r} (no previous tag)")
+    fi
+  done
+  if [ "${#split_repos[@]}" -gt 0 ]; then
+    echo "Tag ${target_tag} is left split across: ${split_repos[*]} vs ${repos[$failed_idx]}." >&2
+  fi
+  echo "Re-run Deploy with version ${source_tag} (or promote-tag.sh ${source_tag} ${target_tag} ${repos[*]})." >&2
+}
 
 # Phase 2: attach target_tag to the exact same manifest bytes for every repo.
 for i in "${!repos[@]}"; do
@@ -171,12 +223,18 @@ for i in "${!repos[@]}"; do
 
   if [[ ! "$http_code" =~ ^20[012]$ ]]; then
     echo "Failed to promote ${repo}:${target_tag} (HTTP ${http_code}): $(cat "$put_body")" >&2
+    if [ "$i" -gt 0 ]; then
+      rollback_promoted "$i"
+    fi
     exit 1
   fi
 
   put_digest="$(header_value "$put_hdr" "docker-content-digest")"
   if [ -n "$put_digest" ] && [ "$put_digest" != "$expected_digest" ]; then
     echo "Promoted digest changed unexpectedly for ${repo}:${target_tag}: expected=${expected_digest}, got=${put_digest}" >&2
+    if [ "$i" -gt 0 ]; then
+      rollback_promoted "$i"
+    fi
     exit 1
   fi
 

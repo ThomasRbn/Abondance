@@ -105,14 +105,6 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
     }
   }
 
-  async function expectRestoreRefused(archive: string, message: RegExp) {
-    const before = await liveState()
-    const result = await restore(archive)
-    expect(result.code).not.toBe(0)
-    expect(result.stderr + result.stdout).toMatch(message)
-    expect(await liveState()).toEqual(before)
-  }
-
   describe("backup", () => {
     it("writes a complete archive", async () => {
       const archive = await backupNow()
@@ -333,392 +325,423 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
       expect(await liveState()).toEqual(before)
     })
 
-    it("explains how to call it", async () => {
-      ok(await stack.compose(["stop", "web"]))
-      const result = await stack.exec("backup", ["restore"])
-      await stack.up("web")
-      expect(result.code).not.toBe(0)
-      expect(result.stderr).toMatch(/Usage: restore/)
-    })
+    describe("with the app stopped", () => {
+      const restoreStopped = (path: string) =>
+        stack.exec("backup", ["restore", path])
 
-    it("refuses an archive that does not exist", async () => {
-      await expectRestoreRefused("/backups/nope.tar", /No such archive/)
-    })
+      async function expectRestoreRefused(path: string, message: RegExp) {
+        const before = await liveState()
+        const result = await restoreStopped(path)
+        expect(result.code).not.toBe(0)
+        expect(result.stderr + result.stdout).toMatch(message)
+        expect(await liveState()).toEqual(before)
+      }
 
-    it("refuses a folder", async () => {
-      await expectRestoreRefused("/backups", /No such archive/)
-    })
+      beforeAll(async () => {
+        ok(await stack.compose(["stop", "web"]))
+        // Reset any changes made by earlier tests while the app was running.
+        ok(await restoreStopped(archive))
+      })
 
-    it("refuses a file that is not an archive", async () => {
-      ok(
-        await stack.sh(
-          "backup",
-          "head -c 100000 /dev/urandom > /backups/garbage.tar"
+      afterAll(async () => {
+        await stack.up("web")
+      })
+
+      it("explains how to call it", async () => {
+        const result = await stack.exec("backup", ["restore"])
+        expect(result.code).not.toBe(0)
+        expect(result.stderr).toMatch(/Usage: restore/)
+      })
+
+      it("refuses an archive that does not exist", async () => {
+        await expectRestoreRefused("/backups/nope.tar", /No such archive/)
+      })
+
+      it("refuses a folder", async () => {
+        await expectRestoreRefused("/backups", /No such archive/)
+      })
+
+      it("refuses a file that is not an archive", async () => {
+        ok(
+          await stack.sh(
+            "backup",
+            "head -c 100000 /dev/urandom > /backups/garbage.tar"
+          )
         )
-      )
-      await expectRestoreRefused("/backups/garbage.tar", /./)
-    })
+        await expectRestoreRefused("/backups/garbage.tar", /./)
+      })
 
-    it("refuses an empty file", async () => {
-      ok(await stack.sh("backup", ": > /backups/empty.tar"))
-      await expectRestoreRefused("/backups/empty.tar", /./)
-    })
+      it("refuses an empty file", async () => {
+        ok(await stack.sh("backup", ": > /backups/empty.tar"))
+        await expectRestoreRefused("/backups/empty.tar", /./)
+      })
 
-    it("refuses a truncated archive", async () => {
-      ok(
-        await stack.sh(
-          "backup",
-          `size=$(stat -c %s ${archive}); head -c $((size / 2)) ${archive} > /backups/truncated.tar`
+      it("refuses a truncated archive", async () => {
+        ok(
+          await stack.sh(
+            "backup",
+            `size=$(stat -c %s ${archive}); head -c $((size / 2)) ${archive} > /backups/truncated.tar`
+          )
         )
-      )
-      await expectRestoreRefused("/backups/truncated.tar", /./)
-    })
+        await expectRestoreRefused("/backups/truncated.tar", /./)
+      })
 
-    it.each([
-      ["database.dump", "files.tar info.txt"],
-      ["files.tar", "database.dump info.txt"],
-    ])("refuses an archive without %s", async (missing, kept) => {
-      ok(
-        await stack.sh(
-          "backup",
-          `rm -rf /tmp/craft && mkdir /tmp/craft && tar -C /tmp/craft -xf ${archive} && tar -C /tmp/craft -cf /backups/without.tar ${kept} && rm -rf /tmp/craft`
+      it.each([
+        ["database.dump", "files.tar info.txt"],
+        ["files.tar", "database.dump info.txt"],
+      ])("refuses an archive without %s", async (missing, kept) => {
+        ok(
+          await stack.sh(
+            "backup",
+            `rm -rf /tmp/craft && mkdir /tmp/craft && tar -C /tmp/craft -xf ${archive} && tar -C /tmp/craft -cf /backups/without.tar ${kept} && rm -rf /tmp/craft`
+          )
         )
-      )
-      await expectRestoreRefused(
-        "/backups/without.tar",
-        new RegExp(
-          `Incomplete archive: ${missing.replace(".", "\\.")} is missing`
+        await expectRestoreRefused(
+          "/backups/without.tar",
+          new RegExp(
+            `Incomplete archive: ${missing.replace(".", "\\.")} is missing`
+          )
         )
-      )
-    })
+      })
 
-    it("refuses an archive whose database dump is cut off", async () => {
-      ok(
-        await stack.sh(
-          "backup",
-          `
+      it("refuses an archive whose database dump is cut off", async () => {
+        ok(
+          await stack.sh(
+            "backup",
+            `
           rm -rf /tmp/craft && mkdir /tmp/craft && tar -C /tmp/craft -xf ${archive}
           size=$(stat -c %s /tmp/craft/database.dump)
           head -c $((size * 3 / 4)) /tmp/craft/database.dump > /tmp/craft/cut && mv /tmp/craft/cut /tmp/craft/database.dump
           tar -C /tmp/craft -cf /backups/cut-dump.tar database.dump files.tar info.txt && rm -rf /tmp/craft
           `
+          )
         )
-      )
-      await expectRestoreRefused("/backups/cut-dump.tar", /./)
-    })
+        await expectRestoreRefused("/backups/cut-dump.tar", /./)
+      })
 
-    it("refuses an archive whose files are cut off", async () => {
-      ok(
-        await stack.sh(
-          "backup",
-          `
+      it("refuses an archive whose files are cut off", async () => {
+        ok(
+          await stack.sh(
+            "backup",
+            `
           rm -rf /tmp/craft && mkdir /tmp/craft && tar -C /tmp/craft -xf ${archive}
           size=$(stat -c %s /tmp/craft/files.tar)
           head -c $((size / 3)) /tmp/craft/files.tar > /tmp/craft/cut && mv /tmp/craft/cut /tmp/craft/files.tar
           tar -C /tmp/craft -cf /backups/cut-files.tar database.dump files.tar info.txt && rm -rf /tmp/craft
           `
+          )
         )
-      )
-      await expectRestoreRefused("/backups/cut-files.tar", /./)
-    })
+        await expectRestoreRefused("/backups/cut-files.tar", /./)
+      })
 
-    it("refuses a dump that is not a PostgreSQL dump", async () => {
-      ok(
-        await stack.sh(
-          "backup",
-          `
+      it("refuses a dump that is not a PostgreSQL dump", async () => {
+        ok(
+          await stack.sh(
+            "backup",
+            `
           rm -rf /tmp/craft && mkdir /tmp/craft && tar -C /tmp/craft -xf ${archive}
           echo "drop table settings;" > /tmp/craft/database.dump
           tar -C /tmp/craft -cf /backups/sql-dump.tar database.dump files.tar info.txt && rm -rf /tmp/craft
           `
-        )
-      )
-      await expectRestoreRefused("/backups/sql-dump.tar", /./)
-    })
-
-    // Archives a normal tar would refuse to write, built byte by byte.
-    describe.each([
-      {
-        attack: "a path that climbs out with ..",
-        entries: [
-          { type: "file", name: "../../tmp/evil-dotdot", content: "evil" },
-          { type: "file", name: "../../backups/evil-dotdot", content: "evil" },
-        ],
-        // BusyBox tar strips the "../" and keeps the files in /data.
-        landsIn: ["tmp/evil-dotdot", "backups/evil-dotdot"],
-      },
-      {
-        attack: "an absolute path",
-        entries: [
-          { type: "file", name: "/tmp/evil-absolute", content: "evil" },
-          { type: "file", name: "/backups/evil-absolute", content: "evil" },
-        ],
-        landsIn: ["tmp/evil-absolute", "backups/evil-absolute"],
-      },
-      {
-        attack: "a link to a folder outside, then a file through it",
-        entries: [
-          { type: "symlink", name: "escape", target: "/backups" },
-          { type: "file", name: "escape/evil-link", content: "evil" },
-        ],
-        // BusyBox tar refuses to create the link: the restore stops.
-        refused: /can't create symlink 'escape'/,
-      },
-      {
-        attack: "a relative link that climbs out, then a file through it",
-        entries: [
-          { type: "symlink", name: "up", target: "../.." },
-          { type: "file", name: "up/tmp/evil-up", content: "evil" },
-        ],
-        refused: /can't create symlink 'up'/,
-      },
-    ] satisfies {
-      attack: string
-      entries: TarEntry[]
-      landsIn?: string[]
-      refused?: RegExp
-    }[])("an archive with $attack", ({ entries, landsIn, refused }) => {
-      // Every evil-* file outside the app's data, /backups included: it is
-      // a folder of the host.
-      const outside =
-        "find / \\( -path /proc -o -path /sys -o -path /data \\) -prune -o -name 'evil-*' -print"
-
-      it("writes nothing outside the data folder", async () => {
-        // The check finds a file in /backups, the host's folder.
-        ok(await stack.sh("backup", ": > /backups/evil-probe"))
-        expect(ok(await stack.sh("backup", outside)).trim()).toBe(
-          "/backups/evil-probe"
-        )
-        ok(await stack.sh("backup", "rm /backups/evil-probe"))
-        expect(ok(await stack.sh("backup", outside)).trim()).toBe("")
-        ok(
-          await stack.sh(
-            "backup",
-            `rm -rf /tmp/craft && mkdir /tmp/craft && tar -C /tmp/craft -xf ${archive}`
           )
         )
-        ok(
-          await stack.compose(
-            ["exec", "-T", "backup", "sh", "-c", "cat > /tmp/craft/files.tar"],
-            { input: tar(entries) }
-          )
-        )
-        ok(
-          await stack.sh(
-            "backup",
-            "tar -C /tmp/craft -cf /backups/hostile.tar database.dump files.tar info.txt"
-          )
-        )
-        // The archive is well formed: tar reads every entry. Otherwise the
-        // restore would refuse it for that reason, and test nothing.
-        const listing = ok(
-          await stack.sh("backup", "tar -tf /tmp/craft/files.tar")
-        )
-        expect(listing.trim().split("\n")).toHaveLength(entries.length)
-        ok(await stack.sh("backup", "rm -rf /tmp/craft"))
-        const before = await liveState()
-
-        const result = await restore("/backups/hostile.tar")
-
-        expect(ok(await stack.sh("backup", outside)).trim()).toBe("")
-        if (refused) {
-          expect(result.code).not.toBe(0)
-          expect(result.stderr).toMatch(refused)
-          expect(await liveState()).toEqual(before)
-        } else {
-          expect(ok(result)).toMatch(/Restored/)
-          for (const path of landsIn ?? []) {
-            ok(await stack.exec("backup", ["test", "-f", `/data/${path}`]))
-          }
-        }
-        // Put the real data back for the next tests.
-        ok(await restore(archive))
-        expect(await liveState()).toEqual(original)
+        await expectRestoreRefused("/backups/sql-dump.tar", /./)
       })
-    })
 
-    it("cleans up what an interrupted restore left behind", async () => {
-      await stack.sql('create database "abondance_restoring"')
-      ok(
-        await stack.sh(
-          "backup",
-          "mkdir -p /data/.restoring/junk /data/.before-restore && echo x > /data/.restoring/junk/x"
-        )
-      )
-      const result = await restore(archive)
-      expect(ok(result)).toMatch(/Restored/)
-      expect(await liveState()).toEqual(original)
-    })
+      // Archives a normal tar would refuse to write, built byte by byte.
+      describe.each([
+        {
+          attack: "a path that climbs out with ..",
+          entries: [
+            { type: "file", name: "../../tmp/evil-dotdot", content: "evil" },
+            {
+              type: "file",
+              name: "../../backups/evil-dotdot",
+              content: "evil",
+            },
+          ],
+          // BusyBox tar strips the "../" and keeps the files in /data.
+          landsIn: ["tmp/evil-dotdot", "backups/evil-dotdot"],
+        },
+        {
+          attack: "an absolute path",
+          entries: [
+            { type: "file", name: "/tmp/evil-absolute", content: "evil" },
+            { type: "file", name: "/backups/evil-absolute", content: "evil" },
+          ],
+          landsIn: ["tmp/evil-absolute", "backups/evil-absolute"],
+        },
+        {
+          attack: "a link to a folder outside, then a file through it",
+          entries: [
+            { type: "symlink", name: "escape", target: "/backups" },
+            { type: "file", name: "escape/evil-link", content: "evil" },
+          ],
+          // BusyBox tar refuses to create the link: the restore stops.
+          refused: /can't create symlink 'escape'/,
+        },
+        {
+          attack: "a relative link that climbs out, then a file through it",
+          entries: [
+            { type: "symlink", name: "up", target: "../.." },
+            { type: "file", name: "up/tmp/evil-up", content: "evil" },
+          ],
+          refused: /can't create symlink 'up'/,
+        },
+      ] satisfies {
+        attack: string
+        entries: TarEntry[]
+        landsIn?: string[]
+        refused?: RegExp
+      }[])("an archive with $attack", ({ entries, landsIn, refused }) => {
+        // Every evil-* file outside the app's data, /backups included: it is
+        // a folder of the host.
+        const outside =
+          "find / \\( -path /proc -o -path /sys -o -path /data \\) -prune -o -name 'evil-*' -print"
 
-    it("clears a lingering connection on the staging database", async () => {
-      await stack.sql('create database "abondance_restoring"')
-      const lingering = stack.exec("backup", [
-        "psql",
-        "--dbname=abondance_restoring",
-        "-c",
-        "select pg_sleep(60)",
-      ])
-      try {
-        await waitFor(
-          async () =>
-            expect(
-              await stack.sql(
-                "select count(*) from pg_stat_activity where datname = 'abondance_restoring'"
-              )
-            ).toBe("1"),
-          { interval: 50 }
+        it("writes nothing outside the data folder", async () => {
+          // The check finds a file in /backups, the host's folder.
+          ok(await stack.sh("backup", ": > /backups/evil-probe"))
+          expect(ok(await stack.sh("backup", outside)).trim()).toBe(
+            "/backups/evil-probe"
+          )
+          ok(await stack.sh("backup", "rm /backups/evil-probe"))
+          expect(ok(await stack.sh("backup", outside)).trim()).toBe("")
+          ok(
+            await stack.sh(
+              "backup",
+              `rm -rf /tmp/craft && mkdir /tmp/craft && tar -C /tmp/craft -xf ${archive}`
+            )
+          )
+          ok(
+            await stack.compose(
+              [
+                "exec",
+                "-T",
+                "backup",
+                "sh",
+                "-c",
+                "cat > /tmp/craft/files.tar",
+              ],
+              { input: tar(entries) }
+            )
+          )
+          ok(
+            await stack.sh(
+              "backup",
+              "tar -C /tmp/craft -cf /backups/hostile.tar database.dump files.tar info.txt"
+            )
+          )
+          // The archive is well formed: tar reads every entry. Otherwise the
+          // restore would refuse it for that reason, and test nothing.
+          const listing = ok(
+            await stack.sh("backup", "tar -tf /tmp/craft/files.tar")
+          )
+          expect(listing.trim().split("\n")).toHaveLength(entries.length)
+          ok(await stack.sh("backup", "rm -rf /tmp/craft"))
+          const before = await liveState()
+
+          const result = await restoreStopped("/backups/hostile.tar")
+
+          expect(ok(await stack.sh("backup", outside)).trim()).toBe("")
+          if (refused) {
+            expect(result.code).not.toBe(0)
+            expect(result.stderr).toMatch(refused)
+            expect(await liveState()).toEqual(before)
+          } else {
+            expect(ok(result)).toMatch(/Restored/)
+            for (const path of landsIn ?? []) {
+              ok(await stack.exec("backup", ["test", "-f", `/data/${path}`]))
+            }
+            // Put the real data back for the next tests.
+            ok(await restoreStopped(archive))
+            expect(await liveState()).toEqual(original)
+          }
+        })
+      })
+
+      it("cleans up what an interrupted restore left behind", async () => {
+        await stack.sql('create database "abondance_restoring"')
+        ok(
+          await stack.sh(
+            "backup",
+            "mkdir -p /data/.restoring/junk /data/.before-restore && echo x > /data/.restoring/junk/x"
+          )
         )
-        const result = await restore(archive)
+        const result = await restoreStopped(archive)
         expect(ok(result)).toMatch(/Restored/)
         expect(await liveState()).toEqual(original)
-        const ended = await lingering
-        expect(ended.code).not.toBe(0)
-      } finally {
-        await stack
-          .sql(
-            "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'abondance_restoring'"
+      })
+
+      it("clears a lingering connection on the staging database", async () => {
+        await stack.sql('create database "abondance_restoring"')
+        const lingering = stack.exec("backup", [
+          "psql",
+          "--dbname=abondance_restoring",
+          "-c",
+          "select pg_sleep(60)",
+        ])
+        try {
+          await waitFor(
+            async () =>
+              expect(
+                await stack.sql(
+                  "select count(*) from pg_stat_activity where datname = 'abondance_restoring'"
+                )
+              ).toBe("1"),
+            { interval: 50 }
           )
-          .catch(() => {})
-        await lingering
-      }
-    })
+          const result = await restoreStopped(archive)
+          expect(ok(result)).toMatch(/Restored/)
+          expect(await liveState()).toEqual(original)
+          const ended = await lingering
+          expect(ended.code).not.toBe(0)
+        } finally {
+          await stack
+            .sql(
+              "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'abondance_restoring'"
+            )
+            .catch(() => {})
+          await lingering
+        }
+      })
 
-    it("restores the same archive twice in a row", async () => {
-      ok(await restore(archive))
-      ok(await restore(archive))
-      expect(await liveState()).toEqual(original)
-    })
+      it("restores the same archive twice in a row", async () => {
+        ok(await restoreStopped(archive))
+        ok(await restoreStopped(archive))
+        expect(await liveState()).toEqual(original)
+      })
 
-    it("refuses a symlink at the restore lock path without changing its target", async () => {
-      ok(
-        await stack.sh(
-          "backup",
-          "rm -f /data/.restore.lock && : > /tmp/root-lock-target && ln -s /tmp/root-lock-target /data/.restore.lock"
-        )
-      )
-      try {
-        const before = await liveState()
-        const result = await restore(archive)
-        expect(result.code).not.toBe(0)
-        expect(result.stderr).toMatch(/Refusing to use invalid lock path/)
-        expect(
-          ok(
-            await stack.sh("backup", "stat -c %u:%g /tmp/root-lock-target")
-          ).trim()
-        ).toBe("0:0")
-        expect(await liveState()).toEqual(before)
-      } finally {
+      it("refuses a symlink at the restore lock path without changing its target", async () => {
         ok(
           await stack.sh(
             "backup",
-            "rm -f /data/.restore.lock /tmp/root-lock-target"
+            "rm -f /data/.restore.lock && : > /tmp/root-lock-target && ln -s /tmp/root-lock-target /data/.restore.lock"
           )
         )
-      }
-    })
+        try {
+          const before = await liveState()
+          const result = await restoreStopped(archive)
+          expect(result.code).not.toBe(0)
+          expect(result.stderr).toMatch(/Refusing to use invalid lock path/)
+          expect(
+            ok(
+              await stack.sh("backup", "stat -c %u:%g /tmp/root-lock-target")
+            ).trim()
+          ).toBe("0:0")
+          expect(await liveState()).toEqual(before)
+        } finally {
+          ok(
+            await stack.sh(
+              "backup",
+              "rm -f /data/.restore.lock /tmp/root-lock-target"
+            )
+          )
+        }
+      })
 
-    it("refuses to run while another restore is in progress", async () => {
-      await stack.sql(
-        "create table ballast as select g as id, md5(g::text) as a, md5((g * 7)::text) as b from generate_series(1, 500000) g; create index on ballast (a); create index on ballast (b)"
-      )
-      const slow = await backupNow()
-      await stack.sql("drop table ballast")
+      it("refuses to run while another restore is in progress", async () => {
+        await stack.sql(
+          "create table ballast as select g as id, md5(g::text) as a, md5((g * 7)::text) as b from generate_series(1, 500000) g; create index on ballast (a); create index on ballast (b)"
+        )
+        const slow = await backupNow()
+        await stack.sql("drop table ballast")
 
-      ok(await stack.compose(["stop", "web"]))
-      const first = stack.exec("backup", ["restore", slow])
-      try {
+        const first = restoreStopped(slow)
+        try {
+          await waitFor(
+            async () =>
+              expect(await databases()).toMatch(/abondance_restoring/),
+            { interval: 50 }
+          )
+          const second = await restoreStopped(archive)
+          expect(second.code).not.toBe(0)
+          expect(second.stderr).toMatch(/Another restore is already running/)
+          expect(ok(await first)).toMatch(/Restored/)
+        } finally {
+          await first
+        }
+        expect(
+          await stack.sql(
+            "select count(*) from pg_tables where tablename = 'ballast'"
+          )
+        ).toBe("1")
+        // Put the original archive back for the next tests.
+        ok(await restoreStopped(archive))
+        expect(await liveState()).toEqual(original)
+      })
+
+      it("keeps the live data when killed while restoring aside", async () => {
+        // A bigger database with indexes to rebuild, so the restore takes long
+        // enough to be killed before it switches.
+        await stack.sql(
+          "create table ballast as select g as id, md5(g::text) as a, md5((g * 7)::text) as b from generate_series(1, 1500000) g; create index on ballast (a); create index on ballast (b); create index on ballast (a, b)"
+        )
+        const big = await backupNow()
+        await stack.sql("drop table ballast")
+        const before = await liveState()
+
+        const restoring = restoreStopped(big)
         await waitFor(
           async () => expect(await databases()).toMatch(/abondance_restoring/),
           { interval: 50 }
         )
-        const second = await stack.exec("backup", ["restore", archive])
-        expect(second.code).not.toBe(0)
-        expect(second.stderr).toMatch(/Another restore is already running/)
-        expect(ok(await first)).toMatch(/Restored/)
-      } finally {
-        await first
-        await stack.up("web")
-      }
-      expect(
-        await stack.sql(
-          "select count(*) from pg_tables where tablename = 'ballast'"
+        ok(await stack.compose(["kill", "backup"]))
+        const result = await restoring
+        expect(result.stdout, "killed too late").not.toMatch(/Switching/)
+        await stack.up("backup")
+
+        const after = await liveState()
+        expect(after.files).toEqual(before.files)
+        expect(after.settings).toEqual(before.settings)
+        expect(
+          await stack.sql(
+            "select count(*) from pg_tables where tablename = 'ballast'"
+          )
+        ).toBe("0")
+        // The next restore goes through despite the leftovers.
+        ok(await restoreStopped(archive))
+        expect(await liveState()).toEqual(original)
+      })
+
+      it("deletes nothing and says where everything is when the switch fails", async () => {
+        // A mount point inside /data cannot be moved: the switch fails half way.
+        const stuck = `${stack.project}-stuck`
+        onCleanup(() => run("docker", ["volume", "rm", "-f", stuck]))
+        const result = await stack.compose([
+          "run",
+          "--rm",
+          "--no-deps",
+          "-v",
+          `${stuck}:/data/stuck`,
+          "backup",
+          "restore",
+          archive,
+        ])
+        expect(result.code).not.toBe(0)
+        const output = result.stdout + result.stderr
+        expect(output).toMatch(
+          /Restore interrupted while switching. Nothing was deleted/
         )
-      ).toBe("1")
-      // Put the original archive back for the next tests.
-      ok(await restore(archive))
-      expect(await liveState()).toEqual(original)
-    })
-
-    it("keeps the live data when killed while restoring aside", async () => {
-      // A bigger database with indexes to rebuild, so the restore takes long
-      // enough to be killed before it switches.
-      await stack.sql(
-        "create table ballast as select g as id, md5(g::text) as a, md5((g * 7)::text) as b from generate_series(1, 1500000) g; create index on ballast (a); create index on ballast (b); create index on ballast (a, b)"
-      )
-      const big = await backupNow()
-      await stack.sql("drop table ballast")
-      const before = await liveState()
-
-      ok(await stack.compose(["stop", "web"]))
-      const restoring = stack.exec("backup", ["restore", big])
-      await waitFor(
-        async () => expect(await databases()).toMatch(/abondance_restoring/),
-        { interval: 50 }
-      )
-      ok(await stack.compose(["kill", "backup"]))
-      const result = await restoring
-      expect(result.stdout, "killed too late").not.toMatch(/Switching/)
-      await stack.up("backup", "web")
-
-      const after = await liveState()
-      expect(after.files).toEqual(before.files)
-      expect(after.settings).toEqual(before.settings)
-      expect(
-        await stack.sql(
-          "select count(*) from pg_tables where tablename = 'ballast'"
-        )
-      ).toBe("0")
-      // The next restore goes through despite the leftovers.
-      ok(await restore(archive))
-      expect(await liveState()).toEqual(original)
-    })
-
-    it("deletes nothing and says where everything is when the switch fails", async () => {
-      // A mount point inside /data cannot be moved: the switch fails half way.
-      ok(await stack.compose(["stop", "web"]))
-      const result = await stack.compose([
-        "run",
-        "--rm",
-        "--no-deps",
-        "-v",
-        `${stack.project}-stuck:/data/stuck`,
-        "backup",
-        "restore",
-        archive,
-      ])
-      expect(result.code).not.toBe(0)
-      const output = result.stdout + result.stderr
-      expect(output).toMatch(
-        /Restore interrupted while switching. Nothing was deleted/
-      )
-      expect(output).toMatch(/\/data\/\.before-restore/)
-      expect(output).toMatch(/abondance_before_restore/)
-      // Both copies of the database are still there.
-      expect(await databases()).toMatch(/abondance_before_restore/)
-      // Recover by hand as the message says, then check a new restore works.
-      await stack.sql('drop database "abondance_before_restore"')
-      await stack.compose([
-        "run",
-        "--rm",
-        "--no-deps",
-        "backup",
-        "sh",
-        "-c",
-        "rm -rf /data/.restoring /data/.before-restore",
-      ])
-      await run("docker", ["volume", "rm", "-f", `${stack.project}-stuck`])
-      ok(await restore(archive))
-      expect(await liveState()).toEqual(original)
+        expect(output).toMatch(/\/data\/\.before-restore/)
+        expect(output).toMatch(/abondance_before_restore/)
+        // Both copies of the database are still there.
+        expect(await databases()).toMatch(/abondance_before_restore/)
+        // Recover by hand as the message says, then check a new restore works.
+        await stack.sql('drop database "abondance_before_restore"')
+        await stack.compose([
+          "run",
+          "--rm",
+          "--no-deps",
+          "backup",
+          "sh",
+          "-c",
+          "rm -rf /data/.restoring /data/.before-restore",
+        ])
+        await run("docker", ["volume", "rm", "-f", stuck])
+        ok(await restoreStopped(archive))
+        expect(await liveState()).toEqual(original)
+      })
     })
   })
 })

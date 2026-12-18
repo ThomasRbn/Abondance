@@ -45,6 +45,7 @@ COPY package.json ./
 COPY drizzle ./drizzle
 COPY scripts/migrate.ts scripts/start.ts ./scripts/
 COPY src/env.ts ./src/
+COPY src/db/pool.ts ./src/db/
 # App data, such as photos, lives in a volume owned by the app's user.
 COPY --from=build --chown=node:node /empty /data
 VOLUME /data

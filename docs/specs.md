@@ -32,10 +32,10 @@ This is the tiebreaker for every design decision.
 
 ### Language and region
 
-- The interface is written in English, with a French translation in the first version. All interface text is kept separate from the code, so other languages can be added.
-- Each account chooses its language, defaulting to the browser's.
+- The interface is written in French, with an English translation in the first version. All interface text is kept separate from the code, so other languages can be added.
+- Each account chooses its language, defaulting to the browser's, then to French.
 - Recipes keep the language they were written in and are never translated.
-- Units are metric. Currency and date format are settings, with the euro as the default currency.
+- Units are metric. The household's country or region sets how dates and numbers are written, in each person's language. Currency is a separate setting. France and the euro are the defaults.
 
 ### Notifications
 

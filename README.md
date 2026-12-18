@@ -26,10 +26,21 @@ bun run dev        # http://localhost:3000
 | `bun run check`       | Lint and format with Biome                           |
 | `bun run fix`         | Apply safe Biome fixes                               |
 | `bun run typecheck`   | Check types                                          |
+| `bun run i18n:check`  | Check that every message is translated               |
 | `bun run build`       | Build for production                                 |
 | `bun run db:generate` | Create a migration after changing `src/db/schema.ts` |
 | `bun run db:studio`   | Browse the database                                  |
 | `bun run db:down`     | Stop PostgreSQL                                      |
+
+## Translations and formats
+
+All interface text lives in `messages/`, one JSON file per language. French (`fr.json`) is the reference: add every new message there first, then translate it in the other files. In the code, call the generated function with `m.message_id()` from `@/paraglide/messages`. The Vite plugin, `bun run typecheck` and the tests regenerate `src/paraglide/`, which is not committed.
+
+Name messages in `snake_case`, starting with the screen or component they belong to, such as `recipe_edit_title`.
+
+To add a language, add its code to `locales` in `project.inlang/settings.json` and create its file in `messages/`. No code change is needed.
+
+Never write a date, number or price format by hand: use `useFormatter()` from `@/lib/use-formatter`. It combines the person's language with the household's region and currency, set in Settings.
 
 ## License
 

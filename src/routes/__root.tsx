@@ -2,9 +2,14 @@ import { TanStackDevtools } from "@tanstack/react-devtools"
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router"
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
 
+import { m } from "@/paraglide/messages"
+import { getLocale } from "@/paraglide/runtime"
+import { getSettings } from "@/settings/settings.functions"
 import appCss from "../styles.css?url"
 
 export const Route = createRootRoute({
+  loader: () => getSettings(),
+  staleTime: Number.POSITIVE_INFINITY,
   head: () => ({
     meta: [
       {
@@ -27,8 +32,8 @@ export const Route = createRootRoute({
   }),
   notFoundComponent: () => (
     <main className="container mx-auto p-4 pt-16">
-      <h1>404</h1>
-      <p>The requested page could not be found.</p>
+      <h1>{m.not_found_title()}</h1>
+      <p>{m.not_found_description()}</p>
     </main>
   ),
   shellComponent: RootDocument,
@@ -36,7 +41,7 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang={getLocale()}>
       <head>
         <HeadContent />
       </head>

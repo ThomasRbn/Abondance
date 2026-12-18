@@ -442,6 +442,8 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
           { type: "file", name: "../../tmp/evil-dotdot", content: "evil" },
           { type: "file", name: "../../backups/evil-dotdot", content: "evil" },
         ],
+        // BusyBox tar strips the "../" and keeps the files in /data.
+        landsIn: ["tmp/evil-dotdot", "backups/evil-dotdot"],
       },
       {
         attack: "an absolute path",
@@ -449,6 +451,7 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
           { type: "file", name: "/tmp/evil-absolute", content: "evil" },
           { type: "file", name: "/backups/evil-absolute", content: "evil" },
         ],
+        landsIn: ["tmp/evil-absolute", "backups/evil-absolute"],
       },
       {
         attack: "a link to a folder outside, then a file through it",
@@ -456,6 +459,8 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
           { type: "symlink", name: "escape", target: "/backups" },
           { type: "file", name: "escape/evil-link", content: "evil" },
         ],
+        // BusyBox tar refuses to create the link: the restore stops.
+        refused: /can't create symlink 'escape'/,
       },
       {
         attack: "a relative link that climbs out, then a file through it",
@@ -463,63 +468,72 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
           { type: "symlink", name: "up", target: "../.." },
           { type: "file", name: "up/tmp/evil-up", content: "evil" },
         ],
+        refused: /can't create symlink 'up'/,
       },
-    ] satisfies { attack: string; entries: TarEntry[] }[])(
-      "an archive with $attack",
-      ({ entries }) => {
-        // Every evil-* file outside the app's data, /backups included: it is
-        // a folder of the host.
-        const outside =
-          "find / \\( -path /proc -o -path /sys -o -path /data \\) -prune -o -name 'evil-*' -print"
+    ] satisfies {
+      attack: string
+      entries: TarEntry[]
+      landsIn?: string[]
+      refused?: RegExp
+    }[])("an archive with $attack", ({ entries, landsIn, refused }) => {
+      // Every evil-* file outside the app's data, /backups included: it is
+      // a folder of the host.
+      const outside =
+        "find / \\( -path /proc -o -path /sys -o -path /data \\) -prune -o -name 'evil-*' -print"
 
-        it("writes nothing outside the data folder", async () => {
-          // The check finds a file in /backups, the host's folder.
-          ok(await stack.sh("backup", ": > /backups/evil-probe"))
-          expect(ok(await stack.sh("backup", outside)).trim()).toBe(
-            "/backups/evil-probe"
+      it("writes nothing outside the data folder", async () => {
+        // The check finds a file in /backups, the host's folder.
+        ok(await stack.sh("backup", ": > /backups/evil-probe"))
+        expect(ok(await stack.sh("backup", outside)).trim()).toBe(
+          "/backups/evil-probe"
+        )
+        ok(await stack.sh("backup", "rm /backups/evil-probe"))
+        expect(ok(await stack.sh("backup", outside)).trim()).toBe("")
+        ok(
+          await stack.sh(
+            "backup",
+            `rm -rf /tmp/craft && mkdir /tmp/craft && tar -C /tmp/craft -xf ${archive}`
           )
-          ok(await stack.sh("backup", "rm /backups/evil-probe"))
-          expect(ok(await stack.sh("backup", outside)).trim()).toBe("")
-          ok(
-            await stack.sh(
-              "backup",
-              `rm -rf /tmp/craft && mkdir /tmp/craft && tar -C /tmp/craft -xf ${archive}`
-            )
+        )
+        ok(
+          await stack.compose(
+            ["exec", "-T", "backup", "sh", "-c", "cat > /tmp/craft/files.tar"],
+            { input: tar(entries) }
           )
-          ok(
-            await stack.compose(
-              [
-                "exec",
-                "-T",
-                "backup",
-                "sh",
-                "-c",
-                "cat > /tmp/craft/files.tar",
-              ],
-              { input: tar(entries) }
-            )
+        )
+        ok(
+          await stack.sh(
+            "backup",
+            "tar -C /tmp/craft -cf /backups/hostile.tar database.dump files.tar info.txt"
           )
-          ok(
-            await stack.sh(
-              "backup",
-              "tar -C /tmp/craft -cf /backups/hostile.tar database.dump files.tar info.txt && rm -rf /tmp/craft"
-            )
-          )
-          const before = await liveState()
+        )
+        // The archive is well formed: tar reads every entry. Otherwise the
+        // restore would refuse it for that reason, and test nothing.
+        const listing = ok(
+          await stack.sh("backup", "tar -tf /tmp/craft/files.tar")
+        )
+        expect(listing.trim().split("\n")).toHaveLength(entries.length)
+        ok(await stack.sh("backup", "rm -rf /tmp/craft"))
+        const before = await liveState()
 
-          const result = await restore("/backups/hostile.tar")
+        const result = await restore("/backups/hostile.tar")
 
-          expect(ok(await stack.sh("backup", outside)).trim()).toBe("")
-          if (result.code !== 0) {
-            // Refused: nothing changed.
-            expect(await liveState()).toEqual(before)
+        expect(ok(await stack.sh("backup", outside)).trim()).toBe("")
+        if (refused) {
+          expect(result.code).not.toBe(0)
+          expect(result.stderr).toMatch(refused)
+          expect(await liveState()).toEqual(before)
+        } else {
+          expect(ok(result)).toMatch(/Restored/)
+          for (const path of landsIn ?? []) {
+            ok(await stack.exec("backup", ["test", "-f", `/data/${path}`]))
           }
-          // Put the real data back for the next tests.
-          ok(await restore(archive))
-          expect(await liveState()).toEqual(original)
-        })
-      }
-    )
+        }
+        // Put the real data back for the next tests.
+        ok(await restore(archive))
+        expect(await liveState()).toEqual(original)
+      })
+    })
 
     it("cleans up what an interrupted restore left behind", async () => {
       await stack.sql('create database "abondance_restoring"')

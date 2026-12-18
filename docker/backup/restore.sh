@@ -12,12 +12,16 @@ archive="${1:?Usage: restore /backups/abondance-<date>.tar}"
 # Only one restore may run at a time: the kernel releases the lock if this
 # process is killed, and with (force) below clears any orphaned pg_restore.
 lock_file=/data/.restore.lock
+if [ -L "$lock_file" ] || [ -d "$lock_file" ]; then
+  echo "Refusing to use invalid lock path: $lock_file" >&2
+  exit 1
+fi
 exec 9>>"$lock_file"
 if ! flock -n 9; then
   echo "Another restore is already running." >&2
   exit 1
 fi
-chown "$(stat -c %u:%g /data)" "$lock_file"
+chown -h "$(stat -c %u:%g /data)" "$lock_file"
 
 live="$PGDATABASE"
 staging="${live}_restoring"

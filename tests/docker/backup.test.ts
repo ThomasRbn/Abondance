@@ -589,6 +589,34 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
       expect(await liveState()).toEqual(original)
     })
 
+    it("refuses a symlink at the restore lock path without changing its target", async () => {
+      ok(
+        await stack.sh(
+          "backup",
+          "rm -f /data/.restore.lock && : > /tmp/root-lock-target && ln -s /tmp/root-lock-target /data/.restore.lock"
+        )
+      )
+      try {
+        const before = await liveState()
+        const result = await restore(archive)
+        expect(result.code).not.toBe(0)
+        expect(result.stderr).toMatch(/Refusing to use invalid lock path/)
+        expect(
+          ok(
+            await stack.sh("backup", "stat -c %u:%g /tmp/root-lock-target")
+          ).trim()
+        ).toBe("0:0")
+        expect(await liveState()).toEqual(before)
+      } finally {
+        ok(
+          await stack.sh(
+            "backup",
+            "rm -f /data/.restore.lock /tmp/root-lock-target"
+          )
+        )
+      }
+    })
+
     it("refuses to run while another restore is in progress", async () => {
       await stack.sql(
         "create table ballast as select g as id, md5(g::text) as a, md5((g * 7)::text) as b from generate_series(1, 500000) g; create index on ballast (a); create index on ballast (b)"

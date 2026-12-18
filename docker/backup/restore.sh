@@ -17,6 +17,7 @@ if ! flock -n 9; then
   echo "Another restore is already running." >&2
   exit 1
 fi
+chown "$(stat -c %u:%g /data)" "$lock_file"
 
 live="$PGDATABASE"
 staging="${live}_restoring"

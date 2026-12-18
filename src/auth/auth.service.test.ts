@@ -76,11 +76,13 @@ describe.skipIf(!testDatabaseUrl)("auth service", () => {
     })
   })
 
-  it("allows only one account under concurrent first-setup requests", async () => {
+  it("allows only one account under concurrent first-setup requests exceeding the pool size", async () => {
     const { db, auth } = await setupEnv()
 
+    // Exceeds pg's default pool size (10) to verify concurrent setup never deadlocks the pool.
+    const count = 16
     const results = await Promise.allSettled(
-      Array.from({ length: 6 }, (_, index) =>
+      Array.from({ length: count }, (_, index) =>
         setupFirstAccount(db, auth, {
           username: `member${index}`,
           password: "concurrent-password-123",
@@ -91,7 +93,7 @@ describe.skipIf(!testDatabaseUrl)("auth service", () => {
     const fulfilled = results.filter((r) => r.status === "fulfilled")
     const rejected = results.filter((r) => r.status === "rejected")
     expect(fulfilled).toHaveLength(1)
-    expect(rejected).toHaveLength(5)
+    expect(rejected).toHaveLength(count - 1)
     for (const item of rejected) {
       expect(item.reason).toBeInstanceOf(AuthServiceError)
       expect((item.reason as AuthServiceError).code).toBe(
@@ -236,13 +238,20 @@ describe.skipIf(!testDatabaseUrl)("auth service", () => {
 
     const remaining = await db.select({ id: user.id }).from(user)
     expect(remaining).toHaveLength(1)
+    const survivorId = remaining[0]?.id
 
-    // If second was deleted, its session was cascade-revoked.
-    if (remaining[0]?.id === first.user.id) {
-      expect(
-        await getSessionUser(auth, cookieHeaderFrom(secondSession.headers))
-      ).toBeNull()
-    }
+    // Whichever account was deleted has its session cascade-revoked; the survivor stays signed in.
+    const firstHeaders = cookieHeaderFrom(first.headers)
+    const secondHeaders = cookieHeaderFrom(secondSession.headers)
+    const deletedHeaders =
+      survivorId === first.user.id ? secondHeaders : firstHeaders
+    const survivorHeaders =
+      survivorId === first.user.id ? firstHeaders : secondHeaders
+
+    expect(await getSessionUser(auth, deletedHeaders)).toBeNull()
+    expect(await getSessionUser(auth, survivorHeaders)).toMatchObject({
+      id: survivorId,
+    })
   })
 
   it("changes password, rejects wrong current password, and revokes other sessions", async () => {

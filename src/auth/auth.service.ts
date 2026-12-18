@@ -14,6 +14,32 @@ import type { AuthInstance } from "./auth.server"
 // PostgreSQL advisory lock key serializing first-account setup and account deletion.
 const HOUSEHOLD_ACCOUNT_LOCK_KEY = 4_201_007
 
+// Per-database in-process queue so concurrent first-setup bursts never occupy
+// every pool connection waiting on pg_advisory_xact_lock while signUpEmail needs one.
+const setupQueues = new WeakMap<Database, Promise<void>>()
+
+async function serializeSetup<T>(
+  db: Database,
+  fn: () => Promise<T>
+): Promise<T> {
+  const previous = setupQueues.get(db) ?? Promise.resolve()
+  let release!: () => void
+  const current = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const tail = previous.then(() => current)
+  setupQueues.set(db, tail)
+  await previous
+  try {
+    return await fn()
+  } finally {
+    release()
+    if (setupQueues.get(db) === tail) {
+      setupQueues.delete(db)
+    }
+  }
+}
+
 export interface SessionUser {
   id: string
   username: string
@@ -81,36 +107,38 @@ export async function setupFirstAccount(
   const normalized = normalizeUsername(displayUsername)
   const email = syntheticEmail(normalized)
 
-  return db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(${HOUSEHOLD_ACCOUNT_LOCK_KEY})`
-    )
+  return serializeSetup(db, () =>
+    db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(${HOUSEHOLD_ACCOUNT_LOCK_KEY})`
+      )
 
-    const [row] = await tx.select({ total: count() }).from(user)
-    if ((row?.total ?? 0) > 0) {
-      throw new AuthServiceError("SETUP_ALREADY_COMPLETED")
-    }
+      const [row] = await tx.select({ total: count() }).from(user)
+      if ((row?.total ?? 0) > 0) {
+        throw new AuthServiceError("SETUP_ALREADY_COMPLETED")
+      }
 
-    const { response, headers } = await auth.api.signUpEmail({
-      returnHeaders: true,
-      body: {
-        name: displayUsername,
-        username: displayUsername,
-        email,
-        password: input.password,
-        language: input.language,
-      },
+      const { response, headers } = await auth.api.signUpEmail({
+        returnHeaders: true,
+        body: {
+          name: displayUsername,
+          username: displayUsername,
+          email,
+          password: input.password,
+          language: input.language,
+        },
+      })
+
+      return {
+        user: {
+          id: response.user.id,
+          username: displayNameOf(response.user),
+          language: toLocale(response.user.language),
+        },
+        headers,
+      }
     })
-
-    return {
-      user: {
-        id: response.user.id,
-        username: displayNameOf(response.user),
-        language: toLocale(response.user.language),
-      },
-      headers,
-    }
-  })
+  )
 }
 
 export async function signInWithUsername(

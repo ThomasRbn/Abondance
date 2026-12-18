@@ -13,7 +13,7 @@ export function run(
   options: {
     env?: NodeJS.ProcessEnv
     replaceEnv?: boolean
-    input?: string
+    input?: string | Buffer
     timeout?: number
   } = {}
 ): Promise<Result> {
@@ -93,7 +93,7 @@ export async function createStack(settings: Record<string, string> = {}) {
 
   const compose = (
     args: string[],
-    options: { input?: string; published?: boolean } = {}
+    options: { input?: string | Buffer; published?: boolean } = {}
   ) =>
     run(
       "docker",

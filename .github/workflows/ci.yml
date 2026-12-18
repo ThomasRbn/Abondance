@@ -26,9 +26,9 @@ jobs:
           docker run --rm -v "$PWD:/repo"
           ghcr.io/gitleaks/gitleaks:v8.30.1 git --redact --no-banner /repo
 
-  check:
+  check-code:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
 
     services:
       postgres:
@@ -87,8 +87,53 @@ jobs:
       - name: Server tests
         run: bun run test:server
 
+  check-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: abondance
+          POSTGRES_PASSWORD: abondance
+          POSTGRES_DB: abondance_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U abondance -d abondance_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      TEST_DATABASE_URL: postgres://abondance:abondance@localhost:5432/abondance_test
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
       - name: Install the browser
         run: bunx playwright install --with-deps chromium
+
+      - name: Build
+        run: bun run build
 
       - name: Browser tests
         run: bun run test:e2e
@@ -100,10 +145,30 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
-  # Backups, restores, updates and crashes, on the images and the Compose file.
-  docker:
+  # Single required check name for the Master ruleset.
+  check:
+    needs: [check-code, check-e2e]
+    if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    steps:
+      - name: Verify code and browser checks passed
+        run: |
+          if [ "${{ needs.check-code.result }}" != "success" ] || [ "${{ needs.check-e2e.result }}" != "success" ]; then
+            exit 1
+          fi
+
+  # Backups, restores, updates and crashes, split across parallel runners.
+  docker-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - backup
+          - compose
+          - lifecycle
     steps:
       - uses: actions/checkout@v5
 
@@ -138,8 +203,21 @@ jobs:
           tags: abondance-backup:test
           cache-from: type=gha,scope=backup
 
-      - name: Docker tests
-        run: bunx vitest run --project docker
+      - name: Docker tests (${{ matrix.suite }})
+        run: bunx vitest run --project docker tests/docker/${{ matrix.suite }}.test.ts
+
+  # Single required check name for the Master ruleset.
+  docker:
+    needs: [docker-test]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify all Docker suites passed
+        run: |
+          if [ "${{ needs.docker-test.result }}" != "success" ]; then
+            exit 1
+          fi
 
   # Builds the images on every pull request; publishes them from master only.
   image:
@@ -195,7 +273,7 @@ jobs:
             APP_COMMIT=${{ github.sha }}
             APP_BUILT_AT=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.created'] }}
           cache-from: type=gha,scope=${{ matrix.target }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+          cache-to: ${{ env.PUBLISH == 'true' && format('type=gha,mode=max,scope={0}', matrix.target) || '' }}
 
       # Lets anyone check the image was built here: gh attestation verify
       - if: env.PUBLISH == 'true'

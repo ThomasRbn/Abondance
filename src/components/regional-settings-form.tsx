@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import {
   Field,
   FieldDescription,
@@ -15,9 +15,9 @@ import { updateRegionalSettings } from "@/settings/settings.functions"
 
 type Status = "idle" | "saving" | "saved" | "failed"
 
-/** Region and currency, shared by the household. Saved as soon as they change. */
 type Option = { code: string; name: string }
 
+/** Region and currency, shared by the household. Saved as soon as they change. */
 export function RegionalSettingsForm({
   initial,
   regions,
@@ -37,14 +37,29 @@ export function RegionalSettingsForm({
   const regionId = useId()
   const currencyId = useId()
 
+  // The last values the server stored, to go back to when a save fails.
+  const saved = useRef(initial)
+  // Only the latest change may report its outcome: an older save that ends
+  // late must not show "Saved" or "Failed" for a newer one.
+  const latest = useRef(0)
+  // Saves run one after another, so the server stores them in order.
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+
   async function change(next: RegionalSettings) {
+    const request = ++latest.current
     setValues(next)
     setStatus("saving")
     try {
-      await save({ data: next })
+      const saving = queue.current.then(() => save({ data: next }))
+      queue.current = saving.catch(() => {})
+      await saving
+      saved.current = next
+      if (request !== latest.current) return
       await router.invalidate({ sync: true })
-      setStatus("saved")
+      if (request === latest.current) setStatus("saved")
     } catch {
+      if (request !== latest.current) return
+      setValues(saved.current)
       setStatus("failed")
     }
   }

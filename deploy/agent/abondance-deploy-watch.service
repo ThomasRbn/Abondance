@@ -1,0 +1,14 @@
+[Unit]
+Description=Listen for Abondance deployment wake-ups via ntfy
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/abondance-deploy watch
+Restart=on-failure
+RestartPreventExitStatus=78
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

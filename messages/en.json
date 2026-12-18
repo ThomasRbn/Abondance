@@ -18,5 +18,9 @@
   "settings_example": "Preview",
   "settings_saving": "Saving…",
   "settings_saved": "Saved",
-  "settings_save_failed": "Couldn’t save. Check your connection and try again."
+  "settings_save_failed": "Couldn’t save. Check your connection and try again.",
+  "settings_about_title": "About",
+  "settings_about_version": "Version",
+  "settings_about_commit": "Commit",
+  "settings_about_built_at": "Built on"
 }

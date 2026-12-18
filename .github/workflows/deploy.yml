@@ -1,0 +1,103 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image tag (sha-xxxxxxx) or commit SHA to deploy. Leave empty for latest master."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: master
+
+      - id: version
+        name: Resolve version to promote
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          WORKFLOW_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            raw="$WORKFLOW_SHA"
+          else
+            raw="$(printf '%s' "$INPUT_VERSION" | tr -d '[:space:]')"
+            if [ -z "$raw" ]; then
+              raw="$(git rev-parse HEAD)"
+            fi
+          fi
+
+          raw="${raw,,}"
+          if [[ "$raw" =~ ^sha-[0-9a-f]{7}$ ]]; then
+            tag="$raw"
+          elif [[ "$raw" =~ ^[0-9a-f]{7,40}$ ]]; then
+            tag="sha-${raw:0:7}"
+          else
+            echo "Invalid version \"$raw\": expected sha-<7 hex> or a commit SHA." >&2
+            exit 1
+          fi
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Resolved target version: $tag"
+
+      - name: Promote production tag on GHCR
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          output="$(bash scripts/promote-tag.sh "$TARGET_TAG" production \
+            thomasrbn/abondance \
+            thomasrbn/abondance-backup)"
+          echo "$output"
+          {
+            echo "## Promoted \`${TARGET_TAG}\` to \`production\`"
+            echo ""
+            echo '```text'
+            echo "$output"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Wake up the deployment agent
+        env:
+          NTFY_WAKE_URL: ${{ secrets.NTFY_WAKE_URL }}
+          NTFY_WAKE_TOKEN: ${{ secrets.NTFY_WAKE_TOKEN }}
+          TARGET_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$NTFY_WAKE_URL" ]; then
+            echo "NTFY_WAKE_URL secret is not set; the agent will pick up ${TARGET_TAG} on its next scheduled check."
+            exit 0
+          fi
+          cfg="$(mktemp)"
+          trap 'rm -f "$cfg"' EXIT
+          chmod 600 "$cfg"
+          if [ -n "$NTFY_WAKE_TOKEN" ]; then
+            printf 'header = "Authorization: Bearer %s"\n' "$NTFY_WAKE_TOKEN" > "$cfg"
+          fi
+          curl -fsS --max-time 15 --config "$cfg" \
+            -H "Title: Abondance deploy wake-up" \
+            -d "deploy ${TARGET_TAG}" \
+            "$NTFY_WAKE_URL" >/dev/null
+          echo "Wake-up sent for ${TARGET_TAG}."

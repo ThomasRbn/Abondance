@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start"
 import { getDb } from "@/db/index.server"
+import { readVersion } from "@/env"
 import {
   createFormatter,
   currencyOptions,
@@ -7,6 +8,7 @@ import {
   regionOptions,
 } from "@/lib/regional"
 import { getLocale } from "@/paraglide/runtime"
+import { formatAbout } from "./about"
 import { readSettings, writeRegionalSettings } from "./settings.server"
 
 // TODO(#7): require a signed-in user once accounts exist.
@@ -33,6 +35,7 @@ export const getRegionalChoices = createServerFn({ method: "GET" }).handler(
       regions: regionOptions(language),
       currencies: currencyOptions(language),
       preview: `${format.date(previewDate, "full")} · ${format.currency(previewPrice)}`,
+      about: formatAbout(readVersion(), format.date),
     }
   }
 )

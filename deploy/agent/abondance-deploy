@@ -1,0 +1,805 @@
+#!/usr/bin/env bash
+# Pull-based deployment agent for Abondance.
+#
+# Subcommands:
+#   abondance-deploy check [--force]
+#       Checks the `production` tag on GHCR, verifies image attestations,
+#       backs up the database and files, updates the stack to the exact
+#       verified digests, checks /api/health and the running version, rolls
+#       back (images + backup) on failure, reports to the GitHub Deployments
+#       API, and sends a notification.
+#
+#   abondance-deploy watch
+#       Listens to an ntfy topic over an outgoing connection and runs
+#       `abondance-deploy check` whenever a wake-up message arrives.
+set -euo pipefail
+
+# Load config file without overriding variables already set in the environment.
+env_file="${ABONDANCE_DEPLOY_ENV:-/etc/abondance/deploy.env}"
+if [ -f "$env_file" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      '' | \#*) continue ;;
+    esac
+    if [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+      key="${BASH_REMATCH[1]}"
+      val="${BASH_REMATCH[2]}"
+      # Strip matching surrounding single or double quotes.
+      if [[ "$val" =~ ^\"(.*)\"$ ]]; then
+        val="${BASH_REMATCH[1]}"
+      elif [[ "$val" =~ ^\'(.*)\'$ ]]; then
+        val="${BASH_REMATCH[1]}"
+      fi
+      if [ -z "${!key+x}" ]; then
+        export "$key=$val"
+      fi
+    fi
+  done <"$env_file"
+fi
+
+APP_DIR="${APP_DIR:-/opt/abondance}"
+STATE_DIR="${STATE_DIR:-/var/lib/abondance-deploy}"
+GITHUB_REPO="${GITHUB_REPO:-ThomasRbn/Abondance}"
+GITHUB_API_URL="${GITHUB_API_URL:-https://api.github.com}"
+GITHUB_ENVIRONMENT="${GITHUB_ENVIRONMENT:-production}"
+GITHUB_TOKEN="${GITHUB_TOKEN:-}"
+APP_URL="${APP_URL:-}"
+REGISTRY_URL="${REGISTRY_URL:-https://ghcr.io}"
+REGISTRY_URL="${REGISTRY_URL%/}"
+REGISTRY_HOST="${REGISTRY_HOST:-${REGISTRY_URL#http://}}"
+REGISTRY_HOST="${REGISTRY_HOST#https://}"
+REGISTRY_TOKEN_URL="${REGISTRY_TOKEN_URL:-${REGISTRY_URL}/token}"
+WEB_REPO="${WEB_REPO:-thomasrbn/abondance}"
+BACKUP_REPO="${BACKUP_REPO:-thomasrbn/abondance-backup}"
+DEPLOY_TAG="${DEPLOY_TAG:-production}"
+SIGNER_WORKFLOW="${SIGNER_WORKFLOW:-${GITHUB_REPO}/.github/workflows/ci.yml}"
+SOURCE_REF="${SOURCE_REF:-refs/heads/master}"
+HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-60}"
+HEALTH_INTERVAL="${HEALTH_INTERVAL:-2}"
+NTFY_WAKE_URL="${NTFY_WAKE_URL:-}"
+NTFY_WAKE_TOKEN="${NTFY_WAKE_TOKEN:-}"
+NTFY_NOTIFY_URL="${NTFY_NOTIFY_URL:-}"
+NTFY_NOTIFY_TOKEN="${NTFY_NOTIFY_TOKEN:-}"
+WATCH_BACKOFF_INITIAL="${WATCH_BACKOFF_INITIAL:-5}"
+WATCH_BACKOFF_MAX="${WATCH_BACKOFF_MAX:-60}"
+
+# Derive default HEALTH_URL from APP_DIR/.env ABONDANCE_PORT if unset.
+if [ -z "${HEALTH_URL:-}" ]; then
+  port="3000"
+  if [ -f "${APP_DIR}/.env" ]; then
+    env_port="$(awk -F= '/^ABONDANCE_PORT=/{print $2}' "${APP_DIR}/.env" | tail -n 1 | tr -d '[:space:]')"
+    if [[ "$env_port" =~ ^[0-9]+$ ]]; then
+      port="$env_port"
+    fi
+  fi
+  HEALTH_URL="http://127.0.0.1:${port}/api/health"
+fi
+
+if [ -n "$GITHUB_TOKEN" ] && [ -z "${GH_TOKEN:-}" ]; then
+  export GH_TOKEN="$GITHUB_TOKEN"
+fi
+
+log() {
+  printf '%s [abondance-deploy] %s\n' "$(date -u +%FT%TZ)" "$*"
+}
+
+warn() {
+  printf '%s [abondance-deploy] WARN: %s\n' "$(date -u +%FT%TZ)" "$*" >&2
+}
+
+escape_curl() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  printf '%s' "$s"
+}
+
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print "sha256:" $1}'
+  else
+    shasum -a 256 "$1" | awk '{print "sha256:" $1}'
+  fi
+}
+
+header_value() {
+  local file="$1"
+  local name="$2"
+  awk -v k="$name" '
+    BEGIN { k = tolower(k) }
+    {
+      sub(/\r$/, "")
+      idx = index($0, ":")
+      if (idx > 0) {
+        h = tolower(substr($0, 1, idx - 1))
+        if (h == k) {
+          v = substr($0, idx + 1)
+          sub(/^[ \t]+/, "", v)
+          val = v
+        }
+      }
+    }
+    END { print val }
+  ' "$file"
+}
+
+local_arch() {
+  if [ -n "${ARCH:-}" ]; then
+    printf '%s' "$ARCH"
+    return
+  fi
+  case "$(uname -m)" in
+    x86_64 | amd64) printf 'amd64' ;;
+    aarch64 | arm64) printf 'arm64' ;;
+    *)
+      echo "Unsupported architecture: $(uname -m)" >&2
+      return 1
+      ;;
+  esac
+}
+
+# Resolves an OCI tag to: "<digest>\t<version>\t<commit>"
+# Returns 3 if the tag does not exist (HTTP 404), 1 on other errors.
+resolve_image() {
+  local repo="$1"
+  local tag="$2"
+  local arch="$3"
+  local tmp="$4"
+
+  local accept_index="application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
+  local accept_manifest="application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
+
+  local tok_resp token
+  tok_resp="$(curl -fsSL --max-time 20 "${REGISTRY_TOKEN_URL}?scope=repository:${repo}:pull")"
+  token="$(printf '%s' "$tok_resp" | jq -r '.token // .access_token // empty')"
+  if [ -z "$token" ]; then
+    warn "Failed to obtain registry pull token for ${repo}"
+    return 1
+  fi
+
+  local auth_cfg="$tmp/reg-auth.cfg"
+  (
+    umask 077
+    printf 'header = "Authorization: Bearer %s"\n' "$(escape_curl "$token")" >"$auth_cfg"
+  )
+
+  local hdr="$tmp/manifest.hdr"
+  local body="$tmp/manifest.json"
+  local code
+  code="$(curl -sS --max-time 20 -o "$body" -D "$hdr" -w '%{http_code}' \
+    --config "$auth_cfg" \
+    -H "Accept: $accept_index" \
+    "${REGISTRY_URL}/v2/${repo}/manifests/${tag}")"
+
+  if [ "$code" = "404" ]; then
+    return 3
+  fi
+  if [ "$code" != "200" ]; then
+    warn "Registry returned HTTP ${code} for ${repo}:${tag}"
+    return 1
+  fi
+
+  local digest actual_digest
+  actual_digest="$(sha256_file "$body")"
+  digest="$(header_value "$hdr" "docker-content-digest")"
+  if [ -z "$digest" ]; then
+    digest="$actual_digest"
+  fi
+  if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || [ "$digest" != "$actual_digest" ]; then
+    warn "Invalid or mismatched digest for ${repo}:${tag} (header=${digest}, body=${actual_digest})"
+    return 1
+  fi
+
+  local config_digest
+  config_digest="$(jq -r '.config.digest // empty' "$body")"
+  if [ -z "$config_digest" ]; then
+    local plat_digest
+    plat_digest="$(jq -r --arg arch "$arch" '
+      (.manifests // [])
+      | map(select(
+          .platform.os == "linux"
+          and .platform.architecture == $arch
+          and ((.annotations["vnd.docker.reference.type"] // "") != "attestation-manifest")
+        ))
+      | .[0].digest // empty
+    ' "$body")"
+    if [ -z "$plat_digest" ]; then
+      warn "No linux/${arch} manifest found in ${repo}:${tag} (${digest})"
+      return 1
+    fi
+    local plat_body="$tmp/platform-manifest.json"
+    curl -fsSL --max-time 20 --config "$auth_cfg" \
+      -H "Accept: $accept_manifest" \
+      -o "$plat_body" \
+      "${REGISTRY_URL}/v2/${repo}/manifests/${plat_digest}"
+    config_digest="$(jq -r '.config.digest // empty' "$plat_body")"
+  fi
+
+  if [[ ! "$config_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    warn "Missing image config digest for ${repo}:${tag}"
+    return 1
+  fi
+
+  local cfg_body="$tmp/config.json"
+  curl -fsSL --max-time 20 --config "$auth_cfg" \
+    -o "$cfg_body" \
+    "${REGISTRY_URL}/v2/${repo}/blobs/${config_digest}"
+
+  local version commit
+  version="$(jq -r '.config.Labels["org.opencontainers.image.version"] // empty' "$cfg_body")"
+  commit="$(jq -r '.config.Labels["org.opencontainers.image.revision"] // empty' "$cfg_body")"
+
+  printf '%s\t%s\t%s\n' "$digest" "$version" "$commit"
+}
+
+verify_attestation() {
+  local ref="$1"
+  log "Verifying attestation for oci://${ref}"
+  gh attestation verify "oci://${ref}" \
+    --repo "$GITHUB_REPO" \
+    --signer-workflow "$SIGNER_WORKFLOW" \
+    --source-ref "$SOURCE_REF" >/dev/null
+}
+
+github_request() {
+  local method="$1"
+  local path="$2"
+  local data="$3"
+  local tmp="$4"
+
+  if [ -z "$GITHUB_TOKEN" ]; then
+    return 0
+  fi
+
+  local cfg="$tmp/gh-auth.cfg"
+  (
+    umask 077
+    printf 'header = "Authorization: Bearer %s"\n' "$(escape_curl "$GITHUB_TOKEN")" >"$cfg"
+  )
+
+  curl -fsSL --max-time 20 -X "$method" \
+    --config "$cfg" \
+    -H "Accept: application/vnd.github+json" \
+    -H "X-GitHub-Api-Version: 2022-11-28" \
+    -H "Content-Type: application/json" \
+    -d "$data" \
+    "${GITHUB_API_URL}${path}"
+}
+
+create_deployment() {
+  local commit="$1"
+  local description="$2"
+  local tmp="$3"
+
+  if [ -z "$GITHUB_TOKEN" ]; then
+    return 0
+  fi
+
+  local payload resp id
+  payload="$(jq -nc \
+    --arg ref "$commit" \
+    --arg env "$GITHUB_ENVIRONMENT" \
+    --arg desc "$description" \
+    '{ref: $ref, environment: $env, auto_merge: false, required_contexts: [], description: $desc}')"
+  if ! resp="$(github_request POST "/repos/${GITHUB_REPO}/deployments" "$payload" "$tmp")"; then
+    warn "Failed to create GitHub deployment for ${commit}"
+    return 0
+  fi
+  id="$(printf '%s' "$resp" | jq -r '.id // empty')"
+  printf '%s' "$id"
+}
+
+set_deployment_status() {
+  local deployment_id="$1"
+  local state="$2"
+  local description="$3"
+  local tmp="$4"
+  local env_url="${5:-}"
+
+  if [ -z "$GITHUB_TOKEN" ] || [ -z "$deployment_id" ]; then
+    return 0
+  fi
+
+  local payload
+  if [ -n "$env_url" ]; then
+    payload="$(jq -nc \
+      --arg state "$state" \
+      --arg desc "$description" \
+      --arg env "$GITHUB_ENVIRONMENT" \
+      --arg url "$env_url" \
+      '{state: $state, description: $desc, environment: $env, environment_url: $url}')"
+  else
+    payload="$(jq -nc \
+      --arg state "$state" \
+      --arg desc "$description" \
+      --arg env "$GITHUB_ENVIRONMENT" \
+      '{state: $state, description: $desc, environment: $env}')"
+  fi
+  if ! github_request POST "/repos/${GITHUB_REPO}/deployments/${deployment_id}/statuses" "$payload" "$tmp" >/dev/null; then
+    warn "Failed to set GitHub deployment ${deployment_id} status to ${state}"
+  fi
+}
+
+send_notification() {
+  local title="$1"
+  local message="$2"
+  local priority="$3"
+  local tags="$4"
+  local click_url="$5"
+  local tmp="$6"
+
+  if [ -z "$NTFY_NOTIFY_URL" ]; then
+    return 0
+  fi
+
+  local cfg="$tmp/ntfy-notify.cfg"
+  (
+    umask 077
+    : >"$cfg"
+    if [ -n "$NTFY_NOTIFY_TOKEN" ]; then
+      printf 'header = "Authorization: Bearer %s"\n' "$(escape_curl "$NTFY_NOTIFY_TOKEN")" >"$cfg"
+    fi
+  )
+
+  local args=(
+    -fsS --max-time 15
+    --config "$cfg"
+    -H "Title: $title"
+    -H "Priority: $priority"
+    -H "Tags: $tags"
+  )
+  if [ -n "$click_url" ]; then
+    args+=(-H "Click: $click_url")
+  fi
+  if ! curl "${args[@]}" -d "$message" "$NTFY_NOTIFY_URL" >/dev/null; then
+    warn "Failed to send ntfy notification"
+  fi
+}
+
+changes_url() {
+  local prev_commit="$1"
+  local new_commit="$2"
+  if [ -n "$prev_commit" ] && [ "$prev_commit" != "$new_commit" ]; then
+    printf 'https://github.com/%s/compare/%s...%s' "$GITHUB_REPO" "${prev_commit:0:7}" "${new_commit:0:7}"
+  else
+    printf 'https://github.com/%s/commit/%s' "$GITHUB_REPO" "$new_commit"
+  fi
+}
+
+compose() {
+  (cd "$APP_DIR" && docker compose "$@")
+}
+
+write_override() {
+  local dest="$1"
+  local web_image="$2"
+  local backup_image="$3"
+  local tmp_file
+  tmp_file="$(mktemp "${dest}.tmp.XXXXXX")"
+  cat >"$tmp_file" <<YAML
+# Managed by abondance-deploy. Do not edit by hand.
+services:
+  web:
+    image: ${web_image}
+  backup:
+    image: ${backup_image}
+YAML
+  chmod 0644 "$tmp_file"
+  mv "$tmp_file" "$dest"
+}
+
+write_json_atomic() {
+  local dest="$1"
+  local content="$2"
+  local tmp_file
+  tmp_file="$(mktemp "${dest}.tmp.XXXXXX")"
+  printf '%s\n' "$content" >"$tmp_file"
+  chmod 0644 "$tmp_file"
+  mv "$tmp_file" "$dest"
+}
+
+inspect_running_ref() {
+  local service="$1"
+  local cid
+  cid="$(compose ps -q "$service" 2>/dev/null | head -n 1 || true)"
+  if [ -z "$cid" ]; then
+    return 0
+  fi
+  local img_id digest config_img
+  img_id="$(docker inspect --format '{{.Image}}' "$cid" 2>/dev/null || true)"
+  if [ -n "$img_id" ]; then
+    digest="$(docker inspect --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{end}}' "$img_id" 2>/dev/null || true)"
+    if [ -n "$digest" ]; then
+      printf '%s' "$digest"
+      return 0
+    fi
+  fi
+  config_img="$(docker inspect --format '{{.Config.Image}}' "$cid" 2>/dev/null || true)"
+  printf '%s' "$config_img"
+}
+
+wait_for_health() {
+  local expected_commit="$1"
+  local expected_version="$2"
+  local deadline=$((SECONDS + HEALTH_TIMEOUT))
+
+  while true; do
+    local resp
+    if resp="$(curl -fsS --max-time 5 "$HEALTH_URL" 2>/dev/null)"; then
+      if [ -n "$expected_commit" ]; then
+        if printf '%s' "$resp" | jq -e \
+          --arg commit "$expected_commit" \
+          --arg version "$expected_version" \
+          '.status == "ok" and .database == "ok" and .commit == $commit and .version == $version' >/dev/null 2>&1; then
+          return 0
+        fi
+      else
+        if printf '%s' "$resp" | jq -e '.status == "ok" and .database == "ok"' >/dev/null 2>&1; then
+          return 0
+        fi
+      fi
+    fi
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      return 1
+    fi
+    sleep "$HEALTH_INTERVAL"
+  done
+}
+
+record_failed() {
+  local web_digest="$1"
+  local backup_digest="$2"
+  local version="$3"
+  local commit="$4"
+  local reason="$5"
+  local json
+  json="$(jq -nc \
+    --arg web_digest "$web_digest" \
+    --arg backup_digest "$backup_digest" \
+    --arg version "$version" \
+    --arg commit "$commit" \
+    --arg reason "$reason" \
+    --arg failed_at "$(date -u +%FT%TZ)" \
+    '{web_digest: $web_digest, backup_digest: $backup_digest, version: $version, commit: $commit, reason: $reason, failed_at: $failed_at}')"
+  write_json_atomic "${STATE_DIR}/failed.json" "$json"
+}
+
+cmd_check() {
+  local force=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --force) force=1 ;;
+      *)
+        echo "Unknown option: $1" >&2
+        exit 1
+        ;;
+    esac
+    shift
+  done
+
+  mkdir -p "$STATE_DIR"
+  CHECK_WORK="$(mktemp -d)"
+
+  # Acquire exclusive lock so timer + ntfy wake-up never overlap.
+  CHECK_LOCK_DIR=""
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>>"${STATE_DIR}/deploy.lock"
+    if ! flock -n 9; then
+      log "Another deployment check is already running; exiting."
+      rm -rf "$CHECK_WORK"
+      return 0
+    fi
+  else
+    CHECK_LOCK_DIR="${STATE_DIR}/deploy.lock.d"
+    if ! mkdir "$CHECK_LOCK_DIR" 2>/dev/null; then
+      log "Another deployment check is already running; exiting."
+      rm -rf "$CHECK_WORK"
+      return 0
+    fi
+  fi
+
+  cleanup_check() {
+    if [ -n "${CHECK_WORK:-}" ]; then
+      rm -rf "$CHECK_WORK"
+    fi
+    if [ -n "${CHECK_LOCK_DIR:-}" ]; then
+      rmdir "$CHECK_LOCK_DIR" 2>/dev/null || true
+    fi
+  }
+  trap cleanup_check EXIT
+
+  local work="$CHECK_WORK"
+
+  local arch
+  arch="$(local_arch)"
+
+  local web_meta backup_meta rc=0
+  web_meta="$(resolve_image "$WEB_REPO" "$DEPLOY_TAG" "$arch" "$work")" || rc=$?
+  if [ "$rc" -eq 3 ]; then
+    log "Tag ${WEB_REPO}:${DEPLOY_TAG} does not exist yet; nothing to deploy."
+    return 0
+  elif [ "$rc" -ne 0 ]; then
+    return "$rc"
+  fi
+
+  rc=0
+  backup_meta="$(resolve_image "$BACKUP_REPO" "$DEPLOY_TAG" "$arch" "$work")" || rc=$?
+  if [ "$rc" -eq 3 ]; then
+    log "Tag ${BACKUP_REPO}:${DEPLOY_TAG} does not exist yet; nothing to deploy."
+    return 0
+  elif [ "$rc" -ne 0 ]; then
+    return "$rc"
+  fi
+
+  local web_digest web_version web_commit
+  local backup_digest backup_version backup_commit
+  IFS=$'\t' read -r web_digest web_version web_commit <<<"$web_meta"
+  IFS=$'\t' read -r backup_digest backup_version backup_commit <<<"$backup_meta"
+
+  if [ -z "$web_version" ] || [[ ! "$web_commit" =~ ^[0-9a-f]{40}$ ]]; then
+    warn "Remote web image ${web_digest} is missing valid version/revision labels (version=${web_version}, commit=${web_commit})"
+    return 1
+  fi
+
+  if [ -n "$backup_commit" ] && [ "$backup_commit" != "$web_commit" ]; then
+    log "Tag ${DEPLOY_TAG} is mid-promotion (web=${web_commit:0:7}, backup=${backup_commit:0:7}); waiting for next check."
+    return 0
+  fi
+
+  local deployed_file="${STATE_DIR}/deployed.json"
+  local failed_file="${STATE_DIR}/failed.json"
+  local deployed_web_digest="" deployed_backup_digest="" prev_version="" prev_commit=""
+
+  if [ -f "$deployed_file" ]; then
+    deployed_web_digest="$(jq -r '.web_digest // empty' "$deployed_file")"
+    deployed_backup_digest="$(jq -r '.backup_digest // empty' "$deployed_file")"
+    prev_version="$(jq -r '.version // empty' "$deployed_file")"
+    prev_commit="$(jq -r '.commit // empty' "$deployed_file")"
+  else
+    # First agent-managed deploy: read currently running info if available.
+    local cur_web_ref cur_backup_ref
+    cur_web_ref="$(inspect_running_ref web)"
+    cur_backup_ref="$(inspect_running_ref backup)"
+    if [[ "$cur_web_ref" == *@sha256:* ]]; then
+      deployed_web_digest="${cur_web_ref##*@}"
+    fi
+    if [[ "$cur_backup_ref" == *@sha256:* ]]; then
+      deployed_backup_digest="${cur_backup_ref##*@}"
+    fi
+    local cur_health
+    if cur_health="$(curl -fsS --max-time 5 "$HEALTH_URL" 2>/dev/null)"; then
+      prev_version="$(printf '%s' "$cur_health" | jq -r '.version // empty')"
+      prev_commit="$(printf '%s' "$cur_health" | jq -r '.commit // empty')"
+    fi
+  fi
+
+  if [ "$web_digest" = "$deployed_web_digest" ] && [ "$backup_digest" = "$deployed_backup_digest" ]; then
+    log "Already up to date (${web_version}, ${web_commit:0:7})."
+    return 0
+  fi
+
+  if [ "$force" -eq 0 ] && [ -f "$failed_file" ]; then
+    local failed_web_digest failed_backup_digest
+    failed_web_digest="$(jq -r '.web_digest // empty' "$failed_file")"
+    failed_backup_digest="$(jq -r '.backup_digest // empty' "$failed_file")"
+    if [ "$web_digest" = "$failed_web_digest" ] && [ "$backup_digest" = "$failed_backup_digest" ]; then
+      log "Skipping previously failed release ${web_version} (${web_commit:0:7}). Run with --force or promote another version."
+      return 0
+    fi
+  fi
+
+  local web_ref="${REGISTRY_HOST}/${WEB_REPO}@${web_digest}"
+  local backup_ref="${REGISTRY_HOST}/${BACKUP_REPO}@${backup_digest}"
+  local link
+  link="$(changes_url "$prev_commit" "$web_commit")"
+
+  log "New release found: ${web_version} (${web_commit:0:7})"
+
+  # 1. Verify attestations before touching anything on the server.
+  if ! verify_attestation "$web_ref" || ! verify_attestation "$backup_ref"; then
+    local reason="Attestation verification failed for ${web_version}"
+    warn "$reason"
+    record_failed "$web_digest" "$backup_digest" "$web_version" "$web_commit" "$reason"
+    local dep_id
+    dep_id="$(create_deployment "$web_commit" "Deploying ${web_version}" "$work")"
+    set_deployment_status "$dep_id" "failure" "$reason" "$work"
+    send_notification \
+      "Abondance deploy failed: ${web_version}" \
+      "${reason}. Nothing was changed." \
+      "high" "warning" "$link" "$work"
+    return 1
+  fi
+
+  # 2. Report deployment start to GitHub.
+  local deployment_id
+  deployment_id="$(create_deployment "$web_commit" "Deploying ${web_version}" "$work")"
+  set_deployment_status "$deployment_id" "in_progress" "Deploying ${web_version}" "$work"
+
+  # 3. Capture previous image references for rollback.
+  local override_file="${APP_DIR}/compose.override.yaml"
+  local prev_override="${STATE_DIR}/compose.override.prev.yaml"
+  if [ -f "$override_file" ]; then
+    cp -a "$override_file" "$prev_override"
+  else
+    local cur_web cur_backup
+    cur_web="$(inspect_running_ref web)"
+    cur_backup="$(inspect_running_ref backup)"
+    if [ -n "$cur_web" ] && [ -n "$cur_backup" ]; then
+      write_override "$prev_override" "$cur_web" "$cur_backup"
+    else
+      rm -f "$prev_override"
+    fi
+  fi
+
+  # 4. Back up the database and app files before changing anything.
+  log "Backing up database and files..."
+  local backup_out backup_archive
+  if ! backup_out="$(compose exec -T backup backup 2>&1)"; then
+    local reason="Pre-update backup failed; aborted before restart"
+    warn "${reason}: ${backup_out}"
+    set_deployment_status "$deployment_id" "failure" "$reason" "$work"
+    send_notification \
+      "Abondance deploy failed: ${web_version}" \
+      "${reason}." \
+      "high" "warning" "$link" "$work"
+    return 1
+  fi
+  backup_archive="$(printf '%s\n' "$backup_out" | awk '/Backup written:/ {print $3}' | tail -n 1)"
+  if [[ ! "$backup_archive" =~ ^/backups/abondance-[0-9]{8}-[0-9]{6}\.tar$ ]]; then
+    local reason="Could not parse backup archive path; aborted before restart"
+    warn "${reason}: ${backup_out}"
+    set_deployment_status "$deployment_id" "failure" "$reason" "$work"
+    send_notification \
+      "Abondance deploy failed: ${web_version}" \
+      "${reason}." \
+      "high" "warning" "$link" "$work"
+    return 1
+  fi
+  log "Pre-update backup created: ${backup_archive}"
+
+  # 5. Pull exact verified digests and restart stack without re-resolving tags.
+  log "Pulling verified images..."
+  if ! docker pull "$web_ref" >/dev/null || ! docker pull "$backup_ref" >/dev/null; then
+    local reason="Failed to pull verified images for ${web_version}"
+    warn "$reason"
+    set_deployment_status "$deployment_id" "failure" "$reason" "$work"
+    send_notification \
+      "Abondance deploy failed: ${web_version}" \
+      "${reason}. Previous version is still running." \
+      "high" "warning" "$link" "$work"
+    return 1
+  fi
+
+  write_override "$override_file" "$web_ref" "$backup_ref"
+
+  log "Starting ${web_version}..."
+  local deploy_ok=1
+  if ! compose up -d --wait --pull never; then
+    deploy_ok=0
+    warn "docker compose up failed for ${web_version}"
+  elif ! wait_for_health "$web_commit" "$web_version"; then
+    deploy_ok=0
+    warn "Health or version check failed for ${web_version} (${web_commit:0:7})"
+  fi
+
+  if [ "$deploy_ok" -eq 0 ]; then
+    log "Rolling back to ${prev_version:-previous version} and restoring ${backup_archive}..."
+    local rollback_ok=1
+    if [ -f "$prev_override" ]; then
+      cp -a "$prev_override" "$override_file"
+    else
+      rm -f "$override_file"
+    fi
+
+    compose stop web >/dev/null 2>&1 || true
+    if ! compose up -d --wait --pull never db backup; then
+      rollback_ok=0
+    elif ! compose exec -T backup restore "$backup_archive"; then
+      rollback_ok=0
+    elif ! compose up -d --wait --pull never; then
+      rollback_ok=0
+    elif ! wait_for_health "$prev_commit" "$prev_version"; then
+      rollback_ok=0
+    fi
+
+    local fail_reason
+    if [ "$rollback_ok" -eq 1 ]; then
+      fail_reason="Health check failed for ${web_version}; rolled back to ${prev_version:-previous version}"
+      log "$fail_reason"
+    else
+      fail_reason="Health check failed for ${web_version} and automatic rollback failed (backup: ${backup_archive})"
+      warn "$fail_reason"
+    fi
+
+    record_failed "$web_digest" "$backup_digest" "$web_version" "$web_commit" "$fail_reason"
+    set_deployment_status "$deployment_id" "failure" "$fail_reason" "$work"
+    send_notification \
+      "Abondance deploy failed: ${web_version}" \
+      "${fail_reason}. Changes: ${link}" \
+      "high" "warning" "$link" "$work"
+    return 1
+  fi
+
+  # 6. Record success and notify.
+  local deployed_json
+  deployed_json="$(jq -nc \
+    --arg web_digest "$web_digest" \
+    --arg backup_digest "$backup_digest" \
+    --arg version "$web_version" \
+    --arg commit "$web_commit" \
+    --arg deployed_at "$(date -u +%FT%TZ)" \
+    '{web_digest: $web_digest, backup_digest: $backup_digest, version: $version, commit: $commit, deployed_at: $deployed_at}')"
+  write_json_atomic "$deployed_file" "$deployed_json"
+  rm -f "$failed_file"
+
+  set_deployment_status "$deployment_id" "success" "Deployed ${web_version}" "$work" "$APP_URL"
+  send_notification \
+    "Abondance deployed: ${web_version}" \
+    "Version ${web_version} (${web_commit:0:7}) is live. Changes: ${link}" \
+    "default" "white_check_mark" "$link" "$work"
+  log "Deployed ${web_version} (${web_commit:0:7}) successfully."
+}
+
+cmd_watch() {
+  if [ -z "$NTFY_WAKE_URL" ]; then
+    echo "NTFY_WAKE_URL must be set for watch mode." >&2
+    exit 1
+  fi
+
+  local stream_url="${NTFY_WAKE_URL%/}/json"
+  local backoff="$WATCH_BACKOFF_INITIAL"
+  WATCH_WORK="$(mktemp -d)"
+  trap 'rm -rf "${WATCH_WORK:-}"' EXIT
+  local cfg="${WATCH_WORK}/ntfy.cfg"
+  local connected_flag="${WATCH_WORK}/connected"
+  (
+    umask 077
+    : >"$cfg"
+    if [ -n "$NTFY_WAKE_TOKEN" ]; then
+      printf 'header = "Authorization: Bearer %s"\n' "$(escape_curl "$NTFY_WAKE_TOKEN")" >"$cfg"
+    fi
+  )
+
+  while true; do
+    rm -f "$connected_flag"
+    log "Listening for wake-up events on ${stream_url}"
+    # Run curl in a subshell pipeline; on any disconnect, reconnect with backoff.
+    curl -sSN --no-buffer --connect-timeout 15 --keepalive-time 30 \
+      --config "$cfg" "$stream_url" | while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      event="$(printf '%s' "$line" | jq -r '.event // empty' 2>/dev/null || true)"
+      case "$event" in
+        open)
+          : >"$connected_flag"
+          log "Connected to ntfy wake-up stream; running initial check."
+          "$0" check || true
+          ;;
+        message)
+          log "Wake-up received; checking for updates."
+          "$0" check || true
+          ;;
+      esac
+    done || true
+
+    if [ -f "$connected_flag" ]; then
+      backoff="$WATCH_BACKOFF_INITIAL"
+    fi
+    warn "ntfy stream disconnected; reconnecting in ${backoff}s..."
+    sleep "$backoff"
+    backoff=$((backoff * 2))
+    if [ "$backoff" -gt "$WATCH_BACKOFF_MAX" ]; then
+      backoff="$WATCH_BACKOFF_MAX"
+    fi
+  done
+}
+
+subcmd="${1:-check}"
+shift || true
+case "$subcmd" in
+  check) cmd_check "$@" ;;
+  watch) cmd_watch "$@" ;;
+  *)
+    echo "Usage: $0 {check [--force]|watch}" >&2
+    exit 1
+    ;;
+esac

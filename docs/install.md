@@ -88,6 +88,8 @@ docker compose up -d --wait
 
 Migrations run at startup. With `ABONDANCE_TAG=sha-<commit>`, change the tag first. Every published image is listed on the [package page](https://github.com/ThomasRbn/Abondance/pkgs/container/abondance).
 
+For automatic updates with attestation verification, health checks, rollback and GitHub Deployments tracking, see [automatic deployment](deploy.md).
+
 To check that an image was built from this repository:
 
 ```bash

@@ -18,5 +18,9 @@
   "settings_example": "Aperçu",
   "settings_saving": "Enregistrement…",
   "settings_saved": "Enregistré",
-  "settings_save_failed": "Impossible d’enregistrer. Vérifiez votre connexion et réessayez."
+  "settings_save_failed": "Impossible d’enregistrer. Vérifiez votre connexion et réessayez.",
+  "settings_about_title": "À propos",
+  "settings_about_version": "Version",
+  "settings_about_commit": "Commit",
+  "settings_about_built_at": "Compilée le"
 }

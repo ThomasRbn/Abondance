@@ -232,6 +232,17 @@ test.describe("regional settings", () => {
     await expect(region(page)).toHaveValue("BE")
     await expect(currency(page)).toHaveValue("EUR")
   })
+
+  test("shows the running version under About", async ({ page }) => {
+    await openSettings(page)
+    const about = page.getByRole("region", { name: "À propos" })
+    await expect(about).toBeVisible()
+    const health = await (await page.request.get("/api/health")).json()
+    await expect(about).toContainText(health.version)
+    if (health.commit) {
+      await expect(about).toContainText(health.commit.slice(0, 7))
+    }
+  })
 })
 
 test.describe("language", () => {

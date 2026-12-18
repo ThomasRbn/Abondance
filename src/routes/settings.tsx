@@ -16,7 +16,7 @@ const rootRoute = getRouteApi("__root__")
 
 function SettingsPage() {
   const { region, currency } = rootRoute.useLoaderData()
-  const { regions, currencies, preview } = Route.useLoaderData()
+  const { regions, currencies, preview, about } = Route.useLoaderData()
 
   return (
     <main className="mx-auto flex min-h-svh max-w-md flex-col gap-8 p-5">
@@ -54,6 +54,41 @@ function SettingsPage() {
           preview={preview}
         />
       </FieldSet>
+
+      <section
+        aria-labelledby="settings-about-title"
+        className="flex flex-col gap-3"
+      >
+        <h2 id="settings-about-title" className="text-lg font-semibold">
+          {m.settings_about_title()}
+        </h2>
+        <dl className="flex flex-col gap-2 rounded-2xl bg-muted p-4 text-sm">
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="text-muted-foreground">
+              {m.settings_about_version()}
+            </dt>
+            <dd className="font-mono font-medium">{about.version}</dd>
+          </div>
+          {about.commit && (
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="text-muted-foreground">
+                {m.settings_about_commit()}
+              </dt>
+              <dd className="font-mono font-medium" title={about.commit}>
+                {about.commit.slice(0, 7)}
+              </dd>
+            </div>
+          )}
+          {about.builtAt && (
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="text-muted-foreground">
+                {m.settings_about_built_at()}
+              </dt>
+              <dd className="font-medium">{about.builtAt}</dd>
+            </div>
+          )}
+        </dl>
+      </section>
     </main>
   )
 }

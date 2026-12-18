@@ -5,6 +5,7 @@ A self-hostable kitchen management web app: recipes, pantry, meal planning and s
 The project is in early development and not ready for daily use yet.
 
 - [Installation](docs/install.md)
+- [Automatic deployment](docs/deploy.md)
 - [Specifications](docs/specs.md)
 - [Design guide](docs/design.md)
 - [Roadmap](https://github.com/ThomasRbn/Abondance/milestones)

@@ -1,0 +1,8 @@
+[Unit]
+Description=Check and apply Abondance production updates
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/abondance-deploy check

@@ -91,6 +91,20 @@ describe.skipIf(!testDatabaseUrl)("production server", () => {
       const html = await response.text()
       expect(html).toContain("Pays ou région")
       expect(html).toContain("France")
+      expect(html).toContain("À propos")
+      expect(html).toContain("sha-test123")
+      expect(html).toContain("test123")
+    })
+
+    it("shows the About section in English when requested", async () => {
+      const response = await get("/settings", {
+        headers: { Cookie: "PARAGLIDE_LOCALE=en" },
+      })
+      expect(response.status).toBe(200)
+      const html = await response.text()
+      expect(html).toContain("About")
+      expect(html).toContain("sha-test123")
+      expect(html).toContain("test123")
     })
 
     it("renders the home page in French by default", async () => {

@@ -3,24 +3,30 @@
 ARG NODE_VERSION=24
 ARG BUN_VERSION=1.3.14
 
+# Install and build stages run on the build machine's own architecture: their
+# output (JavaScript, and pure-JavaScript dependencies) is the same for every
+# platform. The final stages only copy files, with no RUN, so building them
+# for another architecture needs no emulation.
+
 # All dependencies, to build.
-FROM oven/bun:${BUN_VERSION} AS install
+FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION} AS install
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --ignore-scripts
 
-# Runtime dependencies only.
-FROM oven/bun:${BUN_VERSION} AS deps
+# Runtime dependencies only. They must stay pure JavaScript: a native module
+# built here would only work on the build machine's architecture.
+FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION} AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production --ignore-scripts
 
 # Build the app with Node, as in development.
-FROM node:${NODE_VERSION}-slim AS build
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-slim AS build
 WORKDIR /app
 COPY --from=install /app/node_modules ./node_modules
 COPY . .
-RUN npm run build
+RUN npm run build && mkdir /empty
 
 # The web app: interface and server functions.
 FROM node:${NODE_VERSION}-slim AS web
@@ -39,8 +45,8 @@ COPY package.json ./
 COPY drizzle ./drizzle
 COPY scripts/migrate.ts scripts/start.ts ./scripts/
 COPY src/env.ts ./src/
-# App data, such as photos, lives in a volume.
-RUN mkdir /data && chown node:node /data
+# App data, such as photos, lives in a volume owned by the app's user.
+COPY --from=build --chown=node:node /empty /data
 VOLUME /data
 USER node
 EXPOSE 3000

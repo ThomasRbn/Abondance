@@ -14,7 +14,7 @@ The app has no sign-in yet (#7): keep it on a private network, or behind a VPN.
 
 - Docker Engine with the Compose plugin
 - 1 GB of RAM and a few GB of disk to start with
-- An `amd64` server: other architectures are not published yet
+- An `amd64` or `arm64` server, such as a Raspberry Pi 4 or 5 with a 64-bit system
 
 ## Install
 

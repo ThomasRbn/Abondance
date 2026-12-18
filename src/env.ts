@@ -2,8 +2,18 @@ import { z } from "zod"
 
 // Imported by scripts run with plain Node: keep it free of path aliases.
 
+const optionalNonEmpty = z
+  .string()
+  .optional()
+  .transform((value) => {
+    const trimmed = value?.trim()
+    return trimmed ? trimmed : undefined
+  })
+
 const envSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  AUTH_SECRET: optionalNonEmpty.pipe(z.string().min(32).optional()),
+  APP_URL: optionalNonEmpty.pipe(z.url({ protocol: /^https?$/ }).optional()),
 })
 
 export type Env = z.infer<typeof envSchema>

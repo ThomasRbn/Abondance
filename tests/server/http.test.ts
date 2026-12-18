@@ -1,8 +1,13 @@
 import { readdirSync } from "node:fs"
 import { request } from "node:http"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { createAuth } from "@/auth/auth.server"
+import { setupFirstAccount } from "@/auth/auth.service"
+import { createDb } from "@/db/client"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
 import { type RunningServer, startServer } from "./harness"
+
+const TEST_AUTH_SECRET = "h".repeat(40)
 
 /** Sends a request exactly as written: fetch would clean up `..` in paths. */
 function rawGet(base: string, path: string) {
@@ -22,14 +27,24 @@ function rawGet(base: string, path: string) {
 
 const htmlLang = (html: string) => /<html[^>]* lang="([^"]+)"/.exec(html)?.[1]
 
+function cookiePairFrom(headers: Headers): string {
+  return headers
+    .getSetCookie()
+    .map((header) => header.split(";")[0])
+    .filter(Boolean)
+    .join("; ")
+}
+
 describe.skipIf(!testDatabaseUrl)("production server", () => {
   let server: RunningServer
   let database: Awaited<ReturnType<typeof createTemporaryDatabase>>
+  let authCookie = ""
 
   beforeAll(async () => {
     database = await createTemporaryDatabase(testDatabaseUrl ?? "")
     server = await startServer({
       DATABASE_URL: database.url,
+      AUTH_SECRET: TEST_AUTH_SECRET,
       APP_VERSION: "sha-test123",
       APP_COMMIT: "test123",
       APP_BUILT_AT: "2026-12-18T00:00:00Z",
@@ -43,6 +58,11 @@ describe.skipIf(!testDatabaseUrl)("production server", () => {
 
   const get = (path: string, init?: RequestInit) =>
     fetch(new URL(path, server.url), init)
+
+  const authedHeaders = (extra?: Record<string, string>) => {
+    const cookie = extra?.Cookie ? `${authCookie}; ${extra.Cookie}` : authCookie
+    return { ...extra, Cookie: cookie }
+  }
 
   describe("health check", () => {
     it("reports the version and a working database", async () => {
@@ -84,9 +104,65 @@ describe.skipIf(!testDatabaseUrl)("production server", () => {
     })
   })
 
-  describe("pages", () => {
-    it("applied the migrations on startup", async () => {
-      const response = await get("/settings")
+  describe("access control before first account", () => {
+    it("redirects / and /settings to /setup without leaking household data", async () => {
+      for (const path of ["/", "/settings"]) {
+        const response = await get(path, { redirect: "manual" })
+        expect([302, 307]).toContain(response.status)
+        expect(response.headers.get("location")).toMatch(/\/setup$/)
+        const body = await response.text()
+        expect(body).not.toContain("Pays ou région")
+        expect(body).not.toContain("sha-test123")
+      }
+    })
+
+    it("renders /setup before any account exists", async () => {
+      const response = await get("/setup")
+      expect(response.status).toBe(200)
+      const html = await response.text()
+      expect(html).toContain("Créer le premier compte")
+      expect(html).not.toContain("Pays ou région")
+    })
+  })
+
+  describe("pages with an account", () => {
+    beforeAll(async () => {
+      const { db, pool } = createDb(database.url)
+      try {
+        const auth = createAuth(db, TEST_AUTH_SECRET)
+        const created = await setupFirstAccount(db, auth, {
+          username: "thomas",
+          password: "test-password-123",
+          language: "fr",
+        })
+        authCookie = cookiePairFrom(created.headers)
+      } finally {
+        await pool.end()
+      }
+    })
+
+    it("redirects unauthenticated visitors on /, /settings, and /setup to /sign-in", async () => {
+      for (const path of ["/", "/settings", "/setup"]) {
+        const response = await get(path, { redirect: "manual" })
+        expect([302, 307]).toContain(response.status)
+        expect(response.headers.get("location")).toMatch(/\/sign-in$/)
+        const body = await response.text()
+        expect(body).not.toContain("Pays ou région")
+        expect(body).not.toContain("sha-test123")
+      }
+    })
+
+    it("rejects forged session cookies on protected routes", async () => {
+      const response = await get("/settings", {
+        redirect: "manual",
+        headers: { Cookie: "abondance.session_token=forged.invalid.token" },
+      })
+      expect([302, 307]).toContain(response.status)
+      expect(response.headers.get("location")).toMatch(/\/sign-in$/)
+    })
+
+    it("applied the migrations on startup and renders settings when signed in", async () => {
+      const response = await get("/settings", { headers: authedHeaders() })
       expect(response.status).toBe(200)
       const html = await response.text()
       expect(html).toContain("Pays ou région")
@@ -94,11 +170,12 @@ describe.skipIf(!testDatabaseUrl)("production server", () => {
       expect(html).toContain("À propos")
       expect(html).toContain("sha-test123")
       expect(html).toContain("test123")
+      expect(html).toContain("thomas")
     })
 
     it("shows the About section in English when requested", async () => {
       const response = await get("/settings", {
-        headers: { Cookie: "PARAGLIDE_LOCALE=en" },
+        headers: authedHeaders({ Cookie: "PARAGLIDE_LOCALE=en" }),
       })
       expect(response.status).toBe(200)
       const html = await response.text()
@@ -107,8 +184,8 @@ describe.skipIf(!testDatabaseUrl)("production server", () => {
       expect(html).toContain("test123")
     })
 
-    it("renders the home page in French by default", async () => {
-      const response = await get("/")
+    it("renders the home page in French by default when signed in", async () => {
+      const response = await get("/", { headers: authedHeaders() })
       expect(response.status).toBe(200)
       expect(response.headers.get("content-type")).toMatch(/text\/html/)
       expect(htmlLang(await response.text())).toBe("fr")
@@ -125,7 +202,7 @@ describe.skipIf(!testDatabaseUrl)("production server", () => {
       ["", "fr"],
       ["!!!garbage;;q=x", "fr"],
     ])("follows Accept-Language %j", async (header, expected) => {
-      const response = await get("/", {
+      const response = await get("/sign-in", {
         headers: { "Accept-Language": header },
       })
       expect(response.status).toBe(200)
@@ -134,7 +211,10 @@ describe.skipIf(!testDatabaseUrl)("production server", () => {
 
     it("prefers the chosen language over the browser's", async () => {
       const response = await get("/settings", {
-        headers: { "Accept-Language": "fr", Cookie: "PARAGLIDE_LOCALE=en" },
+        headers: authedHeaders({
+          "Accept-Language": "fr",
+          Cookie: "PARAGLIDE_LOCALE=en",
+        }),
       })
       const html = await response.text()
       expect(htmlLang(html)).toBe("en")
@@ -148,7 +228,7 @@ describe.skipIf(!testDatabaseUrl)("production server", () => {
       "PARAGLIDE_LOCALE=<script>",
       `PARAGLIDE_LOCALE=${"e".repeat(4000)}`,
     ])("ignores a bad language cookie: %s", async (cookie) => {
-      const response = await get("/", { headers: { Cookie: cookie } })
+      const response = await get("/sign-in", { headers: { Cookie: cookie } })
       expect(response.status).toBe(200)
       const html = await response.text()
       expect(htmlLang(html)).toBe("fr")

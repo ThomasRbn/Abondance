@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start"
+import { requireCurrentSession } from "@/auth/session.server"
 import { getDb } from "@/db/index.server"
 import { readVersion } from "@/env"
 import {
@@ -11,10 +12,11 @@ import { getLocale } from "@/paraglide/runtime"
 import { formatAbout } from "./about"
 import { readSettings, writeRegionalSettings } from "./settings.server"
 
-// TODO(#7): require a signed-in user once accounts exist.
-
-export const getSettings = createServerFn({ method: "GET" }).handler(() =>
-  readSettings(getDb())
+export const getSettings = createServerFn({ method: "GET" }).handler(
+  async () => {
+    await requireCurrentSession()
+    return readSettings(getDb())
+  }
 )
 
 // A fixed date, so the preview does not change from one day to the next.
@@ -28,6 +30,7 @@ const previewPrice = 1234.5
  */
 export const getRegionalChoices = createServerFn({ method: "GET" }).handler(
   async () => {
+    await requireCurrentSession()
     const language = getLocale()
     const { region, currency } = await readSettings(getDb())
     const format = createFormatter(language, { region, currency })
@@ -42,4 +45,7 @@ export const getRegionalChoices = createServerFn({ method: "GET" }).handler(
 
 export const updateRegionalSettings = createServerFn({ method: "POST" })
   .validator(regionalSettingsSchema)
-  .handler(({ data }) => writeRegionalSettings(getDb(), data))
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    return writeRegionalSettings(getDb(), data)
+  })

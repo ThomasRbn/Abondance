@@ -1,15 +1,13 @@
 import { TanStackDevtools } from "@tanstack/react-devtools"
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router"
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
-
+import { getAuthState } from "@/auth/auth.functions"
 import { m } from "@/paraglide/messages"
 import { getLocale } from "@/paraglide/runtime"
-import { getSettings } from "@/settings/settings.functions"
 import appCss from "../styles.css?url"
 
 export const Route = createRootRoute({
-  loader: () => getSettings(),
-  staleTime: Number.POSITIVE_INFINITY,
+  beforeLoad: async () => ({ auth: await getAuthState() }),
   head: () => ({
     meta: [
       {

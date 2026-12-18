@@ -1,25 +1,57 @@
-import { ArrowLeftIcon } from "@phosphor-icons/react"
+import { ArrowLeftIcon, SignOutIcon } from "@phosphor-icons/react"
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router"
+import { useServerFn } from "@tanstack/react-start"
+import { useState } from "react"
+import {
+  listAccountsFn,
+  signOutFn,
+  updateMyLanguageFn,
+} from "@/auth/auth.functions"
+import { ChangePasswordForm } from "@/components/change-password-form"
+import { HouseholdAccountsSection } from "@/components/household-accounts-section"
 import { LanguageSelect } from "@/components/language-select"
 import { RegionalSettingsForm } from "@/components/regional-settings-form"
+import { Button } from "@/components/ui/button"
 import { FieldDescription, FieldLegend, FieldSet } from "@/components/ui/field"
+import { Separator } from "@/components/ui/separator"
 import { m } from "@/paraglide/messages"
 import { getRegionalChoices } from "@/settings/settings.functions"
 
-export const Route = createFileRoute("/settings")({
-  loader: () => getRegionalChoices(),
+export const Route = createFileRoute("/_authed/settings")({
+  loader: async () => {
+    const [regional, accounts] = await Promise.all([
+      getRegionalChoices(),
+      listAccountsFn(),
+    ])
+    return { ...regional, accounts }
+  },
   head: () => ({ meta: [{ title: `${m.settings_title()} · Abondance` }] }),
   component: SettingsPage,
 })
 
-const rootRoute = getRouteApi("__root__")
+const authedRoute = getRouteApi("/_authed")
 
 function SettingsPage() {
-  const { region, currency } = rootRoute.useLoaderData()
-  const { regions, currencies, preview, about } = Route.useLoaderData()
+  const { region, currency } = authedRoute.useLoaderData()
+  const { user } = Route.useRouteContext()
+  const { regions, currencies, preview, about, accounts } =
+    Route.useLoaderData()
+  const signOut = useServerFn(signOutFn)
+  const updateMyLanguage = useServerFn(updateMyLanguageFn)
+  const [signingOut, setSigningOut] = useState(false)
+
+  async function handleSignOut() {
+    setSigningOut(true)
+    try {
+      await signOut()
+      window.location.assign("/sign-in")
+    } finally {
+      setSigningOut(false)
+    }
+  }
 
   return (
-    <main className="mx-auto flex min-h-svh max-w-md flex-col gap-8 p-5">
+    <main className="mx-auto flex min-h-svh max-w-md flex-col gap-8 p-5 pb-12">
       <div className="flex flex-col gap-3">
         <Link
           to="/"
@@ -37,7 +69,30 @@ function SettingsPage() {
         <FieldLegend className="font-semibold data-[variant=legend]:text-lg">
           {m.settings_personal_title()}
         </FieldLegend>
-        <LanguageSelect />
+
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-muted px-4 py-3">
+          <span className="truncate text-sm font-medium">
+            {m.settings_signed_in_as({ username: user.username })}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={signingOut}
+            onClick={() => void handleSignOut()}
+          >
+            <SignOutIcon aria-hidden="true" />
+            {m.settings_sign_out()}
+          </Button>
+        </div>
+
+        <LanguageSelect
+          persist={(language) => updateMyLanguage({ data: { language } })}
+        />
+
+        <Separator />
+
+        <ChangePasswordForm />
       </FieldSet>
 
       <FieldSet>
@@ -52,6 +107,13 @@ function SettingsPage() {
           regions={regions}
           currencies={currencies}
           preview={preview}
+        />
+
+        <Separator />
+
+        <HouseholdAccountsSection
+          initialAccounts={accounts}
+          currentUserId={user.id}
         />
       </FieldSet>
 

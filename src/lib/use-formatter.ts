@@ -3,11 +3,11 @@ import { useMemo } from "react"
 import { getLocale } from "@/paraglide/runtime"
 import { createFormatter, type Formatter } from "./regional"
 
-const rootRoute = getRouteApi("__root__")
+const authedRoute = getRouteApi("/_authed")
 
 /** Formats dates, numbers and prices for the person and their household. */
 export function useFormatter(): Formatter {
-  const { region, currency } = rootRoute.useLoaderData()
+  const { region, currency } = authedRoute.useLoaderData()
   const language = getLocale()
   return useMemo(
     () => createFormatter(language, { region, currency }),

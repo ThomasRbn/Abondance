@@ -9,6 +9,20 @@ set -eu
 archive="${1:?Usage: restore /backups/abondance-<date>.tar}"
 [ -f "$archive" ] || { echo "No such archive: $archive" >&2; exit 1; }
 
+# Only one restore may run at a time: the kernel releases the lock if this
+# process is killed, and with (force) below clears any orphaned pg_restore.
+lock_file=/data/.restore.lock
+if [ -L "$lock_file" ] || [ -d "$lock_file" ]; then
+  echo "Refusing to use invalid lock path: $lock_file" >&2
+  exit 1
+fi
+exec 9>>"$lock_file"
+if ! flock -n 9; then
+  echo "Another restore is already running." >&2
+  exit 1
+fi
+chown -h "$(stat -c %u:%g /data)" "$lock_file"
+
 live="$PGDATABASE"
 staging="${live}_restoring"
 previous="${live}_before_restore"
@@ -30,7 +44,7 @@ cleanup() {
   rm -rf "$work"
   if [ "$switched" = no ]; then
     rm -rf "$files_staging"
-    admin -c "drop database if exists \"$staging\"" 2>/dev/null || true
+    admin -c "drop database if exists \"$staging\" with (force)" 2>/dev/null || true
   elif [ "$status" -ne 0 ]; then
     # Interrupted mid-switch: delete nothing, say where everything is.
     echo "Restore interrupted while switching. Nothing was deleted:" >&2
@@ -51,13 +65,14 @@ done
 rm -rf "$files_staging" "$files_previous"
 mkdir "$files_staging"
 tar -C "$files_staging" -xf "$work/files.tar"
+rm -f "$files_staging/.restore.lock"
 # BusyBox tar does not restore the owner of symbolic links: give each the
 # owner of its folder, the app's.
 find "$files_staging" -type l -exec sh -c \
   'chown -h "$(stat -c %u:%g "$(dirname "$1")")" "$1"' _ {} \;
 
 echo "Restoring the database aside..."
-admin -c "drop database if exists \"$staging\"" -c "create database \"$staging\""
+admin -c "drop database if exists \"$staging\" with (force)" -c "create database \"$staging\""
 pg_restore --no-owner --exit-on-error --dbname="$staging" "$work/database.dump"
 
 echo "Switching to the restored data..."
@@ -71,7 +86,7 @@ admin -c "drop database if exists \"$previous\"" \
 move_all() {
   for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
     [ -e "$entry" ] || [ -L "$entry" ] || continue
-    case "$entry" in "$files_staging" | "$files_previous") continue ;; esac
+    case "$entry" in "$files_staging" | "$files_previous" | "$lock_file") continue ;; esac
     mv "$entry" "$2/"
   done
 }
@@ -82,5 +97,5 @@ rmdir "$files_staging"
 rm -rf "$files_previous"
 admin -c "drop database \"$previous\""
 
-echo "Restored: $(psql -tAc "select count(*) from information_schema.tables where table_schema = 'public'") tables, $(find /data -type f | wc -l | tr -d ' ') files."
+echo "Restored: $(psql -tAc "select count(*) from information_schema.tables where table_schema = 'public'") tables, $(find /data -type f ! -path "$lock_file" | wc -l | tr -d ' ') files."
 echo "Start the web app again: docker compose start web"

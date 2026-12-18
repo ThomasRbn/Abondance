@@ -44,11 +44,11 @@ chmod 600 private.txt
 // modes, types, sizes, contents and link targets.
 const fingerprintScript = String.raw`
 cd /data
-find . -mindepth 1 ! -path './.restoring*' ! -path './.before-restore*' \
+find . -mindepth 1 ! -path './.restoring*' ! -path './.before-restore*' ! -path './.restore.lock' \
   -exec stat -c '%n|%u:%g|%a|%F|%s' {} \; | sort
-find . -type f ! -path './.restoring*' ! -path './.before-restore*' \
+find . -type f ! -path './.restoring*' ! -path './.before-restore*' ! -path './.restore.lock' \
   -exec sha256sum {} \; | sort
-find . -type l ! -path './.restoring*' ! -path './.before-restore*' \
+find . -type l ! -path './.restoring*' ! -path './.before-restore*' ! -path './.restore.lock' \
   -exec sh -c 'printf "%s -> %s\n" "$1" "$(readlink "$1")"' _ {} \; | sort
 `
 
@@ -257,7 +257,7 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
       ok(
         await stack.sh(
           "backup",
-          "mkdir -p /data/.restoring /data/.before-restore && echo x > /data/.restoring/x && echo y > /data/.before-restore/y"
+          "mkdir -p /data/.restoring /data/.before-restore && echo x > /data/.restoring/x && echo y > /data/.before-restore/y && : > /data/.restore.lock"
         )
       )
       try {
@@ -265,12 +265,14 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
         const listing = ok(
           await stack.sh("backup", `tar -xOf ${archive} files.tar | tar -t`)
         )
-        expect(listing).not.toMatch(/\.restoring|\.before-restore/)
+        expect(listing).not.toMatch(
+          /\.restoring|\.before-restore|\.restore\.lock/
+        )
       } finally {
         ok(
           await stack.sh(
             "backup",
-            "rm -rf /data/.restoring /data/.before-restore"
+            "rm -rf /data/.restoring /data/.before-restore /data/.restore.lock"
           )
         )
       }
@@ -548,8 +550,101 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
       expect(await liveState()).toEqual(original)
     })
 
+    it("clears a lingering connection on the staging database", async () => {
+      await stack.sql('create database "abondance_restoring"')
+      const lingering = stack.exec("backup", [
+        "psql",
+        "--dbname=abondance_restoring",
+        "-c",
+        "select pg_sleep(60)",
+      ])
+      try {
+        await waitFor(
+          async () =>
+            expect(
+              await stack.sql(
+                "select count(*) from pg_stat_activity where datname = 'abondance_restoring'"
+              )
+            ).toBe("1"),
+          { interval: 50 }
+        )
+        const result = await restore(archive)
+        expect(ok(result)).toMatch(/Restored/)
+        expect(await liveState()).toEqual(original)
+        const ended = await lingering
+        expect(ended.code).not.toBe(0)
+      } finally {
+        await stack
+          .sql(
+            "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'abondance_restoring'"
+          )
+          .catch(() => {})
+        await lingering
+      }
+    })
+
     it("restores the same archive twice in a row", async () => {
       ok(await restore(archive))
+      ok(await restore(archive))
+      expect(await liveState()).toEqual(original)
+    })
+
+    it("refuses a symlink at the restore lock path without changing its target", async () => {
+      ok(
+        await stack.sh(
+          "backup",
+          "rm -f /data/.restore.lock && : > /tmp/root-lock-target && ln -s /tmp/root-lock-target /data/.restore.lock"
+        )
+      )
+      try {
+        const before = await liveState()
+        const result = await restore(archive)
+        expect(result.code).not.toBe(0)
+        expect(result.stderr).toMatch(/Refusing to use invalid lock path/)
+        expect(
+          ok(
+            await stack.sh("backup", "stat -c %u:%g /tmp/root-lock-target")
+          ).trim()
+        ).toBe("0:0")
+        expect(await liveState()).toEqual(before)
+      } finally {
+        ok(
+          await stack.sh(
+            "backup",
+            "rm -f /data/.restore.lock /tmp/root-lock-target"
+          )
+        )
+      }
+    })
+
+    it("refuses to run while another restore is in progress", async () => {
+      await stack.sql(
+        "create table ballast as select g as id, md5(g::text) as a, md5((g * 7)::text) as b from generate_series(1, 500000) g; create index on ballast (a); create index on ballast (b)"
+      )
+      const slow = await backupNow()
+      await stack.sql("drop table ballast")
+
+      ok(await stack.compose(["stop", "web"]))
+      const first = stack.exec("backup", ["restore", slow])
+      try {
+        await waitFor(
+          async () => expect(await databases()).toMatch(/abondance_restoring/),
+          { interval: 50 }
+        )
+        const second = await stack.exec("backup", ["restore", archive])
+        expect(second.code).not.toBe(0)
+        expect(second.stderr).toMatch(/Another restore is already running/)
+        expect(ok(await first)).toMatch(/Restored/)
+      } finally {
+        await first
+        await stack.up("web")
+      }
+      expect(
+        await stack.sql(
+          "select count(*) from pg_tables where tablename = 'ballast'"
+        )
+      ).toBe("1")
+      // Put the original archive back for the next tests.
       ok(await restore(archive))
       expect(await liveState()).toEqual(original)
     })

@@ -20,9 +20,9 @@ partial="$(mktemp "/backups/.$name.tar.partial.XXXXXX")"
 trap 'rm -rf "$work" "$partial"' EXIT
 
 pg_dump --format=custom --no-owner --file="$work/database.dump"
-# Leave out the folders of a restore in progress.
+# Leave out the folders and lock file of a restore in progress.
 tar -C /data --exclude=./.restoring --exclude=./.before-restore \
-  -cf "$work/files.tar" .
+  --exclude=./.restore.lock -cf "$work/files.tar" .
 printf 'created=%s\npostgres=%s\n' "$(date -u +%FT%TZ)" \
   "$(psql -tAc 'show server_version')" > "$work/info.txt"
 

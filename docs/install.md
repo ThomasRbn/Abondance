@@ -1,0 +1,134 @@
+# Installing Abondance
+
+Abondance runs on any server with Docker: a home server, a virtual machine or a rented one. It takes three containers:
+
+| Container | Role                                                |
+| --------- | --------------------------------------------------- |
+| `web`     | The app                                             |
+| `db`      | PostgreSQL                                          |
+| `backup`  | Backs up the database and the app files every night |
+
+The app has no sign-in yet (#7): keep it on a private network, or behind a VPN.
+
+## Requirements
+
+- Docker Engine with the Compose plugin
+- 1 GB of RAM and a few GB of disk to start with
+- An `amd64` server: other architectures are not published yet
+
+## Install
+
+1. Create a folder, and download the Compose file and the settings template into it:
+
+   ```bash
+   mkdir abondance && cd abondance
+   curl -fsSLO https://raw.githubusercontent.com/ThomasRbn/Abondance/master/deploy/compose.yaml
+   curl -fsSL -o .env https://raw.githubusercontent.com/ThomasRbn/Abondance/master/deploy/.env.example
+   ```
+
+2. Set a database password in `.env`:
+
+   ```bash
+   sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 32)/" .env
+   ```
+
+3. Start Abondance:
+
+   ```bash
+   docker compose up -d --wait
+   ```
+
+   The app applies its database migrations at startup, then listens on `http://127.0.0.1:3000`.
+
+4. Check it is running:
+
+   ```bash
+   curl http://127.0.0.1:3000/api/health
+   ```
+
+   The answer gives the database state and the running version.
+
+The containers restart on their own after a crash or a server reboot, as long as Docker itself starts at boot (`systemctl enable docker` on most Linux systems).
+
+## Settings
+
+All settings are in `.env`. Restart after a change: `docker compose up -d`.
+
+| Setting             | Default        | Meaning                                                                  |
+| ------------------- | -------------- | ------------------------------------------------------------------------ |
+| `POSTGRES_PASSWORD` | none, required | Database password. Letters and digits only.                              |
+| `ABONDANCE_TAG`     | `main`         | Image version: `main` follows the latest build, `sha-<commit>` pins one. |
+| `ABONDANCE_ADDRESS` | `127.0.0.1`    | Where the app listens. `0.0.0.0` makes it reachable from other machines. |
+| `ABONDANCE_PORT`    | `3000`         | Port of the app on the server.                                           |
+| `BACKUP_SCHEDULE`   | `30 3 * * *`   | When to back up, in cron format.                                         |
+| `BACKUP_KEEP_DAYS`  | `14`           | How long to keep backups.                                                |
+| `BACKUP_DIR`        | `./backups`    | Where backups are written on the server.                                 |
+| `TZ`                | `Europe/Paris` | Time zone of the backup schedule.                                        |
+
+Household settings, such as the country and currency, are changed in the app, in Settings.
+
+## Reverse proxy and HTTPS
+
+Put Abondance behind the reverse proxy you already use. With [Caddy](https://caddyserver.com) on the same server:
+
+```caddyfile
+abondance.example.com {
+	reverse_proxy 127.0.0.1:3000
+}
+```
+
+If the proxy runs on another machine, set `ABONDANCE_ADDRESS=0.0.0.0`, and allow only the proxy to reach the port with the server's firewall.
+
+## Update
+
+```bash
+docker compose pull
+docker compose up -d --wait
+```
+
+Migrations run at startup. With `ABONDANCE_TAG=sha-<commit>`, change the tag first. Every published image is listed on the [package page](https://github.com/ThomasRbn/Abondance/pkgs/container/abondance).
+
+To check that an image was built from this repository:
+
+```bash
+gh attestation verify oci://ghcr.io/thomasrbn/abondance:main --repo ThomasRbn/Abondance
+```
+
+## Backups
+
+The `backup` container writes one archive per run to `BACKUP_DIR`, named `abondance-<date>-<time>.tar`, in UTC. Each archive contains:
+
+- `database.dump`: the whole database, in PostgreSQL's custom format
+- `files.tar`: the app files, such as photos
+- `info.txt`: when the archive was made, and the PostgreSQL version
+
+Archives older than `BACKUP_KEEP_DAYS` are removed. To back up right now:
+
+```bash
+docker compose exec backup backup
+```
+
+These archives sit on the same server as the app. Copy them elsewhere too, for example with your usual backup tool: a backup that dies with the server does not help.
+
+Logs: `docker compose logs backup`.
+
+## Restore
+
+A restore replaces the database and the app files with those of an archive. To restore on a new server, install Abondance first, then copy the archive into its `BACKUP_DIR`.
+
+```bash
+docker compose stop web
+docker compose exec backup restore /backups/abondance-20261218-033000.tar
+docker compose start web
+```
+
+The restore refuses to run while the app is connected to the database. When the app starts again, it applies any migrations that are newer than the backup.
+
+## Uninstall
+
+```bash
+docker compose down     # stops and removes the containers, keeps the data
+docker compose down -v  # also deletes the database and the app files
+```
+
+`down -v` keeps the archives in `BACKUP_DIR`.

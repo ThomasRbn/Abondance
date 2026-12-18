@@ -8,8 +8,11 @@ import { defineConfig } from "vite"
 
 if (existsSync(".env")) process.loadEnvFile()
 
-const config = defineConfig({
+const config = defineConfig(({ command }) => ({
   resolve: { tsconfigPaths: true },
+  // The production server is bundled with its dependencies, so the image only
+  // needs the few packages that scripts/ use (see package.json dependencies).
+  ssr: command === "build" ? { noExternal: true } : undefined,
   plugins: [
     devtools(),
     paraglideVitePlugin({ project: "./project.inlang" }),
@@ -17,6 +20,6 @@ const config = defineConfig({
     tanstackStart(),
     viteReact(),
   ],
-})
+}))
 
 export default config

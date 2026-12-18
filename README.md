@@ -2,8 +2,9 @@
 
 A self-hostable kitchen management web app: recipes, pantry, meal planning and shopping list.
 
-The project is in the design phase.
+The project is in early development and not ready for daily use yet.
 
+- [Installation](docs/install.md)
 - [Specifications](docs/specs.md)
 - [Design guide](docs/design.md)
 - [Roadmap](https://github.com/ThomasRbn/Abondance/milestones)
@@ -29,6 +30,7 @@ bun run dev        # http://localhost:3000
 | `bun run i18n:check`    | Check that every message is translated               |
 | `bun run secrets:check` | Scan the whole history for secrets (needs Docker)    |
 | `bun run build`         | Build for production                                 |
+| `bun run start`         | Run the production build (migrations, then the app)  |
 | `bun run db:generate`   | Create a migration after changing `src/db/schema.ts` |
 | `bun run db:studio`     | Browse the database                                  |
 | `bun run db:down`       | Stop PostgreSQL                                      |

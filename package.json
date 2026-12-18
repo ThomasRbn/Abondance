@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "dev": "vite dev --port 3000",
     "generate-routes": "tsr generate",
     "build": "vite build",
@@ -12,6 +13,7 @@
     "check": "biome check",
     "i18n:compile": "paraglide-js compile --project ./project.inlang",
     "i18n:check": "inlang check --project ./project.inlang",
+    "secrets:check": "docker run --rm -v \"$PWD:/repo\" ghcr.io/gitleaks/gitleaks:v8.30.1 git --redact /repo",
     "typecheck": "bun run i18n:compile && tsc --noEmit",
     "fix": "biome check --write",
     "test": "vitest run",

@@ -3,7 +3,6 @@ node_modules
 dist
 dist-ssr
 *.local
-.env*
 .nitro
 .tanstack
 .wrangler
@@ -15,11 +14,28 @@ todos.json
 # typescript
 *.tsbuildinfo
 
-# Local data and secrets
-.env*
-!.env.example
-data/
-uploads/
-
 # Paraglide
 project.inlang/cache
+
+# Local data and secrets: they must never reach the repository (see README).
+# Configuration with keys and passwords
+.env*
+!.env.example
+# Images, imports and other app data
+data/
+uploads/
+storage/
+# Database dumps and backups
+backups/
+*.dump
+*.sql.gz
+# Keys and certificates
+*.pem
+*.key
+*.p12
+# Browser sessions for grocery sites
+.auth/
+*.storage-state.json
+# Playwright reports, which can hold screenshots of real pages
+test-results/
+playwright-report/

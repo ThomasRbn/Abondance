@@ -173,9 +173,10 @@ for i in "${!repos[@]}"; do
 done
 
 rollback_promoted() {
-  local failed_idx="$1"
+  local rollback_count="$1"
+  local failed_repo="$2"
   local split_repos=()
-  for ((j = 0; j < failed_idx; j++)); do
+  for ((j = 0; j < rollback_count; j++)); do
     local r="${repos[$j]}"
     local prev_body="$work/prev-manifest-$j"
     local prev_ct="${prev_ctypes[$j]}"
@@ -200,7 +201,7 @@ rollback_promoted() {
     fi
   done
   if [ "${#split_repos[@]}" -gt 0 ]; then
-    echo "Tag ${target_tag} is left split across: ${split_repos[*]} vs ${repos[$failed_idx]}." >&2
+    echo "Tag ${target_tag} is left split across: ${split_repos[*]} vs ${failed_repo}." >&2
   fi
   echo "Re-run Deploy with version ${source_tag} (or promote-tag.sh ${source_tag} ${target_tag} ${repos[*]})." >&2
 }
@@ -224,7 +225,7 @@ for i in "${!repos[@]}"; do
   if [[ ! "$http_code" =~ ^20[012]$ ]]; then
     echo "Failed to promote ${repo}:${target_tag} (HTTP ${http_code}): $(cat "$put_body")" >&2
     if [ "$i" -gt 0 ]; then
-      rollback_promoted "$i"
+      rollback_promoted "$i" "$repo"
     fi
     exit 1
   fi
@@ -232,9 +233,7 @@ for i in "${!repos[@]}"; do
   put_digest="$(header_value "$put_hdr" "docker-content-digest")"
   if [ -n "$put_digest" ] && [ "$put_digest" != "$expected_digest" ]; then
     echo "Promoted digest changed unexpectedly for ${repo}:${target_tag}: expected=${expected_digest}, got=${put_digest}" >&2
-    if [ "$i" -gt 0 ]; then
-      rollback_promoted "$i"
-    fi
+    rollback_promoted "$((i + 1))" "$repo"
     exit 1
   fi
 

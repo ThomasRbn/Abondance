@@ -82,6 +82,7 @@ async function createMockServices() {
   }
   let corruptDigestFor: string | null = null
   const failPutFor = new Set<string>()
+  const corruptPutDigestOnce = new Set<string>()
   const streamClients: ServerResponse[] = []
 
   function publishRelease(opts: {
@@ -197,7 +198,10 @@ async function createMockServices() {
           "application/vnd.oci.image.index.v1+json"
         manifests.set(`${repo}:${ref}`, { contentType, body, digest })
         putRequests.push({ repo, tag: ref, digest })
-        res.writeHead(201, { "Docker-Content-Digest": digest })
+        const reported = corruptPutDigestOnce.delete(`${repo}:${ref}`)
+          ? `sha256:${"9".repeat(64)}`
+          : digest
+        res.writeHead(201, { "Docker-Content-Digest": reported })
         res.end()
         return
       }
@@ -304,6 +308,7 @@ async function createMockServices() {
       corruptDigestFor = key
     },
     failPutFor,
+    corruptPutDigestOnce,
     pushWakeMessage(message: string) {
       for (const client of streamClients) {
         client.write(`${JSON.stringify({ event: "message", message })}\n`)
@@ -520,6 +525,64 @@ describe("promote-tag.sh", () => {
       /left split across:.*thomasrbn\/abondance.*thomasrbn\/abondance-backup/
     )
     expect(res2.stderr).toMatch(/Re-run Deploy with version sha-2222222/)
+  })
+
+  it("rolls back both repos when the second PUT returns a mismatched digest", async () => {
+    const mock = await createMockServices()
+    cleanups.push(() => mock.close())
+
+    const oldCommit = "1".repeat(40)
+    const oldWeb = mock.publishRelease({
+      repo: "thomasrbn/abondance",
+      tags: ["sha-1111111", "production"],
+      version: "sha-1111111",
+      commit: oldCommit,
+    })
+    const oldBackup = mock.publishRelease({
+      repo: "thomasrbn/abondance-backup",
+      tags: ["sha-1111111", "production"],
+      version: "sha-1111111",
+      commit: oldCommit,
+    })
+
+    const newCommit = "2".repeat(40)
+    mock.publishRelease({
+      repo: "thomasrbn/abondance",
+      tags: ["sha-2222222"],
+      version: "sha-2222222",
+      commit: newCommit,
+    })
+    mock.publishRelease({
+      repo: "thomasrbn/abondance-backup",
+      tags: ["sha-2222222"],
+      version: "sha-2222222",
+      commit: newCommit,
+    })
+
+    mock.corruptPutDigestOnce.add("thomasrbn/abondance-backup:production")
+    const res = await runScript(
+      promoteScript,
+      [
+        "sha-2222222",
+        "production",
+        "thomasrbn/abondance",
+        "thomasrbn/abondance-backup",
+      ],
+      {
+        REGISTRY_URL: mock.baseUrl,
+        REGISTRY_USER: "actor",
+        REGISTRY_TOKEN: "secret",
+      }
+    )
+
+    expect(res.code).not.toBe(0)
+    expect(res.stderr).toMatch(/Promoted digest changed unexpectedly/)
+    expect(mock.manifests.get("thomasrbn/abondance:production")?.digest).toBe(
+      oldWeb
+    )
+    expect(
+      mock.manifests.get("thomasrbn/abondance-backup:production")?.digest
+    ).toBe(oldBackup)
   })
 })
 
@@ -1071,7 +1134,11 @@ describe("abondance-deploy agent", () => {
     })
     mock.pushWakeMessage("deploy sha-fffffff")
 
-    await waitUntil(() => box.deployed()?.version === "sha-fffffff")
+    await waitUntil(
+      () =>
+        box.deployed()?.version === "sha-fffffff" &&
+        mock.deployments[0]?.statuses.at(-1)?.state === "success"
+    )
     expect(mock.deployments).toHaveLength(1)
     expect(mock.deployments[0].statuses.at(-1)?.state).toBe("success")
   })

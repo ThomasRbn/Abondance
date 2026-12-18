@@ -24,9 +24,20 @@ fi
 work="$(mktemp -d)"
 files_staging=/data/.restoring
 files_previous=/data/.before-restore
+switched=no
 cleanup() {
-  rm -rf "$work" "$files_staging"
-  admin -c "drop database if exists \"$staging\"" 2>/dev/null || true
+  status=$?
+  rm -rf "$work"
+  if [ "$switched" = no ]; then
+    rm -rf "$files_staging"
+    admin -c "drop database if exists \"$staging\"" 2>/dev/null || true
+  elif [ "$status" -ne 0 ]; then
+    # Interrupted mid-switch: delete nothing, say where everything is.
+    echo "Restore interrupted while switching. Nothing was deleted:" >&2
+    echo "  restored files not yet moved: $files_staging" >&2
+    echo "  files from before the restore: $files_previous" >&2
+    echo "  database from before the restore: $previous" >&2
+  fi
 }
 trap cleanup EXIT
 
@@ -48,14 +59,21 @@ admin -c "drop database if exists \"$staging\"" -c "create database \"$staging\"
 pg_restore --no-owner --exit-on-error --dbname="$staging" "$work/database.dump"
 
 echo "Switching to the restored data..."
+switched=yes
 admin -c "drop database if exists \"$previous\"" \
   -c "alter database \"$live\" rename to \"$previous\"" \
   -c "alter database \"$staging\" rename to \"$live\""
-# Moves within the volume: they need no extra space.
+# Moves within the volume: they need no extra space. A loop, not find -exec,
+# so that a failed move stops the restore.
+move_all() {
+  find "$1" -mindepth 1 -maxdepth 1 ! -name .restoring ! -name .before-restore \
+    > "$work/entries"
+  while IFS= read -r entry; do mv "$entry" "$2/"; done < "$work/entries"
+}
 mkdir "$files_previous"
-find /data -mindepth 1 -maxdepth 1 ! -name .restoring ! -name .before-restore \
-  -exec mv {} "$files_previous/" \;
-find "$files_staging" -mindepth 1 -maxdepth 1 -exec mv {} /data/ \;
+move_all /data "$files_previous"
+move_all "$files_staging" /data
+rmdir "$files_staging"
 rm -rf "$files_previous"
 admin -c "drop database \"$previous\""
 

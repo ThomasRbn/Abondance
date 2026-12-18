@@ -23,7 +23,7 @@ bun run dev        # http://localhost:3000
 
 | Command                 | Purpose                                              |
 | ----------------------- | ---------------------------------------------------- |
-| `bun run test`          | Run the tests (database tests need `bun run db:up`)  |
+| `bun run test`          | Run the unit, component and database tests           |
 | `bun run check`         | Lint and format with Biome                           |
 | `bun run fix`           | Apply safe Biome fixes                               |
 | `bun run typecheck`     | Check types                                          |
@@ -34,6 +34,20 @@ bun run dev        # http://localhost:3000
 | `bun run db:generate`   | Create a migration after changing `src/db/schema.ts` |
 | `bun run db:studio`     | Browse the database                                  |
 | `bun run db:down`       | Stop PostgreSQL                                      |
+
+## Tests
+
+Every level runs in CI. Tests that need PostgreSQL use `TEST_DATABASE_URL` (`bun run db:up` provides it) and skip without it. Each test that changes the schema gets its own temporary database.
+
+| Command               | What it covers                                                                                                                                                                    |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run test`        | Code in `src/`: formats, settings, migrations, translations, and components in a simulated browser                                                                                |
+| `bun run test:server` | The built app (`bun run build` first), run as in production: health check, static files, languages, startup and shutdown, and a proxy that cuts or stalls the database on purpose |
+| `bun run test:e2e`    | The built app in Chromium, on a computer and a phone: hydration, saving settings, failures, tampered requests, language                                                           |
+| `bun run test:docker` | Builds the images, then runs `deploy/compose.yaml`: backup and restore, damaged archives, full disk, a restore killed or failing half way, updates, crashes                       |
+| `bun run test:all`    | All of the above                                                                                                                                                                  |
+
+Tests go next to the code they cover (`*.test.ts`, `*.test.tsx`), except those that run the built app or Docker, which live in `tests/`.
 
 ## Translations and formats
 

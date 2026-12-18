@@ -2,11 +2,12 @@
 // Runs with plain Node, no build step.
 import { drizzle } from "drizzle-orm/node-postgres"
 import { migrate } from "drizzle-orm/node-postgres/migrator"
-import { Pool } from "pg"
+import { createPool } from "../src/db/pool.ts"
 import { readEnv } from "../src/env.ts"
 
 export async function migrateDatabase(databaseUrl: string): Promise<void> {
-  const pool = new Pool({ connectionString: databaseUrl })
+  // No query timeout: a migration may take a while on a large database.
+  const pool = createPool(databaseUrl)
   try {
     await migrate(drizzle({ client: pool }), { migrationsFolder: "./drizzle" })
   } finally {

@@ -1,0 +1,8 @@
+# Runs deploy/compose.yaml with the images built from this checkout.
+services:
+  web:
+    image: ${ABONDANCE_TEST_WEB_IMAGE:-abondance:test}
+    pull_policy: never
+  backup:
+    image: ${ABONDANCE_TEST_BACKUP_IMAGE:-abondance-backup:test}
+    pull_policy: never

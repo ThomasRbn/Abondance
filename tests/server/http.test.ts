@@ -1,0 +1,215 @@
+import { readdirSync } from "node:fs"
+import { request } from "node:http"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
+import { type RunningServer, startServer } from "./harness"
+
+/** Sends a request exactly as written: fetch would clean up `..` in paths. */
+function rawGet(base: string, path: string) {
+  const { hostname, port } = new URL(base)
+  return new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const req = request({ hostname, port, path, method: "GET" }, (res) => {
+      let body = ""
+      res.on("data", (chunk) => {
+        body += chunk
+      })
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, body }))
+    })
+    req.on("error", reject)
+    req.end()
+  })
+}
+
+const htmlLang = (html: string) => /<html[^>]* lang="([^"]+)"/.exec(html)?.[1]
+
+describe.skipIf(!testDatabaseUrl)("production server", () => {
+  let server: RunningServer
+  let database: Awaited<ReturnType<typeof createTemporaryDatabase>>
+
+  beforeAll(async () => {
+    database = await createTemporaryDatabase(testDatabaseUrl ?? "")
+    server = await startServer({
+      DATABASE_URL: database.url,
+      APP_VERSION: "sha-test123",
+      APP_COMMIT: "test123",
+      APP_BUILT_AT: "2026-12-18T00:00:00Z",
+    })
+  })
+
+  afterAll(async () => {
+    await server?.stop()
+    await database?.drop()
+  })
+
+  const get = (path: string, init?: RequestInit) =>
+    fetch(new URL(path, server.url), init)
+
+  describe("health check", () => {
+    it("reports the version and a working database", async () => {
+      const response = await get("/api/health")
+      expect(response.status).toBe(200)
+      expect(response.headers.get("cache-control")).toBe("no-store")
+      expect(response.headers.get("content-type")).toMatch(/application\/json/)
+      expect(await response.json()).toEqual({
+        status: "ok",
+        database: "ok",
+        version: "sha-test123",
+        commit: "test123",
+        builtAt: "2026-12-18T00:00:00Z",
+      })
+    })
+
+    it("ignores the query string and language", async () => {
+      const response = await get("/api/health?x=1", {
+        headers: { "Accept-Language": "en", Cookie: "PARAGLIDE_LOCALE=en" },
+      })
+      expect(response.status).toBe(200)
+    })
+
+    it("only runs the check for GET", async () => {
+      for (const method of ["POST", "PUT", "DELETE"]) {
+        const response = await get("/api/health", { method })
+        expect(response.headers.get("content-type")).not.toMatch(/json/)
+      }
+    })
+
+    // macOS queues at most 128 new connections, so stay below that.
+    it("answers many requests at once", async () => {
+      const responses = await Promise.all(
+        Array.from({ length: 100 }, () => get("/api/health"))
+      )
+      expect(responses.map((r) => r.status)).toEqual(
+        Array.from({ length: 100 }, () => 200)
+      )
+    })
+  })
+
+  describe("pages", () => {
+    it("applied the migrations on startup", async () => {
+      const response = await get("/settings")
+      expect(response.status).toBe(200)
+      const html = await response.text()
+      expect(html).toContain("Pays ou région")
+      expect(html).toContain("France")
+    })
+
+    it("renders the home page in French by default", async () => {
+      const response = await get("/")
+      expect(response.status).toBe(200)
+      expect(response.headers.get("content-type")).toMatch(/text\/html/)
+      expect(htmlLang(await response.text())).toBe("fr")
+    })
+
+    it.each([
+      ["en", "en"],
+      ["en-US,en;q=0.9", "en"],
+      ["en-GB", "en"],
+      ["fr-CA,en;q=0.5", "fr"],
+      ["de-DE,de;q=0.9", "fr"],
+      ["de,en;q=0.8", "en"],
+      ["*", "fr"],
+      ["", "fr"],
+      ["!!!garbage;;q=x", "fr"],
+    ])("follows Accept-Language %j", async (header, expected) => {
+      const response = await get("/", {
+        headers: { "Accept-Language": header },
+      })
+      expect(response.status).toBe(200)
+      expect(htmlLang(await response.text())).toBe(expected)
+    })
+
+    it("prefers the chosen language over the browser's", async () => {
+      const response = await get("/settings", {
+        headers: { "Accept-Language": "fr", Cookie: "PARAGLIDE_LOCALE=en" },
+      })
+      const html = await response.text()
+      expect(htmlLang(html)).toBe("en")
+      expect(html).toContain("Country or region")
+    })
+
+    it.each([
+      "PARAGLIDE_LOCALE=de",
+      "PARAGLIDE_LOCALE=",
+      "PARAGLIDE_LOCALE=en%00",
+      "PARAGLIDE_LOCALE=<script>",
+      `PARAGLIDE_LOCALE=${"e".repeat(4000)}`,
+    ])("ignores a bad language cookie: %s", async (cookie) => {
+      const response = await get("/", { headers: { Cookie: cookie } })
+      expect(response.status).toBe(200)
+      const html = await response.text()
+      expect(htmlLang(html)).toBe("fr")
+      expect(html).not.toContain('<script>"')
+    })
+
+    it("answers an unknown page with a 404 in the right language", async () => {
+      const response = await get("/no-such-page", {
+        headers: { Cookie: "PARAGLIDE_LOCALE=en" },
+      })
+      expect(response.status).toBe(404)
+      expect(await response.text()).toContain("Page not found")
+    })
+
+    it("does not reflect a hostile path into the page", async () => {
+      const response = await get("/%3Cscript%3Ealert(1)%3C%2Fscript%3E")
+      expect(response.status).toBe(404)
+      expect(await response.text()).not.toContain("<script>alert(1)")
+    })
+
+    it("survives a very long URL", async () => {
+      const response = await get(`/${"a".repeat(8000)}`)
+      expect([404, 414, 431]).toContain(response.status)
+    })
+  })
+
+  describe("static files", () => {
+    const assets = readdirSync("dist/client/assets")
+    const script = assets.find((name) => name.endsWith(".js"))
+
+    it("caches hashed assets forever", async () => {
+      const response = await get(`/assets/${script}`)
+      expect(response.status).toBe(200)
+      expect(response.headers.get("content-type")).toMatch(/javascript/)
+      expect(response.headers.get("cache-control")).toMatch(/immutable/)
+      expect(response.headers.get("cache-control")).toMatch(/max-age=31536000/)
+    })
+
+    it("serves fonts and styles with their type", async () => {
+      const font = assets.find((name) => name.endsWith(".woff2"))
+      const style = assets.find((name) => name.endsWith(".css"))
+      expect(
+        (await get(`/assets/${font}`)).headers.get("content-type")
+      ).toMatch(/font\/woff2/)
+      expect(
+        (await get(`/assets/${style}`)).headers.get("content-type")
+      ).toMatch(/text\/css/)
+    })
+
+    it("does not cache other public files forever", async () => {
+      const response = await get("/robots.txt")
+      expect(response.status).toBe(200)
+      expect(response.headers.get("cache-control") ?? "").not.toMatch(
+        /immutable/
+      )
+    })
+
+    it("answers a missing asset with a 404, not a page", async () => {
+      const response = await get("/assets/missing-0000.js")
+      expect(response.status).toBe(404)
+    })
+
+    it.each([
+      "/assets/../../package.json",
+      "/assets/%2e%2e/%2e%2e/package.json",
+      "/assets/..%2f..%2fpackage.json",
+      "/..%2f..%2f.env",
+      "/../server/server.js",
+      "/assets/%2e%2e%2f%2e%2e%2fscripts/start.ts",
+      "/assets/....//....//package.json",
+    ])("never serves files outside the public folder: %s", async (path) => {
+      const response = await rawGet(server.url, path)
+      expect(response.body).not.toContain('"devDependencies"')
+      expect(response.body).not.toContain("staticMiddleware")
+      expect(response.body).not.toContain("DATABASE_URL=")
+    })
+  })
+})

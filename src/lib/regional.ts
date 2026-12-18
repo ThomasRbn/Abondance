@@ -61,9 +61,12 @@ export type Formatter = ReturnType<typeof createFormatter>
 
 export function createFormatter(language: string, settings: RegionalSettings) {
   const locale = formatLocale(language, settings.region)
+  // A value that rounds to zero shows as 0, never -0.
+  const signDisplay = "negative"
   const currency = new Intl.NumberFormat(locale, {
     style: "currency",
     currency: settings.currency,
+    signDisplay,
   })
 
   return {
@@ -75,7 +78,9 @@ export function createFormatter(language: string, settings: RegionalSettings) {
       return new Intl.DateTimeFormat(locale, { dateStyle: style }).format(value)
     },
     number(value: number, options?: Intl.NumberFormatOptions): string {
-      return new Intl.NumberFormat(locale, options).format(value)
+      return new Intl.NumberFormat(locale, { signDisplay, ...options }).format(
+        value
+      )
     },
     currency(amount: number): string {
       return currency.format(amount)

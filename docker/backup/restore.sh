@@ -46,13 +46,15 @@ tar -C "$work" -xf "$archive"
 for part in database.dump files.tar; do
   [ -f "$work/$part" ] || { echo "Incomplete archive: $part is missing" >&2; exit 1; }
 done
-mkdir "$work/files"
-tar -C "$work/files" -xf "$work/files.tar"
 
-# Copy the files into the volume now: if space runs out, nothing has changed.
+# Unpack the files into the volume now: if space runs out, nothing has changed.
 rm -rf "$files_staging" "$files_previous"
 mkdir "$files_staging"
-cp -a "$work/files/." "$files_staging/"
+tar -C "$files_staging" -xf "$work/files.tar"
+# BusyBox tar does not restore the owner of symbolic links: give each the
+# owner of its folder, the app's.
+find "$files_staging" -type l -exec sh -c \
+  'chown -h "$(stat -c %u:%g "$(dirname "$1")")" "$1"' _ {} \;
 
 echo "Restoring the database aside..."
 admin -c "drop database if exists \"$staging\"" -c "create database \"$staging\""
@@ -63,12 +65,15 @@ switched=yes
 admin -c "drop database if exists \"$previous\"" \
   -c "alter database \"$live\" rename to \"$previous\"" \
   -c "alter database \"$staging\" rename to \"$live\""
-# Moves within the volume: they need no extra space. A loop, not find -exec,
-# so that a failed move stops the restore.
+# Moves every entry of a folder into another, within the volume: no extra
+# space needed. Globs rather than a list of names, so that any file name
+# works, even one with a line break; a failed move stops the restore.
 move_all() {
-  find "$1" -mindepth 1 -maxdepth 1 ! -name .restoring ! -name .before-restore \
-    > "$work/entries"
-  while IFS= read -r entry; do mv "$entry" "$2/"; done < "$work/entries"
+  for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    case "$entry" in "$files_staging" | "$files_previous") continue ;; esac
+    mv "$entry" "$2/"
+  done
 }
 mkdir "$files_previous"
 move_all /data "$files_previous"

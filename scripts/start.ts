@@ -36,10 +36,15 @@ const server = serve({
 })
 
 // Stop on `docker stop`: finish requests in flight, then exit, even though the
-// database pool would keep the process alive.
+// database pool would keep the process alive. Docker kills the container
+// 10 seconds after asking: give up on slow requests before that.
+const shutdownTimeout = 5000
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.once(signal, async () => {
-    await server.close()
+    await Promise.race([
+      server.close(),
+      new Promise((resolve) => setTimeout(resolve, shutdownTimeout)),
+    ])
     process.exit(0)
   })
 }

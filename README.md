@@ -20,17 +20,18 @@ bun run db:migrate # apply migrations
 bun run dev        # http://localhost:3000
 ```
 
-| Command               | Purpose                                              |
-| --------------------- | ---------------------------------------------------- |
-| `bun run test`        | Run the tests (database tests need `bun run db:up`)  |
-| `bun run check`       | Lint and format with Biome                           |
-| `bun run fix`         | Apply safe Biome fixes                               |
-| `bun run typecheck`   | Check types                                          |
-| `bun run i18n:check`  | Check that every message is translated               |
-| `bun run build`       | Build for production                                 |
-| `bun run db:generate` | Create a migration after changing `src/db/schema.ts` |
-| `bun run db:studio`   | Browse the database                                  |
-| `bun run db:down`     | Stop PostgreSQL                                      |
+| Command                 | Purpose                                              |
+| ----------------------- | ---------------------------------------------------- |
+| `bun run test`          | Run the tests (database tests need `bun run db:up`)  |
+| `bun run check`         | Lint and format with Biome                           |
+| `bun run fix`           | Apply safe Biome fixes                               |
+| `bun run typecheck`     | Check types                                          |
+| `bun run i18n:check`    | Check that every message is translated               |
+| `bun run secrets:check` | Scan the whole history for secrets (needs Docker)    |
+| `bun run build`         | Build for production                                 |
+| `bun run db:generate`   | Create a migration after changing `src/db/schema.ts` |
+| `bun run db:studio`     | Browse the database                                  |
+| `bun run db:down`       | Stop PostgreSQL                                      |
 
 ## Translations and formats
 
@@ -41,6 +42,22 @@ Name messages in `snake_case`, starting with the screen or component they belong
 To add a language, add its code to `locales` in `project.inlang/settings.json` and create its file in `messages/`. No code change is needed.
 
 Never write a date, number or price format by hand: use `useFormatter()` from `@/lib/use-formatter`. It combines the person's language with the household's region and currency, set in Settings.
+
+## Secrets and personal data
+
+The repository is public. Never commit:
+
+- keys, passwords and tokens: they go in `.env`, which is ignored. `.env.example` lists the variables with development values only.
+- photos, receipts, shopping lists, store sessions, database dumps or anything else from a real household.
+- recipes copied from books or websites. Tests and examples use recipes written for the project, with made-up names and quantities.
+
+Three checks catch secrets:
+
+- A pre-commit hook scans staged changes with [gitleaks](https://github.com/gitleaks/gitleaks), installed or through Docker. `bun install` turns it on.
+- GitHub push protection rejects a push that contains a known token format.
+- CI scans the whole history on every push.
+
+If a secret is ever pushed, revoke it first: removing it from the history is not enough.
 
 ## License
 

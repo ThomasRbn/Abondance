@@ -122,7 +122,7 @@ docker compose exec backup restore /backups/abondance-20261218-033000.tar
 docker compose start web
 ```
 
-The restore refuses to run while the app is connected to the database. When the app starts again, it applies any migrations that are newer than the backup.
+The restore refuses to run while the app is connected to the database. It reads the whole archive and restores the database aside first, so a damaged archive changes nothing. When the app starts again, it applies any migrations that are newer than the backup.
 
 ## Uninstall
 

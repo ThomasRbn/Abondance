@@ -1,0 +1,18 @@
+# Only what the image build needs.
+*
+!package.json
+!bun.lock
+!tsconfig.json
+!vite.config.ts
+!tsr.config.json
+!components.json
+!project.inlang/settings.json
+!project.inlang/paraglide.config.ts
+!messages/
+!public/
+!src/
+!drizzle/
+!scripts/
+!docker/
+src/paraglide/
+src/**/*.test.ts

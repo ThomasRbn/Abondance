@@ -1,0 +1,59 @@
+# Abondance in production. Copy this file and .env.example next to each other,
+# fill in .env, then: docker compose up -d
+# Installation guide: https://github.com/ThomasRbn/Abondance/blob/master/docs/install.md
+
+name: abondance
+
+x-database: &database
+  PGHOST: db
+  PGUSER: ${POSTGRES_USER:-abondance}
+  PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  PGDATABASE: ${POSTGRES_DB:-abondance}
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-abondance}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-abondance}
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    image: ghcr.io/thomasrbn/abondance:${ABONDANCE_TAG:-main}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-abondance}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-abondance}
+    volumes:
+      - files:/data
+    ports:
+      - "${ABONDANCE_ADDRESS:-127.0.0.1}:${ABONDANCE_PORT:-3000}:3000"
+
+  backup:
+    image: ghcr.io/thomasrbn/abondance-backup:${ABONDANCE_TAG:-main}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *database
+      BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-30 3 * * *}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      - files:/data
+      - ${BACKUP_DIR:-./backups}:/backups
+
+volumes:
+  database:
+  files:

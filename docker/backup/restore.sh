@@ -22,8 +22,10 @@ if [ "$others" -gt 0 ]; then
 fi
 
 work="$(mktemp -d)"
+files_staging=/data/.restoring
+files_previous=/data/.before-restore
 cleanup() {
-  rm -rf "$work"
+  rm -rf "$work" "$files_staging"
   admin -c "drop database if exists \"$staging\"" 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -36,6 +38,11 @@ done
 mkdir "$work/files"
 tar -C "$work/files" -xf "$work/files.tar"
 
+# Copy the files into the volume now: if space runs out, nothing has changed.
+rm -rf "$files_staging" "$files_previous"
+mkdir "$files_staging"
+cp -a "$work/files/." "$files_staging/"
+
 echo "Restoring the database aside..."
 admin -c "drop database if exists \"$staging\"" -c "create database \"$staging\""
 pg_restore --no-owner --exit-on-error --dbname="$staging" "$work/database.dump"
@@ -44,8 +51,12 @@ echo "Switching to the restored data..."
 admin -c "drop database if exists \"$previous\"" \
   -c "alter database \"$live\" rename to \"$previous\"" \
   -c "alter database \"$staging\" rename to \"$live\""
-find /data -mindepth 1 -delete
-cp -a "$work/files/." /data/
+# Moves within the volume: they need no extra space.
+mkdir "$files_previous"
+find /data -mindepth 1 -maxdepth 1 ! -name .restoring ! -name .before-restore \
+  -exec mv {} "$files_previous/" \;
+find "$files_staging" -mindepth 1 -maxdepth 1 -exec mv {} /data/ \;
+rm -rf "$files_previous"
 admin -c "drop database \"$previous\""
 
 echo "Restored: $(psql -tAc "select count(*) from information_schema.tables where table_schema = 'public'") tables, $(find /data -type f | wc -l | tr -d ' ') files."

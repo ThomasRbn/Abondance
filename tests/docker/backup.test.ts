@@ -548,6 +548,39 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
       expect(await liveState()).toEqual(original)
     })
 
+    it("clears a lingering connection on the staging database", async () => {
+      await stack.sql('create database "abondance_restoring"')
+      const lingering = stack.exec("backup", [
+        "psql",
+        "--dbname=abondance_restoring",
+        "-c",
+        "select pg_sleep(60)",
+      ])
+      try {
+        await waitFor(
+          async () =>
+            expect(
+              await stack.sql(
+                "select count(*) from pg_stat_activity where datname = 'abondance_restoring'"
+              )
+            ).toBe("1"),
+          { interval: 50 }
+        )
+        const result = await restore(archive)
+        expect(ok(result)).toMatch(/Restored/)
+        expect(await liveState()).toEqual(original)
+        const ended = await lingering
+        expect(ended.code).not.toBe(0)
+      } finally {
+        await stack
+          .sql(
+            "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'abondance_restoring'"
+          )
+          .catch(() => {})
+        await lingering
+      }
+    })
+
     it("restores the same archive twice in a row", async () => {
       ok(await restore(archive))
       ok(await restore(archive))

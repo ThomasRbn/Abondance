@@ -30,7 +30,7 @@ cleanup() {
   rm -rf "$work"
   if [ "$switched" = no ]; then
     rm -rf "$files_staging"
-    admin -c "drop database if exists \"$staging\"" 2>/dev/null || true
+    admin -c "drop database if exists \"$staging\" with (force)" 2>/dev/null || true
   elif [ "$status" -ne 0 ]; then
     # Interrupted mid-switch: delete nothing, say where everything is.
     echo "Restore interrupted while switching. Nothing was deleted:" >&2
@@ -57,7 +57,7 @@ find "$files_staging" -type l -exec sh -c \
   'chown -h "$(stat -c %u:%g "$(dirname "$1")")" "$1"' _ {} \;
 
 echo "Restoring the database aside..."
-admin -c "drop database if exists \"$staging\"" -c "create database \"$staging\""
+admin -c "drop database if exists \"$staging\" with (force)" -c "create database \"$staging\""
 pg_restore --no-owner --exit-on-error --dbname="$staging" "$work/database.dump"
 
 echo "Switching to the restored data..."

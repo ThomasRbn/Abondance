@@ -9,6 +9,15 @@ set -eu
 archive="${1:?Usage: restore /backups/abondance-<date>.tar}"
 [ -f "$archive" ] || { echo "No such archive: $archive" >&2; exit 1; }
 
+# Only one restore may run at a time: the kernel releases the lock if this
+# process is killed, and with (force) below clears any orphaned pg_restore.
+lock_file=/data/.restore.lock
+exec 9>>"$lock_file"
+if ! flock -n 9; then
+  echo "Another restore is already running." >&2
+  exit 1
+fi
+
 live="$PGDATABASE"
 staging="${live}_restoring"
 previous="${live}_before_restore"
@@ -51,6 +60,7 @@ done
 rm -rf "$files_staging" "$files_previous"
 mkdir "$files_staging"
 tar -C "$files_staging" -xf "$work/files.tar"
+rm -f "$files_staging/.restore.lock"
 # BusyBox tar does not restore the owner of symbolic links: give each the
 # owner of its folder, the app's.
 find "$files_staging" -type l -exec sh -c \
@@ -71,7 +81,7 @@ admin -c "drop database if exists \"$previous\"" \
 move_all() {
   for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
     [ -e "$entry" ] || [ -L "$entry" ] || continue
-    case "$entry" in "$files_staging" | "$files_previous") continue ;; esac
+    case "$entry" in "$files_staging" | "$files_previous" | "$lock_file") continue ;; esac
     mv "$entry" "$2/"
   done
 }
@@ -82,5 +92,5 @@ rmdir "$files_staging"
 rm -rf "$files_previous"
 admin -c "drop database \"$previous\""
 
-echo "Restored: $(psql -tAc "select count(*) from information_schema.tables where table_schema = 'public'") tables, $(find /data -type f | wc -l | tr -d ' ') files."
+echo "Restored: $(psql -tAc "select count(*) from information_schema.tables where table_schema = 'public'") tables, $(find /data -type f ! -path "$lock_file" | wc -l | tr -d ' ') files."
 echo "Start the web app again: docker compose start web"

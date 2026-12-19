@@ -23,6 +23,8 @@ describe("convert", () => {
     [1, "tbsp", "ml", 15],
     [2, "tsp", "cl", 1],
     [0.1, "l", "ml", 100],
+    [3, "piece", null, 3],
+    [3, null, "piece", 3],
   ] as const)("turns %s %s into %s", (quantity, from, to, expected) => {
     expect(convert(amount(quantity, from), to, unknown)).toBe(expected)
   })
@@ -34,7 +36,11 @@ describe("convert", () => {
   })
 
   it("never crosses families without an equivalence", () => {
-    const families = [["g", "kg"], ["ml", "cl", "l", "tsp", "tbsp"], [null]]
+    const families = [
+      ["g", "kg"],
+      ["ml", "cl", "l", "tsp", "tbsp"],
+      [null, "piece"],
+    ]
     for (const from of families) {
       for (const to of families.filter((family) => family !== from)) {
         for (const source of from as (Unit | null)[]) {
@@ -48,6 +54,8 @@ describe("convert", () => {
 
   it("uses the equivalence of the ingredient, both ways", () => {
     expect(convert(amount(3), "g", onion)).toBe(300)
+    expect(convert(amount(3, "piece"), "g", onion)).toBe(300)
+    expect(convert(amount(300, "g"), "piece", onion)).toBe(3)
     expect(convert(amount(0.5, "kg"), null, onion)).toBe(5)
     expect(convert(amount(2, "tbsp"), "g", flour)).toBe(18)
     expect(convert(amount(300, "g"), "l", flour)).toBe(0.5)
@@ -77,6 +85,7 @@ describe("addUp", () => {
       addUp([amount(1, "l"), amount(5, "cl"), amount(1, "tbsp")], unknown)
     ).toEqual([amount(1065, "ml")])
     expect(addUp([amount(2), amount(1.5)], unknown)).toEqual([amount(3.5)])
+    expect(addUp([amount(2, "piece"), amount(3)], unknown)).toEqual([amount(5)])
   })
 
   it("never adds incompatible units together", () => {

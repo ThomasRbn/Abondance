@@ -12,6 +12,7 @@ import {
   readRecipe,
   updateRecipe,
 } from "./recipes.server"
+import { units } from "./units"
 
 const step = {
   text: "Mélanger.",
@@ -65,6 +66,12 @@ describe.skipIf(!testDatabaseUrl)("recipes", () => {
   afterAll(async () => {
     await connection?.pool.end()
     await database?.drop()
+  })
+
+  it("stores every unit", async () => {
+    const ingredients = units.map((unit) => ({ name: unit, quantity: 2, unit }))
+    const id = await createRecipe(db(), { ...bare, ingredients })
+    expect((await readRecipe(db(), id))?.ingredients).toEqual(ingredients)
   })
 
   it("keeps everything as entered, in order", async () => {

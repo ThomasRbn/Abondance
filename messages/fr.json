@@ -292,6 +292,7 @@
   "ai_error_rate_limited": "La limite du service est atteinte. Réessayez plus tard.",
   "ai_error_unreachable": "Le service est injoignable. Vérifiez son adresse.",
   "ai_error_timeout": "Le service a mis trop de temps à répondre.",
+  "ai_error_unavailable": "Le service est surchargé ou en panne. Réessayez plus tard.",
   "ai_error_refused": "Le service a refusé la demande.",
   "ai_error_bad_response": "La réponse n’a pas le format attendu.",
   "ai_error_wrong_answer": "La réponse a le bon format, mais elle est fausse."

@@ -292,6 +292,7 @@
   "ai_error_rate_limited": "The service’s limit is reached. Try again later.",
   "ai_error_unreachable": "The service cannot be reached. Check its address.",
   "ai_error_timeout": "The service took too long to answer.",
+  "ai_error_unavailable": "The service is overloaded or down. Try again later.",
   "ai_error_refused": "The service refused the request.",
   "ai_error_bad_response": "The response is not in the expected format.",
   "ai_error_wrong_answer": "The response has the right format, but it is wrong."

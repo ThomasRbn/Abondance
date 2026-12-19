@@ -69,7 +69,9 @@ export type AiError =
   | "RATE_LIMITED"
   | "UNREACHABLE"
   | "TIMEOUT"
-  /** The service refused the request or broke down. */
+  /** The service is overloaded or broken. */
+  | "UNAVAILABLE"
+  /** The service refused the request. */
   | "REFUSED"
   /** It answered, but not in the expected format. */
   | "BAD_RESPONSE"

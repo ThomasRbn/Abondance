@@ -22,6 +22,7 @@ import {
   saveTask,
   testTask,
 } from "./ai.server"
+import { convertRecipe } from "./convert"
 import type { AiTask } from "./names"
 import { samplePage, sampleProducts } from "./sample"
 
@@ -155,7 +156,7 @@ describe.skipIf(!testDatabaseUrl)("the AI configuration", () => {
     const pages = [samplePage, { type: "image/jpeg", data: new Uint8Array(1) }]
     expect(await readRecipeFromPhotos(connection.db, pages)).toEqual({
       ok: true,
-      data: sampleRecipe,
+      data: convertRecipe(sampleRecipe),
       model: "good",
     })
     expect(JSON.stringify(ai.requests[0]?.body.messages)).toMatch(

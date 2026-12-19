@@ -9,6 +9,7 @@ const messages: Record<AiError, () => string> = {
   RATE_LIMITED: m.ai_error_rate_limited,
   UNREACHABLE: m.ai_error_unreachable,
   TIMEOUT: m.ai_error_timeout,
+  UNAVAILABLE: m.ai_error_unavailable,
   REFUSED: m.ai_error_refused,
   BAD_RESPONSE: m.ai_error_bad_response,
   WRONG_ANSWER: m.ai_error_wrong_answer,

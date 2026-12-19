@@ -61,6 +61,7 @@ function refusal(status: number, message: string | null): AiError {
     return "INVALID_KEY"
   }
   if (status === 404) return "UNKNOWN_MODEL"
+  if (status >= 500) return "UNAVAILABLE"
   return status === 429 ? "RATE_LIMITED" : "REFUSED"
 }
 

@@ -115,6 +115,15 @@ A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Co
 - The pages can be read again, by the fallback model or the main one. The recipe does not change: what the new reading says differently is listed, against the form as it is, corrections included. Each difference is taken by hand, or all at once, and can be undone. Approving drops the new reading.
 - Approving is final. The pages stay with the recipe, and are deleted with it.
 
+### Planning meals
+
+- "Add to week", on a recipe, plans it without a day, for the household's usual number of people. "Undo" takes it back.
+- The Week tab shows seven days, from Monday or Sunday depending on the country, and the meals that have no day. These stay in view whatever the week.
+- A meal can be added to a day, moved to another day of this week or the next, replaced, made for more or fewer people, or removed, with "Undo".
+- Moving a meal further away goes through "No date": it can then be given a day in any week.
+- A recipe can be planned several times. Deleting it removes its meals.
+- "Today" is the day on the device, not on the server.
+
 ### Importing from a link
 
 - Many sites describe their recipes for search engines, as [schema.org](https://schema.org/Recipe) data in the page. Abondance reads it, without AI. The recipe waits in "To review" with a link to its page, and the same checks as one read on photos.

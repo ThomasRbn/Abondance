@@ -26,8 +26,15 @@ import {
  */
 let lastFilters = noFilters
 
-export function RecipeList({ recipes }: { recipes: RecipeSummary[] }) {
-  const [chosen, setChosen] = useState(lastFilters)
+export function RecipeList({
+  recipes,
+  onPick,
+}: {
+  recipes: RecipeSummary[]
+  /** To choose a recipe instead of opening it. Starts without filters. */
+  onPick?: (id: string) => void
+}) {
+  const [chosen, setChosen] = useState(onPick ? noFilters : lastFilters)
   const searchField = useRef<HTMLInputElement>(null)
   const language = getLocale()
   const appliances = useMemo(
@@ -54,8 +61,9 @@ export function RecipeList({ recipes }: { recipes: RecipeSummary[] }) {
   const filtering = isFiltering(filters)
 
   function change(changes: Partial<RecipeFilters>) {
-    lastFilters = { ...filters, ...changes }
-    setChosen(lastFilters)
+    const next = { ...filters, ...changes }
+    if (!onPick) lastFilters = next
+    setChosen(next)
   }
 
   return (
@@ -134,7 +142,7 @@ export function RecipeList({ recipes }: { recipes: RecipeSummary[] }) {
       <ul className="grid gap-2 sm:grid-cols-[repeat(auto-fill,minmax(190px,1fr))] sm:gap-4">
         {found.map((recipe) => (
           <li key={recipe.id}>
-            <RecipeCard recipe={recipe} />
+            <RecipeCard recipe={recipe} onPick={onPick} />
           </li>
         ))}
       </ul>
@@ -180,18 +188,22 @@ function Filter({
 }
 
 /** A row on a phone, a card with a large tile on wider screens. */
-function RecipeCard({ recipe }: { recipe: RecipeSummary }) {
+function RecipeCard({
+  recipe,
+  onPick,
+}: {
+  recipe: RecipeSummary
+  onPick?: (id: string) => void
+}) {
   const details = [
     recipe.duration && formatDuration(recipe.duration * 60),
     formatServings(recipe.servings),
     recipe.appliance,
   ].filter(Boolean)
-  return (
-    <Link
-      to="/recipes/$recipeId"
-      params={{ recipeId: recipe.id }}
-      className="flex h-full items-center gap-3 overflow-hidden rounded-2xl border border-border-soft bg-card p-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 sm:flex-col sm:items-stretch sm:p-0"
-    >
+  const className =
+    "flex h-full w-full items-center gap-3 overflow-hidden rounded-2xl border border-border-soft bg-card p-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 text-left sm:flex-col sm:items-stretch sm:p-0"
+  const content = (
+    <>
       <RecipeTile
         id={recipe.id}
         title={recipe.title}
@@ -217,6 +229,23 @@ function RecipeCard({ recipe }: { recipe: RecipeSummary }) {
           {details.join(" · ")}
         </span>
       </span>
+    </>
+  )
+  return onPick ? (
+    <button
+      type="button"
+      className={className}
+      onClick={() => onPick(recipe.id)}
+    >
+      {content}
+    </button>
+  ) : (
+    <Link
+      to="/recipes/$recipeId"
+      params={{ recipeId: recipe.id }}
+      className={className}
+    >
+      {content}
     </Link>
   )
 }

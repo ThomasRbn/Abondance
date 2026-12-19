@@ -23,6 +23,8 @@ import { Route as AuthedRecipesLinkRouteImport } from './routes/_authed/recipes/
 import { Route as AuthedRecipesNewRouteImport } from './routes/_authed/recipes/new'
 import { Route as AuthedRecipesTransferRouteImport } from './routes/_authed/recipes/transfer'
 import { Route as AuthedSettingsAiRouteImport } from './routes/_authed/settings_.ai'
+import { Route as AuthedWeekIndexRouteImport } from './routes/_authed/week/index'
+import { Route as AuthedWeekAddRouteImport } from './routes/_authed/week/add'
 import { Route as ApiRecipesExportRouteImport } from './routes/api/recipes.export'
 import { Route as ApiRecipesReadRouteImport } from './routes/api/recipes.read'
 import { Route as AuthedRecipesRecipeIdIndexRouteImport } from './routes/_authed/recipes/$recipeId/index'
@@ -101,6 +103,16 @@ const AuthedSettingsAiRoute = AuthedSettingsAiRouteImport.update({
   path: '/settings/ai',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedWeekIndexRoute = AuthedWeekIndexRouteImport.update({
+  id: '/week/',
+  path: '/week/',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedWeekAddRoute = AuthedWeekAddRouteImport.update({
+  id: '/week/add',
+  path: '/week/add',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const ApiRecipesExportRoute = ApiRecipesExportRouteImport.update({
   id: '/api/recipes/export',
   path: '/api/recipes/export',
@@ -153,9 +165,11 @@ export interface FileRoutesByFullPath {
   '/recipes/new': typeof AuthedRecipesNewRoute
   '/recipes/transfer': typeof AuthedRecipesTransferRoute
   '/settings/ai': typeof AuthedSettingsAiRoute
+  '/week/add': typeof AuthedWeekAddRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/api/recipes/read': typeof ApiRecipesReadRoute
   '/ingredients/': typeof AuthedIngredientsIndexRoute
+  '/week/': typeof AuthedWeekIndexRoute
   '/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
   '/recipes/$recipeId/review': typeof AuthedRecipesRecipeIdReviewRoute
   '/api/photos/$photoId/$size': typeof ApiPhotosPhotoIdSizeRoute
@@ -175,9 +189,11 @@ export interface FileRoutesByTo {
   '/recipes/new': typeof AuthedRecipesNewRoute
   '/recipes/transfer': typeof AuthedRecipesTransferRoute
   '/settings/ai': typeof AuthedSettingsAiRoute
+  '/week/add': typeof AuthedWeekAddRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/api/recipes/read': typeof ApiRecipesReadRoute
   '/ingredients': typeof AuthedIngredientsIndexRoute
+  '/week': typeof AuthedWeekIndexRoute
   '/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
   '/recipes/$recipeId/review': typeof AuthedRecipesRecipeIdReviewRoute
   '/api/photos/$photoId/$size': typeof ApiPhotosPhotoIdSizeRoute
@@ -199,9 +215,11 @@ export interface FileRoutesById {
   '/_authed/recipes/new': typeof AuthedRecipesNewRoute
   '/_authed/recipes/transfer': typeof AuthedRecipesTransferRoute
   '/_authed/settings_/ai': typeof AuthedSettingsAiRoute
+  '/_authed/week/add': typeof AuthedWeekAddRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/api/recipes/read': typeof ApiRecipesReadRoute
   '/_authed/ingredients/': typeof AuthedIngredientsIndexRoute
+  '/_authed/week/': typeof AuthedWeekIndexRoute
   '/_authed/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
   '/_authed/recipes/$recipeId/review': typeof AuthedRecipesRecipeIdReviewRoute
   '/api/photos/$photoId/$size': typeof ApiPhotosPhotoIdSizeRoute
@@ -223,9 +241,11 @@ export interface FileRouteTypes {
     | '/recipes/new'
     | '/recipes/transfer'
     | '/settings/ai'
+    | '/week/add'
     | '/api/recipes/export'
     | '/api/recipes/read'
     | '/ingredients/'
+    | '/week/'
     | '/recipes/$recipeId/edit'
     | '/recipes/$recipeId/review'
     | '/api/photos/$photoId/$size'
@@ -245,9 +265,11 @@ export interface FileRouteTypes {
     | '/recipes/new'
     | '/recipes/transfer'
     | '/settings/ai'
+    | '/week/add'
     | '/api/recipes/export'
     | '/api/recipes/read'
     | '/ingredients'
+    | '/week'
     | '/recipes/$recipeId/edit'
     | '/recipes/$recipeId/review'
     | '/api/photos/$photoId/$size'
@@ -268,9 +290,11 @@ export interface FileRouteTypes {
     | '/_authed/recipes/new'
     | '/_authed/recipes/transfer'
     | '/_authed/settings_/ai'
+    | '/_authed/week/add'
     | '/api/recipes/export'
     | '/api/recipes/read'
     | '/_authed/ingredients/'
+    | '/_authed/week/'
     | '/_authed/recipes/$recipeId/edit'
     | '/_authed/recipes/$recipeId/review'
     | '/api/photos/$photoId/$size'
@@ -389,6 +413,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettingsAiRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/week/': {
+      id: '/_authed/week/'
+      path: '/week'
+      fullPath: '/week/'
+      preLoaderRoute: typeof AuthedWeekIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/week/add': {
+      id: '/_authed/week/add'
+      path: '/week/add'
+      fullPath: '/week/add'
+      preLoaderRoute: typeof AuthedWeekAddRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/api/recipes/export': {
       id: '/api/recipes/export'
       path: '/api/recipes/export'
@@ -451,7 +489,9 @@ interface AuthedRouteChildren {
   AuthedRecipesNewRoute: typeof AuthedRecipesNewRoute
   AuthedRecipesTransferRoute: typeof AuthedRecipesTransferRoute
   AuthedSettingsAiRoute: typeof AuthedSettingsAiRoute
+  AuthedWeekAddRoute: typeof AuthedWeekAddRoute
   AuthedIngredientsIndexRoute: typeof AuthedIngredientsIndexRoute
+  AuthedWeekIndexRoute: typeof AuthedWeekIndexRoute
   AuthedRecipesRecipeIdEditRoute: typeof AuthedRecipesRecipeIdEditRoute
   AuthedRecipesRecipeIdReviewRoute: typeof AuthedRecipesRecipeIdReviewRoute
   AuthedRecipesRecipeIdIndexRoute: typeof AuthedRecipesRecipeIdIndexRoute
@@ -467,7 +507,9 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedRecipesNewRoute: AuthedRecipesNewRoute,
   AuthedRecipesTransferRoute: AuthedRecipesTransferRoute,
   AuthedSettingsAiRoute: AuthedSettingsAiRoute,
+  AuthedWeekAddRoute: AuthedWeekAddRoute,
   AuthedIngredientsIndexRoute: AuthedIngredientsIndexRoute,
+  AuthedWeekIndexRoute: AuthedWeekIndexRoute,
   AuthedRecipesRecipeIdEditRoute: AuthedRecipesRecipeIdEditRoute,
   AuthedRecipesRecipeIdReviewRoute: AuthedRecipesRecipeIdReviewRoute,
   AuthedRecipesRecipeIdIndexRoute: AuthedRecipesRecipeIdIndexRoute,

@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm"
 import {
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -347,6 +348,31 @@ export const recipeStep = pgTable(
     unique("recipe_step_position").on(table.recipeId, table.position),
     check("recipe_step_text_not_blank", sql`btrim(${table.text}) <> ''`),
     check("recipe_step_duration_positive", sql`${table.duration} > 0`),
+  ]
+)
+
+/** A recipe that the household intends to cook. */
+export const plannedMeal = pgTable(
+  "planned_meal",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    recipeId: uuid()
+      .notNull()
+      .references(() => recipe.id, { onDelete: "cascade" }),
+    /** Null until someone picks a day. */
+    date: date({ mode: "string" }),
+    /** For how many people, whatever the recipe says. */
+    servings: integer().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("planned_meal_date").on(table.date),
+    index("planned_meal_recipe").on(table.recipeId),
+    check("planned_meal_servings_positive", sql`${table.servings} > 0`),
   ]
 )
 

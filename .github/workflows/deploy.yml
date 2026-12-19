@@ -74,6 +74,7 @@ jobs:
           set -euo pipefail
           output="$(bash scripts/promote-tag.sh "$TARGET_TAG" production \
             thomasrbn/abondance \
+            thomasrbn/abondance-worker \
             thomasrbn/abondance-backup)"
           echo "$output"
           {

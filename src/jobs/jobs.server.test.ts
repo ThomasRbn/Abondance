@@ -104,6 +104,20 @@ describe.skipIf(!testDatabaseUrl)("the job queue", () => {
     expect(most).toBe(1)
   }, 30_000)
 
+  it("leaves the work to another process when asked", async () => {
+    const web = await startJobs(database.url, null)
+    running.push(web)
+    await connection.db.transaction((tx) => web.wake(tx))
+    await quiet()
+    const jobs = await connection.db.execute("select state from pgboss.job")
+    expect(jobs.rows).toEqual([{ state: "created" }])
+    const { readNext } = await start(["read"])
+    await calls(readNext, 2)
+    // It can still ask for more, and end a pause.
+    await connection.db.transaction((tx) => web.wakeNow(tx))
+    await calls(readNext, 3)
+  }, 30_000)
+
   it("hands the current import over when it stops", async () => {
     const first = vi.fn(() => new Promise<Outcome>(() => {}))
     const jobs = await startJobs(database.url, first)

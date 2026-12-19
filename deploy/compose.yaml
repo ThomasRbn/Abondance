@@ -10,6 +10,16 @@ x-database: &database
   PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
   PGDATABASE: ${POSTGRES_DB:-abondance}
 
+x-app: &app
+  DATABASE_URL: postgres://${POSTGRES_USER:-abondance}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-abondance}
+  AUTH_SECRET: ${AUTH_SECRET:-}
+  APP_URL: ${APP_URL:-}
+  S3_ENDPOINT: ${S3_ENDPOINT:-}
+  S3_BUCKET: ${S3_BUCKET:-}
+  S3_REGION: ${S3_REGION:-}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+
 services:
   db:
     image: postgres:18-alpine
@@ -33,18 +43,24 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-abondance}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-abondance}
-      AUTH_SECRET: ${AUTH_SECRET:-}
-      APP_URL: ${APP_URL:-}
-      S3_ENDPOINT: ${S3_ENDPOINT:-}
-      S3_BUCKET: ${S3_BUCKET:-}
-      S3_REGION: ${S3_REGION:-}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      <<: *app
+      # Leaves the long tasks to the worker. Remove both to do without it.
+      APP_ROLE: web
     volumes:
       - files:/data
     ports:
       - "${ABONDANCE_ADDRESS:-127.0.0.1}:${ABONDANCE_PORT:-3000}:3000"
+
+  worker:
+    image: ghcr.io/thomasrbn/abondance-worker:${ABONDANCE_TAG:-main}
+    restart: unless-stopped
+    # The web app applies the database migrations.
+    depends_on:
+      web:
+        condition: service_healthy
+    environment: *app
+    volumes:
+      - files:/data
 
   backup:
     image: ghcr.io/thomasrbn/abondance-backup:${ABONDANCE_TAG:-main}

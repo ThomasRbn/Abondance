@@ -50,6 +50,7 @@ REGISTRY_HOST="${REGISTRY_HOST:-${REGISTRY_URL#http://}}"
 REGISTRY_HOST="${REGISTRY_HOST#https://}"
 REGISTRY_TOKEN_URL="${REGISTRY_TOKEN_URL:-${REGISTRY_URL}/token}"
 WEB_REPO="${WEB_REPO:-thomasrbn/abondance}"
+WORKER_REPO="${WORKER_REPO:-thomasrbn/abondance-worker}"
 BACKUP_REPO="${BACKUP_REPO:-thomasrbn/abondance-backup}"
 DEPLOY_TAG="${DEPLOY_TAG:-production}"
 SIGNER_WORKFLOW="${SIGNER_WORKFLOW:-${GITHUB_REPO}/.github/workflows/ci.yml}"
@@ -370,10 +371,12 @@ compose() {
   (cd "$APP_DIR" && docker compose "$@")
 }
 
+# The worker is only deployed where compose.yaml has one.
 write_override() {
   local dest="$1"
   local web_image="$2"
   local backup_image="$3"
+  local worker_image="$4"
   local tmp_file
   tmp_file="$(mktemp "${dest}.tmp.XXXXXX")"
   cat >"$tmp_file" <<YAML
@@ -384,6 +387,12 @@ services:
   backup:
     image: ${backup_image}
 YAML
+  if [ -n "$worker_image" ]; then
+    cat >>"$tmp_file" <<YAML
+  worker:
+    image: ${worker_image}
+YAML
+  fi
   chmod 0644 "$tmp_file"
   mv "$tmp_file" "$dest"
 }
@@ -453,6 +462,7 @@ record_failed() {
   local commit="$4"
   local reason="$5"
   local stage="$6"
+  local worker_digest="$7"
   local json
   json="$(jq -nc \
     --arg web_digest "$web_digest" \
@@ -461,8 +471,9 @@ record_failed() {
     --arg commit "$commit" \
     --arg reason "$reason" \
     --arg stage "$stage" \
+    --arg worker_digest "$worker_digest" \
     --arg failed_at "$(date -u +%FT%TZ)" \
-    '{web_digest: $web_digest, backup_digest: $backup_digest, version: $version, commit: $commit, reason: $reason, stage: $stage, failed_at: $failed_at}')"
+    '{web_digest: $web_digest, backup_digest: $backup_digest, worker_digest: $worker_digest, version: $version, commit: $commit, reason: $reason, stage: $stage, failed_at: $failed_at}')"
   write_json_atomic "${STATE_DIR}/failed.json" "$json"
 }
 
@@ -548,13 +559,41 @@ cmd_check() {
     return 0
   fi
 
+  local services has_worker=0
+  if ! services="$(compose config --services)"; then
+    warn "Could not read the Compose file in ${APP_DIR}"
+    return 1
+  fi
+  if grep -x worker >/dev/null <<<"$services"; then
+    has_worker=1
+  fi
+
+  local worker_digest="" worker_version="" worker_commit=""
+  if [ "$has_worker" -eq 1 ]; then
+    local worker_meta
+    rc=0
+    worker_meta="$(resolve_image "$WORKER_REPO" "$DEPLOY_TAG" "$arch" "$work")" || rc=$?
+    if [ "$rc" -eq 3 ]; then
+      log "Tag ${WORKER_REPO}:${DEPLOY_TAG} does not exist yet; nothing to deploy."
+      return 0
+    elif [ "$rc" -ne 0 ]; then
+      return "$rc"
+    fi
+    IFS=$'\t' read -r worker_digest worker_version worker_commit <<<"$worker_meta"
+    if [ "$worker_commit" != "$web_commit" ]; then
+      log "Tag ${DEPLOY_TAG} is mid-promotion (web=${web_commit:0:7}, worker=${worker_commit:0:7}); waiting for next check."
+      return 0
+    fi
+  fi
+
   local deployed_file="${STATE_DIR}/deployed.json"
   local failed_file="${STATE_DIR}/failed.json"
-  local deployed_web_digest="" deployed_backup_digest="" prev_version="" prev_commit=""
+  local deployed_web_digest="" deployed_backup_digest="" deployed_worker_digest="" prev_version="" prev_commit=""
 
   if [ -f "$deployed_file" ]; then
     deployed_web_digest="$(jq -r '.web_digest // empty' "$deployed_file")"
     deployed_backup_digest="$(jq -r '.backup_digest // empty' "$deployed_file")"
+    deployed_worker_digest="$(jq -r '.worker_digest // empty' "$deployed_file")"
     prev_version="$(jq -r '.version // empty' "$deployed_file")"
     prev_commit="$(jq -r '.commit // empty' "$deployed_file")"
   else
@@ -568,6 +607,13 @@ cmd_check() {
     if [[ "$cur_backup_ref" == *@sha256:* ]]; then
       deployed_backup_digest="${cur_backup_ref##*@}"
     fi
+    if [ "$has_worker" -eq 1 ]; then
+      local cur_worker_ref
+      cur_worker_ref="$(inspect_running_ref worker)"
+      if [[ "$cur_worker_ref" == *@sha256:* ]]; then
+        deployed_worker_digest="${cur_worker_ref##*@}"
+      fi
+    fi
     local cur_health
     if cur_health="$(curl -fsS --max-time 5 "$HEALTH_URL" 2>/dev/null)"; then
       prev_version="$(printf '%s' "$cur_health" | jq -r '.version // empty')"
@@ -575,7 +621,8 @@ cmd_check() {
     fi
   fi
 
-  if [ "$web_digest" = "$deployed_web_digest" ] && [ "$backup_digest" = "$deployed_backup_digest" ]; then
+  if [ "$web_digest" = "$deployed_web_digest" ] && [ "$backup_digest" = "$deployed_backup_digest" ] &&
+    [ "$worker_digest" = "$deployed_worker_digest" ]; then
     log "Already up to date (${web_version}, ${web_commit:0:7})."
     return 0
   fi
@@ -584,11 +631,13 @@ cmd_check() {
   # nothing on the server: try it again, but only report the first failure.
   local attestation_reported=0
   if [ "$force" -eq 0 ] && [ -f "$failed_file" ]; then
-    local failed_web_digest failed_backup_digest failed_stage
+    local failed_web_digest failed_backup_digest failed_worker_digest failed_stage
     failed_web_digest="$(jq -r '.web_digest // empty' "$failed_file")"
     failed_backup_digest="$(jq -r '.backup_digest // empty' "$failed_file")"
+    failed_worker_digest="$(jq -r '.worker_digest // empty' "$failed_file")"
     failed_stage="$(jq -r '.stage // empty' "$failed_file")"
-    if [ "$web_digest" = "$failed_web_digest" ] && [ "$backup_digest" = "$failed_backup_digest" ]; then
+    if [ "$web_digest" = "$failed_web_digest" ] && [ "$backup_digest" = "$failed_backup_digest" ] &&
+      [ "$worker_digest" = "$failed_worker_digest" ]; then
       if [ "$failed_stage" != "attestation" ]; then
         log "Skipping previously failed release ${web_version} (${web_commit:0:7}). Run with --force or promote another version."
         return 0
@@ -599,19 +648,26 @@ cmd_check() {
 
   local web_ref="${REGISTRY_HOST}/${WEB_REPO}@${web_digest}"
   local backup_ref="${REGISTRY_HOST}/${BACKUP_REPO}@${backup_digest}"
+  local worker_ref=""
+  local app_services=(web)
+  if [ "$has_worker" -eq 1 ]; then
+    worker_ref="${REGISTRY_HOST}/${WORKER_REPO}@${worker_digest}"
+    app_services+=(worker)
+  fi
   local link
   link="$(changes_url "$prev_commit" "$web_commit")"
 
   log "New release found: ${web_version} (${web_commit:0:7})"
 
   # 1. Verify attestations before touching anything on the server.
-  if ! verify_attestation "$web_ref" || ! verify_attestation "$backup_ref"; then
+  if ! verify_attestation "$web_ref" || ! verify_attestation "$backup_ref" ||
+    { [ -n "$worker_ref" ] && ! verify_attestation "$worker_ref"; }; then
     local reason="Attestation verification failed for ${web_version}"
     warn "${reason}; it will be checked again."
     if [ "$attestation_reported" -eq 1 ]; then
       return 1
     fi
-    record_failed "$web_digest" "$backup_digest" "$web_version" "$web_commit" "$reason" "attestation"
+    record_failed "$web_digest" "$backup_digest" "$web_version" "$web_commit" "$reason" "attestation" "$worker_digest"
     local dep_id
     dep_id="$(create_deployment "$web_commit" "Deploying ${web_version}" "$work")"
     set_deployment_status "$dep_id" "failure" "$reason" "$work"
@@ -633,11 +689,14 @@ cmd_check() {
   if [ -f "$override_file" ]; then
     cp -a "$override_file" "$prev_override"
   else
-    local cur_web cur_backup
+    local cur_web cur_backup cur_worker=""
     cur_web="$(inspect_running_ref web)"
     cur_backup="$(inspect_running_ref backup)"
+    if [ "$has_worker" -eq 1 ]; then
+      cur_worker="$(inspect_running_ref worker)"
+    fi
     if [ -n "$cur_web" ] && [ -n "$cur_backup" ]; then
-      write_override "$prev_override" "$cur_web" "$cur_backup"
+      write_override "$prev_override" "$cur_web" "$cur_backup" "$cur_worker"
     else
       rm -f "$prev_override"
     fi
@@ -671,7 +730,8 @@ cmd_check() {
 
   # 5. Pull exact verified digests and restart stack without re-resolving tags.
   log "Pulling verified images..."
-  if ! docker pull "$web_ref" >/dev/null || ! docker pull "$backup_ref" >/dev/null; then
+  if ! docker pull "$web_ref" >/dev/null || ! docker pull "$backup_ref" >/dev/null ||
+    { [ -n "$worker_ref" ] && ! docker pull "$worker_ref" >/dev/null; }; then
     local reason="Failed to pull verified images for ${web_version}"
     warn "$reason"
     set_deployment_status "$deployment_id" "failure" "$reason" "$work"
@@ -682,7 +742,7 @@ cmd_check() {
     return 1
   fi
 
-  write_override "$override_file" "$web_ref" "$backup_ref"
+  write_override "$override_file" "$web_ref" "$backup_ref" "$worker_ref"
 
   log "Starting ${web_version}..."
   local deploy_ok=1
@@ -703,12 +763,20 @@ cmd_check() {
       rm -f "$override_file"
     fi
 
-    compose stop web >/dev/null 2>&1 || true
+    # The version before may have had no worker: there is none to go back to.
+    local rollback_services=()
+    if [ "$has_worker" -eq 1 ] && [ -f "$prev_override" ] && ! grep -q '^  worker:' "$prev_override"; then
+      warn "No worker image to go back to: the worker stays stopped until the next deployment."
+      rollback_services=(db web backup)
+    fi
+
+    # Nothing may use the database during the restore.
+    compose stop "${app_services[@]}" >/dev/null 2>&1 || true
     if ! compose up -d --wait --pull never db backup; then
       rollback_ok=0
     elif ! compose exec -T backup restore "$backup_archive"; then
       rollback_ok=0
-    elif ! compose up -d --wait --pull never; then
+    elif ! compose up -d --wait --pull never ${rollback_services[@]+"${rollback_services[@]}"}; then
       rollback_ok=0
     elif ! wait_for_health "$prev_commit" "$prev_version"; then
       rollback_ok=0
@@ -723,7 +791,7 @@ cmd_check() {
       warn "$fail_reason"
     fi
 
-    record_failed "$web_digest" "$backup_digest" "$web_version" "$web_commit" "$fail_reason" "health"
+    record_failed "$web_digest" "$backup_digest" "$web_version" "$web_commit" "$fail_reason" "health" "$worker_digest"
     set_deployment_status "$deployment_id" "failure" "$fail_reason" "$work"
     send_notification \
       "Abondance deploy failed: ${web_version}" \
@@ -739,8 +807,9 @@ cmd_check() {
     --arg backup_digest "$backup_digest" \
     --arg version "$web_version" \
     --arg commit "$web_commit" \
+    --arg worker_digest "$worker_digest" \
     --arg deployed_at "$(date -u +%FT%TZ)" \
-    '{web_digest: $web_digest, backup_digest: $backup_digest, version: $version, commit: $commit, deployed_at: $deployed_at}')"
+    '{web_digest: $web_digest, backup_digest: $backup_digest, worker_digest: $worker_digest, version: $version, commit: $commit, deployed_at: $deployed_at}')"
   write_json_atomic "$deployed_file" "$deployed_json"
   rm -f "$failed_file"
 

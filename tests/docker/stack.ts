@@ -43,13 +43,14 @@ export const dockerAvailable =
 
 export const images = {
   web: process.env.ABONDANCE_TEST_WEB_IMAGE ?? "abondance:test",
+  worker: process.env.ABONDANCE_TEST_WORKER_IMAGE ?? "abondance-worker:test",
   backup: process.env.ABONDANCE_TEST_BACKUP_IMAGE ?? "abondance-backup:test",
 }
 
 export const imagesBuilt =
   dockerAvailable &&
-  (await run("docker", ["image", "inspect", images.web, images.backup]))
-    .code === 0
+  (await run("docker", ["image", "inspect", ...Object.values(images)])).code ===
+    0
 
 /** Fails with the command's output when it did not succeed. */
 export function ok(result: Result): string {
@@ -87,6 +88,7 @@ export async function createStack(settings: Record<string, string> = {}) {
     DOCKER_HOST: process.env.DOCKER_HOST,
     DOCKER_CONTEXT: process.env.DOCKER_CONTEXT,
     ABONDANCE_TEST_WEB_IMAGE: images.web,
+    ABONDANCE_TEST_WORKER_IMAGE: images.worker,
     ABONDANCE_TEST_BACKUP_IMAGE: images.backup,
     ...env,
   }

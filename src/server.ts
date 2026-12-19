@@ -9,11 +9,13 @@ import { reportPhotos } from "./photos/photos.server"
 import { getStorage } from "./photos/storage.server"
 
 // Fail at startup, with a clear message, rather than on the first request.
-readEnv()
+const { APP_ROLE } = readEnv()
 resolveAuthSecret()
-await linkUnlinkedLines(getDb())
-// In the background: a slow storage service must not hold up the app.
-void reportPhotos(getDb(), getStorage())
+if (APP_ROLE !== "worker") {
+  await linkUnlinkedLines(getDb())
+  // In the background: a slow storage service must not hold up the app.
+  void reportPhotos(getDb(), getStorage())
+}
 // Goes on with the imports that were waiting.
 await getJobs()
 

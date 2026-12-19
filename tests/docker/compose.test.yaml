@@ -3,6 +3,9 @@ services:
   web:
     image: ${ABONDANCE_TEST_WEB_IMAGE:-abondance:test}
     pull_policy: never
+  worker:
+    image: ${ABONDANCE_TEST_WORKER_IMAGE:-abondance-worker:test}
+    pull_policy: never
   backup:
     image: ${ABONDANCE_TEST_BACKUP_IMAGE:-abondance-backup:test}
     pull_policy: never

@@ -84,9 +84,9 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
   }
 
   async function restore(archive: string): Promise<Result> {
-    ok(await stack.compose(["stop", "web"]))
+    ok(await stack.compose(["stop", "web", "worker"]))
     const result = await stack.exec("backup", ["restore", archive])
-    await stack.up("web")
+    await stack.up("web", "worker")
     return result
   }
 
@@ -380,13 +380,13 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
       }
 
       beforeAll(async () => {
-        ok(await stack.compose(["stop", "web"]))
+        ok(await stack.compose(["stop", "web", "worker"]))
         // Reset any changes made by earlier tests while the app was running.
         ok(await restoreStopped(archive))
       })
 
       afterAll(async () => {
-        await stack.up("web")
+        await stack.up("web", "worker")
       })
 
       it("explains how to call it", async () => {

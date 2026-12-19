@@ -22,9 +22,10 @@ export type Outcome = "read" | "paused" | null
 /** Minutes between two tries, longer and longer. */
 const defaultPauses = [1, 5, 15, 30, 60]
 
+/** Without `readNext`, only asks for work: another process does it. */
 export async function startJobs(
   connectionString: string,
-  readNext: (pauseMinutes: number) => Promise<Outcome>,
+  readNext: ((pauseMinutes: number) => Promise<Outcome>) | null,
   pauses = defaultPauses
 ) {
   const boss = new PgBoss({
@@ -50,20 +51,23 @@ export async function startJobs(
     deleteAfterSeconds: 24 * 60 * 60,
   })
 
-  await boss.work<Wake>(queue, { pollingIntervalSeconds: 1 }, async ([job]) => {
-    const past = job?.data?.pauses ?? 0
-    const minutes = pauses[Math.min(past, pauses.length - 1)] ?? 60
-    const outcome = await readNext(minutes)
-    if (outcome === "read") await boss.send(queue, { pauses: 0 }, only)
-    if (outcome === "paused") {
-      // Also holds back the job of an import added in the meantime.
-      await boss.upsert(
-        queue,
-        { pauses: past + 1 },
-        { ...only, startAfter: new Date(Date.now() + minutes * 60_000) }
-      )
-    }
-  })
+  if (readNext) {
+    const polling = { pollingIntervalSeconds: 1 }
+    await boss.work<Wake>(queue, polling, async ([job]) => {
+      const past = job?.data?.pauses ?? 0
+      const minutes = pauses[Math.min(past, pauses.length - 1)] ?? 60
+      const outcome = await readNext(minutes)
+      if (outcome === "read") await boss.send(queue, { pauses: 0 }, only)
+      if (outcome === "paused") {
+        // Also holds back the job of an import added in the meantime.
+        await boss.upsert(
+          queue,
+          { pauses: past + 1 },
+          { ...only, startAfter: new Date(Date.now() + minutes * 60_000) }
+        )
+      }
+    })
+  }
 
   const jobs = {
     /** Has waiting imports read, unless the queue is paused. */

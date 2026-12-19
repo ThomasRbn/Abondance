@@ -127,6 +127,23 @@ describe("readEnv", () => {
   })
 })
 
+describe("APP_ROLE", () => {
+  const read = (APP_ROLE?: string) =>
+    readEnv({ DATABASE_URL: "postgres://localhost/abondance", APP_ROLE })
+      .APP_ROLE
+
+  it("is web, worker, or both when empty", () => {
+    expect(read("web")).toBe("web")
+    expect(read(" worker ")).toBe("worker")
+    expect(read("")).toBeUndefined()
+    expect(read()).toBeUndefined()
+  })
+
+  it("refuses anything else", () => {
+    expect(() => read("Worker")).toThrow(/APP_ROLE/)
+  })
+})
+
 describe("S3 settings", () => {
   const s3 = {
     S3_ENDPOINT: "https://s3.example.com",

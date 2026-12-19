@@ -58,6 +58,10 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT + '/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 CMD ["node", "scripts/start.ts"]
 
+# Long tasks, such as reading recipes: the same app, in another role.
+FROM web AS worker
+ENV APP_ROLE=worker
+
 # Scheduled backups and restore, run next to the database.
 FROM postgres:18-alpine AS backup
 COPY docker/backup/entrypoint.sh /usr/local/bin/backup-entrypoint

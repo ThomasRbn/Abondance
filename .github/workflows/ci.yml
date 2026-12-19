@@ -198,6 +198,15 @@ jobs:
           tags: abondance:test
           cache-from: type=gha,scope=web
 
+      - name: Build the worker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: worker
+          load: true
+          tags: abondance-worker:test
+          cache-from: type=gha,scope=web
+
       - name: Build the backup image
         uses: docker/build-push-action@v7
         with:
@@ -240,6 +249,8 @@ jobs:
         include:
           - target: web
             image: ghcr.io/thomasrbn/abondance
+          - target: worker
+            image: ghcr.io/thomasrbn/abondance-worker
           - target: backup
             image: ghcr.io/thomasrbn/abondance-backup
     steps:

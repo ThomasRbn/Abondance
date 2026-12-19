@@ -8,8 +8,12 @@ let jobs: Promise<Jobs> | undefined
 
 /** The app's job queue, started on first use: when the server starts. */
 export function getJobs(): Promise<Jobs> {
-  jobs ??= startJobs(readEnv().DATABASE_URL, (pauseMinutes) =>
-    readNextImport(getDb(), getStorage(), pauseMinutes)
+  const { DATABASE_URL, APP_ROLE } = readEnv()
+  jobs ??= startJobs(
+    DATABASE_URL,
+    APP_ROLE === "web"
+      ? null
+      : (pauseMinutes) => readNextImport(getDb(), getStorage(), pauseMinutes)
   )
   return jobs
 }

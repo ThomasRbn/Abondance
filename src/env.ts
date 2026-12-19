@@ -15,6 +15,11 @@ const envSchema = z
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     AUTH_SECRET: optionalNonEmpty.pipe(z.string().min(32).optional()),
     APP_URL: optionalNonEmpty.pipe(z.url({ protocol: /^https?$/ }).optional()),
+    /**
+     * "web" leaves the background work to a "worker" container. Without a
+     * role, the app does both.
+     */
+    APP_ROLE: optionalNonEmpty.pipe(z.enum(["web", "worker"]).optional()),
     /** Where photos and other files go, unless S3 is set up. */
     DATA_DIR: optionalNonEmpty,
     S3_ENDPOINT: optionalNonEmpty.pipe(

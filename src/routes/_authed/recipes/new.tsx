@@ -1,3 +1,4 @@
+import { CameraIcon, CaretRightIcon } from "@phosphor-icons/react"
 import {
   createFileRoute,
   getRouteApi,
@@ -42,6 +43,17 @@ function NewRecipePage() {
         </Link>
       }
     >
+      <Link
+        to="/recipes/import"
+        className="flex min-h-14 items-center gap-3 rounded-2xl border border-border-soft bg-card px-4 py-3 text-[15px] font-medium outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+      >
+        <CameraIcon aria-hidden="true" className="size-5 text-primary" />
+        <span className="flex-1">{m.photo_import_title()}</span>
+        <CaretRightIcon
+          aria-hidden="true"
+          className="size-5 text-muted-foreground"
+        />
+      </Link>
       <RecipeForm
         initial={emptyDraft(defaultServings)}
         appliances={appliances}

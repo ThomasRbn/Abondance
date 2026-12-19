@@ -5,18 +5,21 @@ import {
   useRouter,
 } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import {
-  BackLabel,
-  backLinkClass,
-  RecipeEditPage,
-} from "@/components/recipe-edit-page"
+import { BackLabel, backLinkClass, EditPage } from "@/components/edit-page"
 import { RecipeForm } from "@/components/recipe-form"
+import { getIngredients } from "@/ingredients/ingredients.functions"
 import { m } from "@/paraglide/messages"
 import { emptyDraft } from "@/recipes/draft"
 import { createRecipeFn, getAppliances } from "@/recipes/recipes.functions"
 
 export const Route = createFileRoute("/_authed/recipes/new")({
-  loader: () => getAppliances(),
+  loader: async () => {
+    const [appliances, ingredients] = await Promise.all([
+      getAppliances(),
+      getIngredients(),
+    ])
+    return { appliances, ingredients }
+  },
   head: () => ({
     meta: [{ title: `${m.recipe_edit_new_title()} · Abondance` }],
   }),
@@ -28,9 +31,10 @@ const authedRoute = getRouteApi("/_authed")
 function NewRecipePage() {
   const router = useRouter()
   const create = useServerFn(createRecipeFn)
+  const { appliances, ingredients } = Route.useLoaderData()
   const { defaultServings } = authedRoute.useLoaderData()
   return (
-    <RecipeEditPage
+    <EditPage
       title={m.recipe_edit_new_title()}
       back={
         <Link to="/" className={backLinkClass}>
@@ -40,7 +44,8 @@ function NewRecipePage() {
     >
       <RecipeForm
         initial={emptyDraft(defaultServings)}
-        appliances={Route.useLoaderData()}
+        appliances={appliances}
+        ingredients={ingredients}
         save={(recipe) => create({ data: recipe })}
         onSaved={async (id) => {
           // Pages seen earlier would show the recipes as they were.
@@ -54,6 +59,6 @@ function NewRecipePage() {
           })
         }}
       />
-    </RecipeEditPage>
+    </EditPage>
   )
 }

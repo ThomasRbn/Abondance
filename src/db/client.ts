@@ -12,6 +12,8 @@ export function createDb(connectionString: string) {
 
 export type Database = ReturnType<typeof createDb>["db"]
 
+export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0]
+
 export function runMigrations(db: Database) {
   return migrate(db, { migrationsFolder: "./drizzle" })
 }

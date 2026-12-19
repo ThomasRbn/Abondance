@@ -1,6 +1,8 @@
 import { Agent, request } from "node:http"
+import { Client } from "pg"
 import { afterEach, describe, expect, it } from "vitest"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
+import { migrateDatabase } from "../../scripts/migrate"
 import { startChaosProxy } from "./chaos-proxy"
 import { type RunningServer, startServer } from "./harness"
 
@@ -101,6 +103,34 @@ describe.skipIf(!testDatabaseUrl)("server lifecycle", () => {
       const server = await run({ DATABASE_URL: url })
       expect(server.output()).toContain(`:${new URL(server.url).port}/`)
     })
+  })
+
+  it("links recipes from before the catalog when it starts", async () => {
+    const { url } = await freshDatabase()
+    await migrateDatabase(url)
+    const client = new Client({ connectionString: url })
+    await client.connect()
+    cleanups.push(() => client.end())
+    await client.query(`
+      with created as (
+        insert into recipe (title, servings) values ('Soupe', 2) returning id
+      )
+      insert into recipe_ingredient (recipe_id, position, name)
+      select id, position, name from created,
+        (values (0, 'Oignons'), (1, 'Sel'), (2, 'oignon')) line (position, name)
+    `)
+    await run({ DATABASE_URL: url })
+    const { rows } = await client.query(`
+      select line.name, ingredient.name as ingredient
+      from recipe_ingredient line
+      left join ingredient on ingredient.id = line.ingredient_id
+      order by position
+    `)
+    expect(rows).toEqual([
+      { name: "Oignons", ingredient: "Oignons" },
+      { name: "Sel", ingredient: "Sel" },
+      { name: "oignon", ingredient: "Oignons" },
+    ])
   })
 
   describe("shutdown", () => {

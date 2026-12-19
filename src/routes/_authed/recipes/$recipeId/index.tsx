@@ -8,7 +8,7 @@ import {
 import { useServerFn } from "@tanstack/react-start"
 import { cn } from "cn"
 import { useState } from "react"
-import { BackLabel, backLinkClass } from "@/components/recipe-edit-page"
+import { BackLabel, backLinkClass } from "@/components/edit-page"
 import {
   AlertDialog,
   AlertDialogCancel,

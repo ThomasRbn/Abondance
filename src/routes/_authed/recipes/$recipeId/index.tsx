@@ -1,4 +1,8 @@
-import { PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react"
+import {
+  DownloadSimpleIcon,
+  PencilSimpleIcon,
+  TrashIcon,
+} from "@phosphor-icons/react"
 import {
   createFileRoute,
   Link,
@@ -10,6 +14,7 @@ import { cn } from "cn"
 import { useState } from "react"
 import { BackLabel, backLinkClass } from "@/components/edit-page"
 import { FavoriteButton } from "@/components/favorite-button"
+import { exportAction } from "@/components/recipe-export"
 import { RecipeIngredients } from "@/components/recipe-ingredients"
 import { RecipePhoto, sendRecipePhoto } from "@/components/recipe-photo"
 import {
@@ -182,7 +187,20 @@ function RecipePage() {
         </section>
       )}
 
-      <DeleteRecipe recipe={recipe} />
+      <div className="flex flex-col items-start gap-1">
+        <form method="post" action={exportAction}>
+          <input type="hidden" name="id" value={recipe.id} />
+          <Button
+            type="submit"
+            variant="ghost"
+            className="-ml-3 h-11 px-3 text-muted-foreground"
+          >
+            <DownloadSimpleIcon aria-hidden="true" />
+            {m.recipe_export()}
+          </Button>
+        </form>
+        <DeleteRecipe recipe={recipe} />
+      </div>
     </main>
   )
 }

@@ -282,6 +282,72 @@ test("adds a photo, notes and a favorite, then removes them", async ({
   )
 })
 
+test("exports a recipe, then imports it without overwriting", async ({
+  page,
+}, testInfo) => {
+  const errors = watchErrors(page)
+  const title = `Tarte à l’oignon ${testInfo.project.name}`
+  const address = await createRecipe(page, title)
+  await page.getByLabel("Choisir une photo du plat").setInputFiles({
+    name: "plat.jpg",
+    mimeType: "image/jpeg",
+    buffer: await phonePhoto(),
+  })
+  const photo = page.getByRole("img", { name: /^Photo du plat/ })
+  await expect(photo).toBeVisible()
+  const download = page.waitForEvent("download")
+  await page.getByRole("button", { name: "Exporter la recette" }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe(
+    `abondance-tarte-a-l-oignon-${testInfo.project.name}.json`
+  )
+  const path = await file.path()
+
+  // Gone, then back at the same address with its photo.
+  await page.getByRole("button", { name: "Supprimer la recette" }).click()
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Supprimer" })
+    .click()
+  await expect(heading(page)).toHaveText("Recettes")
+  await page.getByRole("link", { name: "Réglages" }).click()
+  await page.getByRole("link", { name: "Exporter et importer" }).click()
+  await expect(heading(page)).toHaveText("Exporter et importer")
+  await page.waitForLoadState("networkidle")
+  const picker = page.getByLabel("Choisir un fichier").first()
+  await picker.setInputFiles(path)
+  await page.getByRole("button", { name: "Importer 1 recette" }).click()
+  await expect(page.getByText(/^Importées.: 1 recette\.$/)).toBeVisible()
+  await open(page, address)
+  await expect(heading(page)).toHaveText(title)
+  await expect
+    .poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0)
+
+  // Changed since the export: kept, unless told otherwise.
+  await page.getByRole("link", { name: "Modifier" }).click()
+  await page.getByLabel("Notes").fill("Ajouté depuis")
+  await save(page)
+  await expect(page.getByRole("region", { name: "Notes" })).toBeVisible()
+  await open(page, "/recipes/transfer")
+  await picker.setInputFiles(path)
+  const start = page.getByRole("button", { name: /^Importer \d/ })
+  await expect(start).toHaveAttribute("aria-disabled", "true")
+  await page.getByLabel(title).last().selectOption("replace")
+  await expect(page.getByText(/perdront leur contenu actuel/)).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    )
+  ).toBeLessThanOrEqual(0)
+  await start.click()
+  await expect(page.getByText(/^Importées.: 1 recette\.$/)).toBeVisible()
+  await open(page, address)
+  await expect(heading(page)).toHaveText(title)
+  await expect(page.getByRole("region", { name: "Notes" })).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
 test("does not overwrite someone else's change", async ({ page, context }) => {
   const address = await createRecipe(page, "Gratin partagé")
   await open(page, `${address}/edit`)

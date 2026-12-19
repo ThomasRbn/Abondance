@@ -9,6 +9,8 @@
   --font-heading: var(--font-sans);
   --color-border-soft: var(--border-soft);
   --color-primary-soft: var(--primary-soft);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-ink: var(--warning-ink);
   --color-info-soft: var(--info-soft);
   --color-info-ink: var(--info-ink);
   --color-clay-soft: var(--clay-soft);
@@ -92,6 +94,8 @@
   /* From docs/design.md. */
   --border-soft: #ece9e1;
   --primary-soft: #e4eee7;
+  --warning-soft: #fbefd5;
+  --warning-ink: #6b4700;
   --info-soft: #e6e9f2;
   --info-ink: #3d4f7a;
   --clay-soft: #f5e6d8;

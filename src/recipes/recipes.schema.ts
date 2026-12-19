@@ -86,12 +86,20 @@ type RecipeExtras = {
   photoId: string | null
 }
 
+/** A recipe from an exported file: a new one, or in place of another. */
+export const importRecipeSchema = z.object({
+  id: z.uuid().nullable(),
+  favorite: z.boolean(),
+  recipe: recipeInputSchema,
+  replace: updateRecipeSchema.pick({ id: true, version: true }).nullable(),
+})
+
 export type Recipe = RecipeInput &
   RecipeExtras & { id: string; version: number }
 
 export type RecipeSummary = Pick<
   Recipe,
-  "id" | "title" | "servings" | "duration" | "appliance" | "source"
+  "id" | "version" | "title" | "servings" | "duration" | "appliance" | "source"
 > &
   RecipeExtras & {
     /** To search: as written in the recipe, then every name in the catalog. */

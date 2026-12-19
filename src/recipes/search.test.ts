@@ -12,6 +12,7 @@ import {
 
 const base: RecipeSummary = {
   id: "1",
+  version: 1,
   title: "Poulet rôti",
   servings: 4,
   duration: 60,

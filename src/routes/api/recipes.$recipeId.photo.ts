@@ -5,7 +5,8 @@ import { getDb } from "@/db/index.server"
 import { readBody } from "@/lib/read-body.server"
 import { maxPhotoBytes } from "@/photos/sizes"
 import { getStorage } from "@/photos/storage.server"
-import { recipeExists, setRecipePhoto } from "@/recipes/recipe-photo.server"
+import { setRecipePhoto } from "@/recipes/recipe-photo.server"
+import { recipeExists } from "@/recipes/recipes.server"
 
 const answer = (status: number) =>
   new Response(null, { status, headers: { "Cache-Control": "no-store" } })

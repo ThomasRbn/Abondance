@@ -62,7 +62,9 @@ export function ShoppingList({
 
   // What was pressed is gone: "Undo" comes next.
   useEffect(() => {
-    if (notice?.removed) status.current?.focus()
+    if (notice?.removed && document.activeElement === top.current) {
+      status.current?.focus()
+    }
   }, [notice])
 
   async function run(
@@ -74,10 +76,14 @@ export function ShoppingList({
     setFailed(false)
     setNotice(null)
     setPlace(null)
+    const pressed = document.activeElement
     try {
       await action()
       await actions.refresh()
-      top.current?.focus({ preventScroll: true })
+      // Someone who went elsewhere in the meantime stays there.
+      if ([pressed, document.body].includes(document.activeElement)) {
+        top.current?.focus({ preventScroll: true })
+      }
       setNotice(done.notice ?? null)
       setPlace(done.place ?? null)
       return true

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createFormatter } from "@/lib/regional"
@@ -250,4 +250,31 @@ it("leaves the keyboard alone once someone went elsewhere", async () => {
   row?.focus()
   rerender(list([{ ...salt, toCheck: false }, leek]))
   expect(document.activeElement).toBe(row)
+})
+
+it("does not take the keyboard back from someone who moved on", async () => {
+  const user = userEvent.setup()
+  const done = actions()
+  render(
+    <ShoppingList
+      suggestions={[]}
+      format={format}
+      actions={done}
+      items={[item({ name: "Salt", staple: true, toCheck: true })]}
+    />
+  )
+  let answer = () => {}
+  done.setToBuy.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        answer = resolve
+      })
+  )
+  await user.click(screen.getByRole("button", { name: "Buy: Salt" }))
+  const quantity = screen.getByLabelText("Quantity")
+  await user.click(quantity)
+  answer()
+  await waitFor(() => expect(done.refresh).toHaveBeenCalled())
+  await user.keyboard("2")
+  expect(document.activeElement).toBe(quantity)
 })

@@ -212,7 +212,7 @@ test("reads again, and only takes what is chosen", async ({ page }) => {
     .getByRole("group", { name: "Ingrédient 3" })
     .getByLabel("Unité")
   await expect(unit).toHaveValue("tbsp")
-  await compared.getByRole("button", { name: "Reprendre : huile" }).click()
+  await compared.getByRole("button", { name: "Reprendre : huile" }).click()
   await expect(unit).toHaveValue("cl")
   await expect(title).toHaveValue("Ma salade")
   await compared.getByRole("button", { name: "Annuler" }).click()

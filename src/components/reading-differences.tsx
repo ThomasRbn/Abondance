@@ -140,7 +140,7 @@ export function ReadingDifferences({
                 type="button"
                 variant="secondary"
                 className="h-11 bg-primary-soft text-primary"
-                aria-label={`${action} : ${label}`}
+                aria-label={m.second_reading_named_action({ action, label })}
                 onClick={then(() => take(difference))}
               >
                 {action}

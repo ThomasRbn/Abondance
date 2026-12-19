@@ -357,6 +357,7 @@
   "second_reading_empty": "vide",
   "second_reading_take": "Reprendre",
   "second_reading_remove": "Retirer",
+  "second_reading_named_action": "{action} : {label}",
   "second_reading_take_all": "Tout reprendre",
   "second_reading_taken": "Recette modifiée.",
   "second_reading_close": "Fermer la comparaison",

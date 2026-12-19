@@ -357,6 +357,7 @@
   "second_reading_empty": "empty",
   "second_reading_take": "Take",
   "second_reading_remove": "Remove",
+  "second_reading_named_action": "{action}: {label}",
   "second_reading_take_all": "Take everything",
   "second_reading_taken": "Recipe changed.",
   "second_reading_close": "Close the comparison",

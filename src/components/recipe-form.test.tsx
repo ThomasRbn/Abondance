@@ -367,7 +367,7 @@ describe("a second reading", () => {
 
   it("takes one difference, then undoes it", async () => {
     const user = compare()
-    await user.click(screen.getByRole("button", { name: "Reprendre : Farine" }))
+    await user.click(screen.getByRole("button", { name: "Reprendre : Farine" }))
     expect(quantities()).toEqual(["3", "1"])
     // The other corrections stay, and the next one is at hand.
     expect(title().value).toBe("Ma salade")

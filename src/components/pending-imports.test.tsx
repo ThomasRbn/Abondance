@@ -74,7 +74,9 @@ describe("PendingImports", () => {
     const button = screen.getByRole("button", { name: /^Try again/ })
     retry.mockRejectedValueOnce(new Error("offline"))
     await user.click(button)
-    expect(document.querySelector("[aria-live]")?.textContent).not.toBe("")
+    expect(document.querySelector("[aria-live]")?.textContent).toBe(
+      "That did not work. Check your connection and try again."
+    )
     await user.click(button)
     expect(retry).toHaveBeenLastCalledWith("a")
     expect(refresh).toHaveBeenCalledOnce()

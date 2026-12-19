@@ -351,6 +351,7 @@
   "import_retry_other": "Trying again in {count} minutes.",
   "import_retry": "Try again: {row}",
   "import_remove_confirm": "Delete this import and its pages?",
+  "import_action_failed": "That did not work. Check your connection and try again.",
   "import_error_failed": "The reading failed several times.",
   "import_background": "Continue in the background",
   "import_step_wait": "Waiting for its turn",

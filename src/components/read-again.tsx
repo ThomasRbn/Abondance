@@ -140,7 +140,7 @@ export function ReadAgain({
         </>
       )}
       <p aria-live="polite" className="text-destructive empty:hidden">
-        {failed && m.recipe_edit_error_failed()}
+        {failed && m.import_action_failed()}
       </p>
     </section>
   )

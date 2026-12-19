@@ -70,7 +70,7 @@ describe("ReadAgain", () => {
     const { user, start } = show(null)
     start.mockRejectedValueOnce(new Error("offline"))
     await user.click(button("Read again"))
-    expect(await screen.findByText(/could not|failed/i)).toBeDefined()
+    expect(await screen.findByText(/^That did not work\./)).toBeDefined()
     expect(button("Read again")).toHaveProperty("disabled", false)
   })
 

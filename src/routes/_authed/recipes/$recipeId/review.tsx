@@ -17,6 +17,7 @@ import { getIngredients } from "@/ingredients/ingredients.functions"
 import { useFormatter } from "@/lib/use-formatter"
 import { m } from "@/paraglide/messages"
 import { draftOf } from "@/recipes/draft"
+import { sourceLink } from "@/recipes/format"
 import {
   deleteImportFn,
   getReadingModels,
@@ -33,18 +34,23 @@ import {
 export const Route = createFileRoute("/_authed/recipes/$recipeId/review")({
   // Always start from the latest version, never from one seen earlier.
   gcTime: 0,
+  // The page keeps what it follows: never from one recipe to another.
+  remountDeps: ({ params }) => params,
   loader: async ({ params }) => {
-    const [recipe, appliances, ingredients, models] = await Promise.all([
-      getRecipe({ data: { id: params.recipeId } }),
-      getAppliances(),
-      getIngredients(),
-      getReadingModels(),
-    ])
+    const data = { id: params.recipeId }
+    const [recipe, second, appliances, ingredients, models] = await Promise.all(
+      [
+        getRecipe({ data }),
+        getSecondReading({ data }),
+        getAppliances(),
+        getIngredients(),
+        getReadingModels(),
+      ]
+    )
     if (!recipe) throw notFound()
     if (recipe.status === "approved") {
       throw redirect({ to: "/recipes/$recipeId", params, replace: true })
     }
-    const second = await getSecondReading({ data: { id: recipe.id } })
     return { recipe, appliances, ingredients, models, second }
   },
   head: () => ({
@@ -63,6 +69,9 @@ function ReviewPage() {
   const { recipe, appliances, ingredients, models, ...loaded } =
     Route.useLoaderData()
   const { id, version, toCheck, pageIds } = recipe
+  // Without photos, the page to compare with is the one it comes from.
+  const original =
+    pageIds.length === 0 && recipe.source ? sourceLink(recipe.source) : null
   const decimalSeparator = useFormatter().number(0.5).includes(",") ? "," : "."
   // Followed apart from the page: loading it again would lose what was typed.
   const [second, setSecond] = useState(loaded.second)
@@ -104,7 +113,21 @@ function ReviewPage() {
             <h2 id="check-title" className="font-semibold">
               {m.review_to_check_title()}
             </h2>
-            <p>{m.review_to_check_description()}</p>
+            <p>
+              {original
+                ? m.review_to_check_link_description()
+                : m.review_to_check_description()}
+            </p>
+            {original && (
+              <a
+                href={original.href}
+                target="_blank"
+                rel="noreferrer"
+                className="flex min-h-11 w-fit items-center font-medium wrap-anywhere underline underline-offset-4"
+              >
+                {m.review_open_page({ site: original.host })}
+              </a>
+            )}
             {toCheck.length > 0 && (
               <ul className="list-disc pl-5 wrap-anywhere">
                 {toCheck.map((item, index) => (

@@ -116,6 +116,8 @@ The agent leaves the worker alone as long as `compose.yaml` has none.
 2. Enter the target tag (for example `sha-59d7099`) or commit SHA, and run.
 3. The workflow moves the `production` tag on every image and wakes the agent up.
 
+Versions from before the `worker` image cannot be promoted: the workflow fails and changes nothing. Going that far back is done by hand, with the `compose.yaml` of that version.
+
 The agent detects that the `production` digests changed, verifies the older version's attestations, takes a safety backup, and switches to it.
 
 If a release failed its health check and was rolled back automatically, the agent records its digests in `/var/lib/abondance-deploy/failed.json` so the 15-minute timer does not retry it in a loop. An attestation check that fails, for example because GitHub is unreachable, changes nothing on the server: the agent reports it once, then checks again every time it runs. Promote a newer fix (or run `abondance-deploy check --force` after fixing an external issue) to deploy again.

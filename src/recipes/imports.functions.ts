@@ -14,6 +14,8 @@ import {
   readSecondReading,
   retryImport,
 } from "./imports.server"
+import { linkSchema } from "./link"
+import { importLink } from "./link-import.server"
 
 const idSchema = z.object({ id: z.uuid() })
 
@@ -47,6 +49,13 @@ export const deleteImportFn = createServerFn({ method: "POST" })
     return { ok: true }
   })
 
+export const importLinkFn = createServerFn({ method: "POST" })
+  .validator(linkSchema)
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    return importLink(getDb(), data.link, getLocale())
+  })
+
 export const getReadingModels = createServerFn({ method: "GET" }).handler(
   async () => {
     await requireCurrentSession()
@@ -56,9 +65,11 @@ export const getReadingModels = createServerFn({ method: "GET" }).handler(
 
 /** By the id of the recipe. */
 export const getSecondReading = createServerFn({ method: "GET" })
-  .validator(idSchema)
+  .validator(z.object({ id: z.string().max(2000) }))
   .handler(async ({ data }) => {
     await requireCurrentSession()
+    // The id comes from the address bar: such a recipe has no reading.
+    if (!z.uuid().safeParse(data.id).success) return null
     return readSecondReading(getDb(), data.id)
   })
 

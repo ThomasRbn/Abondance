@@ -46,7 +46,8 @@ export function PendingImports({
   useEffect(() => {
     if (!active) return
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void refresh()
+      // The next one will do if this one is lost.
+      if (document.visibilityState === "visible") refresh().catch(() => {})
     }, interval)
     return () => clearInterval(timer)
   }, [active, refresh, interval])

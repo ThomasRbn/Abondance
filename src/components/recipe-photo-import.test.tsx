@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -11,6 +12,7 @@ import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { overwriteGetLocale } from "@/paraglide/runtime"
 import {
+  cancelled,
   PdfLocked,
   type PdfPages,
   type ReadAnswer,
@@ -28,7 +30,7 @@ const alertText = () => document.querySelector("[aria-live=assertive]")
 
 type Actions = Pick<
   React.ComponentProps<typeof RecipePhotoImport>,
-  "openPdf" | "prepare" | "read" | "onRead"
+  "openPdf" | "prepare" | "read" | "onRead" | "onLeave"
 >
 
 function Screen(actions: Actions) {
@@ -48,6 +50,7 @@ function show(answer: () => Promise<ReadAnswer>) {
     }
   )
   const onRead = vi.fn()
+  const onLeave = vi.fn()
   const openPdf = vi.fn(
     async (
       file: File,
@@ -63,7 +66,7 @@ function show(answer: () => Promise<ReadAnswer>) {
     }
   )
   const { unmount } = render(
-    <Screen openPdf={openPdf} prepare={prepare} read={read} onRead={onRead} />
+    <Screen {...{ openPdf, prepare, read, onRead, onLeave }} />
   )
   const user = userEvent.setup()
   const choose = (...names: string[]) =>
@@ -85,13 +88,14 @@ function show(answer: () => Promise<ReadAnswer>) {
     prepare,
     read,
     onRead,
+    onLeave,
     unmount,
     signals,
   }
 }
 
 const good = async (): Promise<ReadAnswer> => ({
-  ok: true,
+  status: "done",
   recipeId: "recipe-id",
 })
 
@@ -248,9 +252,9 @@ describe("RecipePhotoImport", () => {
 
   it.each<[string, () => Promise<ReadAnswer>, RegExp]>([
     [
-      "the AI is overloaded",
-      async () => ({ ok: false, error: "UNAVAILABLE", detail: null }),
-      /overloaded/,
+      "the AI answers anything",
+      async () => ({ status: "failed", error: "BAD_RESPONSE" }),
+      /expected format/,
     ],
     [
       "the photos weigh too much",
@@ -265,7 +269,7 @@ describe("RecipePhotoImport", () => {
     ],
     [
       "there is no recipe",
-      async () => ({ ok: true, recipeId: null }),
+      async () => ({ status: "failed", error: "NO_RECIPE" }),
       /No recipe was found/,
     ],
   ])("keeps the photos when %s", async (_, answer, message) => {
@@ -326,13 +330,13 @@ describe("RecipePhotoImport", () => {
     finish[1]?.()
     await current("Sending the pages")
     const onStep = read.mock.calls[0]?.[1]
+    onStep?.("wait")
+    await current("Waiting for its turn")
+    expect(document.querySelector("[aria-live=polite]")?.textContent).toBe(
+      "Waiting for its turn"
+    )
     onStep?.("read")
     await current("Reading by the AI")
-    onStep?.("retry")
-    await current("The first model failed")
-    expect(document.querySelector("[aria-live=polite]")?.textContent).toMatch(
-      /^The first model failed/
-    )
     await user.click(button("Cancel the reading"))
     // A step that was on its way does not bring the reading back.
     onStep?.("read")
@@ -352,11 +356,36 @@ describe("RecipePhotoImport", () => {
     await choose("a")
     await user.click(button("Read the recipe"))
     await user.click(button("Cancel the reading"))
-    expect(signals[0]?.aborted).toBe(true)
+    expect(signals[0]?.reason).toBe(cancelled)
     finish(await good())
     await user.click(button("Read the recipe"))
     expect(onRead).not.toHaveBeenCalled()
     unmount()
+    // Left, not cancelled: the server goes on.
     expect(signals[1]?.aborted).toBe(true)
+    expect(signals[1]?.reason).not.toBe(cancelled)
+  })
+
+  it("leaves when the queue is paused, or when asked", async () => {
+    const { user, choose, onLeave, onRead } = show(async () => ({
+      status: "paused",
+    }))
+    await choose("a")
+    await user.click(button("Read the recipe"))
+    expect(onLeave).toHaveBeenCalledOnce()
+    expect(onRead).not.toHaveBeenCalled()
+    cleanup()
+
+    const second = show(() => new Promise(() => {}))
+    await second.choose("a")
+    await second.user.click(button("Read the recipe"))
+    await waitFor(() => expect(second.read).toHaveBeenCalled())
+    // Not before the pages are safe on the server.
+    expect(
+      screen.queryByRole("button", { name: "Continue in the background" })
+    ).toBeNull()
+    act(() => second.read.mock.calls[0]?.[1]("read"))
+    await second.user.click(button("Continue in the background"))
+    expect(second.onLeave).toHaveBeenCalledOnce()
   })
 })

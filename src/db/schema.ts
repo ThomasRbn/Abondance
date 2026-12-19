@@ -14,6 +14,7 @@ import {
 import { aiTasks } from "../ai/names"
 import { aisles } from "../ingredients/aisles"
 import { photoKinds } from "../photos/sizes"
+import { type ImportError, importStatuses } from "../recipes/import-status"
 import { recipeStatuses } from "../recipes/status"
 import { units } from "../recipes/units"
 
@@ -271,6 +272,39 @@ export const recipePage = pgTable(
     position: integer().notNull(),
   },
   (table) => [unique("recipe_page_position").on(table.recipeId, table.position)]
+)
+
+/** Pages sent to be read by an AI, one import at a time. */
+export const recipeImport = pgTable("recipe_import", {
+  id: uuid().primaryKey().defaultRandom(),
+  status: text({ enum: importStatuses }).notNull().default("waiting"),
+  /** Of the person who sent the pages, for what the app writes in the recipe. */
+  language: text().notNull(),
+  /** Why it failed, or why it is paused. */
+  error: text().$type<ImportError>(),
+  /** When a limit or an outage has paused it. */
+  retryAt: timestamp({ withTimezone: true }),
+  /** Goes up each time it is started, to tell one reading from the next. */
+  attempts: integer().notNull().default(0),
+  /** Once read. */
+  recipeId: uuid().references(() => recipe.id, { onDelete: "cascade" }),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+})
+
+/** The pages of an import, in order, until they go to its recipe. */
+export const importPage = pgTable(
+  "import_page",
+  {
+    /** Its files are deleted with the import: see imports.server.ts. */
+    photoId: uuid()
+      .primaryKey()
+      .references(() => photo.id, { onDelete: "cascade" }),
+    importId: uuid()
+      .notNull()
+      .references(() => recipeImport.id, { onDelete: "cascade" }),
+    position: integer().notNull(),
+  },
+  (table) => [unique("import_page_position").on(table.importId, table.position)]
 )
 
 /** A step, with optional settings for the appliance it uses. */

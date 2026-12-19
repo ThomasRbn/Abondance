@@ -9,7 +9,11 @@ import { migrateDatabase } from "./migrate.ts"
 const env = readEnv()
 await migrateDatabase(env.DATABASE_URL)
 
-type App = { fetch(request: Request): Response | Promise<Response> }
+type App = {
+  fetch(request: Request): Response | Promise<Response>
+  /** Stops what runs in the background. */
+  stop(): Promise<void>
+}
 const entry = new URL("../dist/server/server.js", import.meta.url).href
 const app: App = (await import(entry)).default
 
@@ -42,7 +46,8 @@ const shutdownTimeout = 5000
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.once(signal, async () => {
     await Promise.race([
-      server.close(),
+      // Whatever fails here, stopping must not.
+      Promise.allSettled([server.close(), app.stop()]),
       new Promise((resolve) => setTimeout(resolve, shutdownTimeout)),
     ])
     process.exit(0)

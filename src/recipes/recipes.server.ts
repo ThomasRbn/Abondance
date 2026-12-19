@@ -14,8 +14,7 @@ import {
   pruneIngredients,
   resolveIngredients,
 } from "@/ingredients/ingredients.server"
-import type { ProcessedImage } from "@/photos/image.server"
-import { deletePhotoFiles, storePhotos } from "@/photos/photos.server"
+import { deletePhotoFiles } from "@/photos/photos.server"
 import type { Storage } from "@/photos/storage.server"
 import type {
   Recipe,
@@ -213,30 +212,27 @@ export function createRecipe(
  * Saves a recipe read by an AI with the photos of its pages, for someone to
  * check. The catalog does not know it until it is approved.
  */
-export function createRecipeToReview(
-  db: Database,
-  storage: Storage,
+export async function createRecipeToReview(
+  tx: Transaction,
   { ingredients, steps, ...fields }: RecipeInput,
   toCheck: string[],
-  pages: ProcessedImage[]
+  photoIds: string[]
 ): Promise<string> {
-  return storePhotos(db, storage, "source", pages, async (tx, photoIds) => {
-    const [row] = await tx
-      .insert(recipe)
-      .values({ ...fields, toCheck, status: "to_review" })
-      .returning({ id: recipe.id })
-    if (!row) throw new Error("The recipe was not created")
-    const recipeId = row.id
-    await insertContent(tx, recipeId, { ingredients, steps }, "to_review")
-    if (photoIds.length > 0) {
-      await tx
-        .insert(recipePage)
-        .values(
-          photoIds.map((photoId, position) => ({ photoId, recipeId, position }))
-        )
-    }
-    return recipeId
-  })
+  const [row] = await tx
+    .insert(recipe)
+    .values({ ...fields, toCheck, status: "to_review" })
+    .returning({ id: recipe.id })
+  if (!row) throw new Error("The recipe was not created")
+  const recipeId = row.id
+  await insertContent(tx, recipeId, { ingredients, steps }, "to_review")
+  if (photoIds.length > 0) {
+    await tx
+      .insert(recipePage)
+      .values(
+        photoIds.map((photoId, position) => ({ photoId, recipeId, position }))
+      )
+  }
+  return recipeId
 }
 
 /** Replaces a recipe, unless it has changed since the given version. */

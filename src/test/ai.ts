@@ -121,6 +121,16 @@ const models: Record<string, (task: string) => Reply | null> = {
   leaky: () => refuse(400, `Bad request from ${fakeAiKey}`),
   redirect: () => ({ status: 307, headers: { Location: "/stolen" }, body: "" }),
   silent: () => null,
+  untitled: () => answer(JSON.stringify({ ...sampleRecipe, title: null })),
+  "no-recipe": () =>
+    answer(
+      JSON.stringify({
+        ...sampleRecipe,
+        title: null,
+        ingredients: [],
+        steps: [],
+      })
+    ),
   // Answers after a second: see below.
   slow: () => answer(JSON.stringify(sampleRecipe)),
 }

@@ -1,23 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { readRecipeFromPhotos } from "@/ai/ai.server"
 import { getCurrentUser } from "@/auth/session.server"
 import { getDb } from "@/db/index.server"
+import { getJobs } from "@/jobs/index.server"
 import { readBody } from "@/lib/read-body.server"
-import { createFormatter } from "@/lib/regional"
 import { getLocale } from "@/paraglide/runtime"
 import { type ProcessedImage, processImage } from "@/photos/image.server"
 import { maxPhotoBytes } from "@/photos/sizes"
 import { getStorage } from "@/photos/storage.server"
-import {
-  maxPages,
-  type ReadAnswer,
-  type ReadLine,
-  readHeader,
-  type ServerStep,
-} from "@/recipes/photo-import"
-import { isEmptyReading, recipeOfRead } from "@/recipes/read-recipe"
-import { createRecipeToReview } from "@/recipes/recipes.server"
-import { readSettings } from "@/settings/settings.server"
+import { createImport } from "@/recipes/imports.server"
+import { maxPages, readHeader } from "@/recipes/photo-import"
 
 const headers = { "Cache-Control": "no-store" }
 const answer = (status: number) => new Response(null, { status, headers })
@@ -38,80 +29,9 @@ async function readFiles(
   }
 }
 
-/** Reads the pages, then saves the recipe for someone to check. */
-async function readAndSave(
-  images: ProcessedImage[],
-  onStep: (step: ServerStep) => void,
-  isCancelled: () => boolean
-): Promise<ReadAnswer> {
-  const db = getDb()
-  const result = await readRecipeFromPhotos(
-    db,
-    images.map(({ files }) => ({ type: "image/webp", data: files.large })),
-    (attempt) => onStep(attempt === "first" ? "read" : "retry")
-  )
-  if (!result.ok) return result
-  // Nobody waits for it any more: it would come as a surprise.
-  if (isCancelled() || isEmptyReading(result.data)) {
-    return { ok: true, recipeId: null }
-  }
-  const settings = await readSettings(db)
-  const { number } = createFormatter(getLocale(), settings)
-  const { recipe, toCheck } = recipeOfRead(
-    result.data,
-    settings.defaultServings,
-    (value) => number(value, { maximumFractionDigits: 3 })
-  )
-  const recipeId = await createRecipeToReview(
-    db,
-    getStorage(),
-    recipe,
-    toCheck,
-    images
-  )
-  return { ok: true, recipeId }
-}
-
-/** Says what it is doing while it reads, then answers: one JSON a line. */
-function readAloud(images: ProcessedImage[]): Response {
-  const encoder = new TextEncoder()
-  let left = false
-  const body = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      const send = (line: ReadLine) => {
-        if (!left)
-          controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`))
-      }
-      try {
-        const answer = await readAndSave(
-          images,
-          (step) => send({ step }),
-          () => left
-        )
-        send({ answer })
-      } catch (error) {
-        // Without an answer, the page says that the reading failed.
-        console.error("A recipe was not read:", error)
-      }
-      if (!left) controller.close()
-    },
-    cancel() {
-      left = true
-    },
-  })
-  return new Response(body, {
-    headers: {
-      ...headers,
-      "Content-Type": "application/x-ndjson",
-      // nginx would otherwise hold the steps back until the answer.
-      "X-Accel-Buffering": "no",
-    },
-  })
-}
-
 /**
- * Reads a recipe on photos of its pages, with the configured AI. Both are kept
- * once it is read, and the recipe waits to be checked.
+ * Takes the photos of a recipe's pages, and answers once they are safe. They
+ * are read in the background: see imports.server.ts.
  */
 export const Route = createFileRoute("/api/recipes/read")({
   server: {
@@ -143,9 +63,19 @@ export const Route = createFileRoute("/api/recipes/read")({
             }
             images.push(result.image)
           }
-          return readAloud(images)
+          // Given up while it was being sent.
+          if (request.signal.aborted) return answer(400)
+          const { wake } = await getJobs()
+          const id = await createImport(
+            getDb(),
+            getStorage(),
+            images,
+            getLocale(),
+            wake
+          )
+          return Response.json({ id }, { status: 201, headers })
         } catch (error) {
-          console.error("A recipe was not read:", error)
+          console.error("The pages of a recipe were not saved:", error)
           return answer(503)
         }
       },

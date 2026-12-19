@@ -1,5 +1,6 @@
 import type { AiError } from "@/ai/ai.schema"
 import { m } from "@/paraglide/messages"
+import type { ImportError } from "@/recipes/import-status"
 
 const messages: Record<AiError, () => string> = {
   NOT_CONFIGURED: m.ai_error_not_configured,
@@ -16,3 +17,9 @@ const messages: Record<AiError, () => string> = {
 }
 
 export const aiErrorMessage = (error: AiError): string => messages[error]()
+
+export function importErrorMessage(error: ImportError): string {
+  if (error === "NO_RECIPE") return m.photo_import_error_empty()
+  if (error === "FAILED") return m.import_error_failed()
+  return aiErrorMessage(error)
+}

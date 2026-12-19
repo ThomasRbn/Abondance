@@ -23,6 +23,9 @@ const recipe: Recipe = {
   notes: "Moins de sel.",
   favorite: true,
   photoId: null,
+  status: "approved",
+  toCheck: [],
+  pageIds: [],
   ingredients: [
     { name: "Courge", quantity: 1.5, unit: "kg" },
     { name: "Œufs", quantity: 2, unit: null },
@@ -113,6 +116,9 @@ describe("draftOf", () => {
       version: __,
       favorite: ___,
       photoId: ____,
+      status: _s,
+      toCheck: _c,
+      pageIds: _p,
       ...input
     } = recipe
     expect(parseDraft(draftOf(recipe, separator))).toEqual({

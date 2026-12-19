@@ -1,4 +1,5 @@
 import { z } from "zod"
+import type { RecipeStatus } from "./status"
 import { units } from "./units"
 
 export const limits = {
@@ -77,6 +78,8 @@ export const updateRecipeSchema = z.object({
   /** The version that was edited. */
   version: z.number().int().min(1).max(2_147_483_647),
   recipe: recipeInputSchema,
+  /** Whether someone has checked a recipe read by an AI. */
+  approve: z.boolean().default(false),
 })
 
 /** Changed on their own, without editing the recipe. */
@@ -84,6 +87,7 @@ type RecipeExtras = {
   favorite: boolean
   /** A photo of the dish. */
   photoId: string | null
+  status: RecipeStatus
 }
 
 /** A recipe from an exported file: a new one, or in place of another. */
@@ -95,7 +99,14 @@ export const importRecipeSchema = z.object({
 })
 
 export type Recipe = RecipeInput &
-  RecipeExtras & { id: string; version: number }
+  RecipeExtras & {
+    id: string
+    version: number
+    /** What the AI that read it was not sure of. */
+    toCheck: string[]
+    /** Photos of the pages it was read on, in order. */
+    pageIds: string[]
+  }
 
 export type RecipeSummary = Pick<
   Recipe,

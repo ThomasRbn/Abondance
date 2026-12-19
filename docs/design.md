@@ -62,7 +62,7 @@ Text keeps a contrast ratio of at least 4.5:1. A status is never shown by color 
 - **Cart progress** lists each item with a status icon and word: Added, Swapped, Searching, Waiting.
 - **Icons** come from [Phosphor Icons](https://phosphoricons.com), regular weight, 24 px (18 to 22 px inside buttons). In code, use `@phosphor-icons/react`. No emoji.
 
-- **To review** shows the source photo first, with a zoom button, then every field ready to edit. A suspicious value gets an orange background, a thicker outline on the field concerned and a short reason ("Quantity missing", "5 kg of salt looks unusual", "Unreadable word"). "Read again" and "Approve" stay at the bottom.
+- **To review** shows the source photo first, with a zoom button, then every field ready to edit. A suspicious value gets an orange background, a thicker outline on the field concerned and a short reason ("Quantity missing", "5 kg of salt looks unusual", "Unreadable word"). "Read again" and "Approve" stay at the bottom, with "Finish later". The home page lists the recipes to review above the others.
 
 ## Screen sizes
 

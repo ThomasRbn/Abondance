@@ -35,7 +35,12 @@ const step = {
 }
 
 /** What a new recipe starts with. */
-const extras = { favorite: false, photoId: null }
+const summaryExtras = {
+  favorite: false,
+  photoId: null,
+  status: "approved" as const,
+}
+const extras = { ...summaryExtras, toCheck: [], pageIds: [] }
 
 const soup: RecipeInput = {
   title: "Soupe de courge",

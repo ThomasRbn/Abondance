@@ -2,6 +2,7 @@ import { GearSixIcon, PlusIcon } from "@phosphor-icons/react"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { RecipeList } from "@/components/recipe-list"
+import { RecipesToReview } from "@/components/recipes-to-review"
 import { buttonVariants } from "@/components/ui/button"
 import { m } from "@/paraglide/messages"
 import { getRecipes } from "@/recipes/recipes.functions"
@@ -13,7 +14,9 @@ export const Route = createFileRoute("/_authed/")({
 })
 
 function RecipesPage() {
-  const recipes = Route.useLoaderData()
+  const all = Route.useLoaderData()
+  const recipes = all.filter(({ status }) => status === "approved")
+  const toReview = all.filter(({ status }) => status === "to_review")
   return (
     <main className="mx-auto flex min-h-svh max-w-5xl flex-col gap-6 px-5 pt-5">
       <div className="flex items-center justify-between gap-3">
@@ -32,15 +35,17 @@ function RecipesPage() {
         </Link>
       </div>
 
-      {recipes.length === 0 ? (
+      {toReview.length > 0 && <RecipesToReview recipes={toReview} />}
+
+      {recipes.length > 0 ? (
+        <RecipeList recipes={recipes} />
+      ) : toReview.length > 0 ? null : (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
           <h2 className="text-lg font-semibold">{m.recipes_empty_title()}</h2>
           <p className="max-w-xs text-sm text-muted-foreground">
             {m.recipes_empty_description()}
           </p>
         </div>
-      ) : (
-        <RecipeList recipes={recipes} />
       )}
 
       <div className="sticky bottom-0 -mx-5 mt-auto bg-background px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">

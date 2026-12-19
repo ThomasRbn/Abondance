@@ -1,4 +1,5 @@
 import { createServer } from "node:http"
+import { setTimeout } from "node:timers/promises"
 import { z } from "zod"
 import type { CopiedRecipe } from "@/ai/tasks"
 
@@ -120,6 +121,8 @@ const models: Record<string, (task: string) => Reply | null> = {
   leaky: () => refuse(400, `Bad request from ${fakeAiKey}`),
   redirect: () => ({ status: 307, headers: { Location: "/stolen" }, body: "" }),
   silent: () => null,
+  // Answers after a second: see below.
+  slow: () => answer(JSON.stringify(sampleRecipe)),
 }
 
 export async function startFakeAi() {
@@ -147,6 +150,7 @@ export async function startFakeAi() {
     }
     const result = reply()
     if (!result) return
+    if (requests.at(-1)?.body.model === "slow") await setTimeout(1000)
     response
       .writeHead(result.status ?? 200, {
         "Content-Type": "application/json",

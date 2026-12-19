@@ -9,7 +9,6 @@ import {
 import userEvent from "@testing-library/user-event"
 import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { convertRecipe } from "@/ai/convert"
 import { overwriteGetLocale } from "@/paraglide/runtime"
 import {
   PdfLocked,
@@ -18,13 +17,11 @@ import {
   ReadFailed,
   type ServerStep,
 } from "@/recipes/photo-import"
-import { sampleRecipe } from "@/test/ai"
 import { type Page, RecipePhotoImport } from "./recipe-photo-import"
 
 beforeEach(() => overwriteGetLocale(() => "en"))
 afterEach(cleanup)
 
-const recipe = convertRecipe(sampleRecipe)
 const photo = (name: string) => new File([name], name, { type: "image/jpeg" })
 const button = (name: string) => screen.getByRole("button", { name })
 const alertText = () => document.querySelector("[aria-live=assertive]")
@@ -95,8 +92,7 @@ function show(answer: () => Promise<ReadAnswer>) {
 
 const good = async (): Promise<ReadAnswer> => ({
   ok: true,
-  data: recipe,
-  model: "good",
+  recipeId: "recipe-id",
 })
 
 describe("RecipePhotoImport", () => {
@@ -114,7 +110,7 @@ describe("RecipePhotoImport", () => {
       "b/0",
       "a/1",
     ])
-    expect(onRead).toHaveBeenCalledExactlyOnceWith(recipe, sent)
+    expect(onRead).toHaveBeenCalledExactlyOnceWith("recipe-id")
   })
 
   it("comes back upright after four turns", async () => {
@@ -269,11 +265,7 @@ describe("RecipePhotoImport", () => {
     ],
     [
       "there is no recipe",
-      async () => ({
-        ok: true,
-        model: "good",
-        data: { ...recipe, title: null, ingredients: [], steps: [] },
-      }),
+      async () => ({ ok: true, recipeId: null }),
       /No recipe was found/,
     ],
   ])("keeps the photos when %s", async (_, answer, message) => {

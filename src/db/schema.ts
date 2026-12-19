@@ -14,6 +14,7 @@ import {
 import { aiTasks } from "../ai/names"
 import { aisles } from "../ingredients/aisles"
 import { photoKinds } from "../photos/sizes"
+import { recipeStatuses } from "../recipes/status"
 import { units } from "../recipes/units"
 
 /** Household settings. An installation serves one household, so this table holds a single row. */
@@ -158,6 +159,10 @@ export const recipe = pgTable(
     notes: text(),
     /** For the whole household. */
     favorite: boolean().notNull().default(false),
+    /** Only an approved recipe can be planned, exported or fill the catalog. */
+    status: text({ enum: recipeStatuses }).notNull().default("approved"),
+    /** What the AI that read it was not sure of. */
+    toCheck: text().array().notNull().default([]),
     /** The dish. Its files are deleted with it: see recipe-photo.server.ts. */
     photoId: uuid().references(() => photo.id, { onDelete: "set null" }),
     /** Goes up with each change, so that nobody overwrites someone else's. */
@@ -234,7 +239,10 @@ export const recipeIngredient = pgTable(
       .references(() => recipe.id, { onDelete: "cascade" }),
     position: integer().notNull(),
     name: text().notNull(),
-    /** Null only for a line from before the catalog: linked at startup. */
+    /**
+     * Null until the recipe is approved: a misread name must not reach the
+     * catalog. Also for a line from before the catalog: linked at startup.
+     */
     ingredientId: uuid().references(() => ingredient.id),
     /** Null when the recipe does not say how much. */
     quantity: numeric({ precision: 9, scale: 3, mode: "number" }),
@@ -247,6 +255,22 @@ export const recipeIngredient = pgTable(
     check("recipe_ingredient_name_not_blank", sql`btrim(${table.name}) <> ''`),
     check("recipe_ingredient_quantity_positive", sql`${table.quantity} > 0`),
   ]
+)
+
+/** The pages a recipe was read on, in order. */
+export const recipePage = pgTable(
+  "recipe_page",
+  {
+    /** Its files are deleted with the recipe: see recipes.server.ts. */
+    photoId: uuid()
+      .primaryKey()
+      .references(() => photo.id, { onDelete: "cascade" }),
+    recipeId: uuid()
+      .notNull()
+      .references(() => recipe.id, { onDelete: "cascade" }),
+    position: integer().notNull(),
+  },
+  (table) => [unique("recipe_page_position").on(table.recipeId, table.position)]
 )
 
 /** A step, with optional settings for the appliance it uses. */

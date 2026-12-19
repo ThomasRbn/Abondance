@@ -11,6 +11,8 @@ test.beforeAll(async () => {
 })
 test.afterAll(() => ai.stop())
 
+const knownIngredient = "Zalantine"
+
 /** Puts the household back without AI, as the other tests expect it. */
 async function removeAi(page: Page) {
   await page.goto("/settings/ai")
@@ -50,7 +52,9 @@ function lastSent(): Buffer[] {
   )
 }
 
-test("imports a recipe from two photos", async ({ page }) => {
+test("imports a recipe from two photos", async ({ page }, testInfo) => {
+  // Both devices share one database.
+  const imported = `Salade importée (${testInfo.project.name})`
   const errors: string[] = []
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text())
@@ -59,6 +63,14 @@ test("imports a recipe from two photos", async ({ page }) => {
   await signInAsDefault(page)
   // A failed attempt may have left one.
   await removeAi(page)
+
+  // A recipe whose ingredient the catalog knows.
+  await page.goto("/recipes/new")
+  await page.waitForLoadState("networkidle")
+  await page.getByLabel("Titre", { exact: true }).fill("Salade de base")
+  await page.getByLabel("Nom", { exact: true }).fill(knownIngredient)
+  await page.getByRole("button", { name: "Enregistrer" }).click()
+  await expect(page).toHaveURL(/\/recipes\/[0-9a-f-]{36}$/)
 
   // Without AI, the page says what to do.
   await page.goto("/recipes/new")
@@ -84,9 +96,7 @@ test("imports a recipe from two photos", async ({ page }) => {
   await page.getByRole("button", { name: "Tourner la page 1" }).click()
   await page.getByRole("button", { name: "Lire la recette" }).click()
 
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Vérifier la recette"
-  )
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("À vérifier")
   const zoom = page.getByRole("button", { name: "Agrandir la page 1" })
   const firstPage = zoom.locator("img")
   await expect(page.getByRole("button", { name: /^Agrandir/ })).toHaveCount(2)
@@ -118,20 +128,42 @@ test("imports a recipe from two photos", async ({ page }) => {
   )
   expect(overflow).toBeLessThanOrEqual(0)
 
-  // Leaving would lose the reading, even with nothing typed.
-  page.once("dialog", (dialog) => void dialog.dismiss())
-  await page.getByRole("link", { name: "Nouvelle recette" }).click()
-  await expect(page).toHaveURL(/\/recipes\/import$/)
-
+  // The reading is kept: it can be finished later.
+  await expect(page).toHaveURL(/\/recipes\/[0-9a-f-]{36}\/review$/)
+  const reviewUrl = page.url()
   const title = page.getByLabel("Titre", { exact: true })
   await expect(title).toHaveValue("Salade de lentilles")
-  await title.fill("Salade importée")
-  await page.getByRole("button", { name: "Enregistrer" }).click()
+  await title.fill(imported)
+  await page.getByRole("button", { name: "Finir plus tard" }).click()
+  const toReview = page.getByRole("region", { name: "Recettes à vérifier" })
+  const link = toReview.getByRole("link", { name: imported })
+  await expect(link).toBeVisible()
+  await expect(page.getByRole("link", { name: imported })).toHaveCount(1)
+  // It opens nowhere else before it is approved.
+  for (const path of ["", "/edit"]) {
+    await page.goto(reviewUrl.replace("/review", path))
+    await expect(page).toHaveURL(reviewUrl)
+  }
+  await page.goto("/")
+  await page.waitForLoadState("networkidle")
+  await link.click()
+
+  // The catalog already knows this one under a shorter name.
+  const name = page.getByLabel("Nom", { exact: true }).first()
+  await name.fill(`${knownIngredient} très fraîche`)
+  await page
+    .getByRole("button", { name: `Utiliser « ${knownIngredient} »` })
+    .click()
+  await expect(name).toHaveValue(knownIngredient)
+  await page.getByRole("button", { name: "Approuver" }).click()
   await expect(page).toHaveURL(/\/recipes\/[0-9a-f-]{36}$/)
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Salade importée"
-  )
-  await expect(page.getByText("lentilles", { exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(imported)
+  await page.getByText("Pages d’origine").click()
+  await expect(page.getByRole("button", { name: /^Agrandir/ })).toHaveCount(2)
+  await page.goto(reviewUrl)
+  await expect(page).toHaveURL(reviewUrl.replace("/review", ""))
+  await page.goto("/")
+  await expect(toReview).toHaveCount(0)
 
   await removeAi(page)
   expect(errors).toEqual([])
@@ -173,9 +205,7 @@ test("reads the pages of a PDF", async ({ page }) => {
   await main.dispatchEvent("drop", { dataTransfer: dropped })
   await expect(turn).toHaveCount(2)
   await page.getByRole("button", { name: "Lire la recette" }).click()
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Vérifier la recette"
-  )
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("À vérifier")
 
   const sent = lastSent()
   expect(sent).toHaveLength(2)
@@ -201,7 +231,12 @@ test("reads the pages of a PDF", async ({ page }) => {
     expect(green).toBeLessThan(80)
   }
 
-  page.once("dialog", (dialog) => void dialog.accept())
+  await page.getByRole("button", { name: "Supprimer" }).click()
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Supprimer" })
+    .click()
+  await expect(page).toHaveURL(/\/$/)
   await removeAi(page)
   expect(errors).toEqual([])
 })

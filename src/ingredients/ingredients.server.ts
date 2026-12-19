@@ -134,7 +134,7 @@ async function linkLines(tx: Transaction, lines: Line[]): Promise<void> {
 
 /**
  * Links the lines that have no ingredient: those written by a version from
- * before the catalog. Run at startup.
+ * before the catalog. Recipes to review wait to be approved. Run at startup.
  */
 export function linkUnlinkedLines(db: Database): Promise<void> {
   return db.transaction(async (tx) => {
@@ -142,7 +142,13 @@ export function linkUnlinkedLines(db: Database): Promise<void> {
     const lines = await tx
       .select({ id: recipeIngredient.id, name: recipeIngredient.name })
       .from(recipeIngredient)
-      .where(isNull(recipeIngredient.ingredientId))
+      .innerJoin(recipe, eq(recipe.id, recipeIngredient.recipeId))
+      .where(
+        and(
+          isNull(recipeIngredient.ingredientId),
+          eq(recipe.status, "approved")
+        )
+      )
       .orderBy(asc(recipeIngredient.recipeId), asc(recipeIngredient.position))
     await linkLines(tx, lines)
   })

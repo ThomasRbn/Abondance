@@ -1,5 +1,4 @@
-import type { AiResult } from "@/ai/ai.schema"
-import type { ReadRecipe } from "@/ai/convert"
+import type { AiFailure } from "@/ai/ai.schema"
 import { photoSizes } from "@/photos/sizes"
 
 /** Pages of one recipe that can be read at once. */
@@ -11,7 +10,8 @@ export const maxPages = 6
  */
 export const readHeader = "X-Abondance"
 
-export type ReadAnswer = AiResult<ReadRecipe>
+/** The recipe to review, or null when there was none on the pages. */
+export type ReadAnswer = { ok: true; recipeId: string | null } | AiFailure
 
 /** What the server is doing: "retry" is with the fallback model. */
 export type ServerStep = "read" | "retry"

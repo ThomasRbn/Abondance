@@ -1,36 +1,47 @@
 import { CaretDownIcon } from "@phosphor-icons/react"
 import { Link } from "@tanstack/react-router"
 import { useEffect, useId, useRef, useState } from "react"
+import { AddExtra } from "@/components/add-extra"
 import { Button } from "@/components/ui/button"
 import { aisleLabel } from "@/ingredients/format"
 import type { Formatter } from "@/lib/regional"
 import { m } from "@/paraglide/messages"
 import { formatQuantity } from "@/recipes/format"
-import { byAisle, type ShoppingItem } from "@/shopping/list"
+import { byAisle, type Extra, type ShoppingItem } from "@/shopping/list"
+import type { ExtraInput } from "@/shopping/shopping.schema"
 
 export type ShoppingActions = {
   setToBuy: (ingredientId: string, toBuy: boolean) => Promise<unknown>
   setStaple: (ingredientId: string, staple: boolean) => Promise<unknown>
+  addExtra: (extra: ExtraInput) => Promise<unknown>
+  removeExtra: (id: string) => Promise<unknown>
   refresh: () => Promise<void>
 }
+
+type Notice = { text: string; removed?: Extra }
 
 /** Where an item goes after an action. */
 type Place = Pick<ShoppingItem, "key" | "toCheck">
 
-/** The staples to check, then what to buy, aisle by aisle. */
+/** What to add by hand, the staples to check, then what to buy, aisle by aisle. */
 export function ShoppingList({
   items,
+  suggestions,
   format,
   actions,
 }: {
   items: ShoppingItem[]
+  /** Names often added by hand. */
+  suggestions: string[]
   format: Formatter
   actions: ShoppingActions
 }) {
   const checkId = useId()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [notice, setNotice] = useState<Notice | null>(null)
   const top = useRef<HTMLDivElement>(null)
+  const status = useRef<HTMLDivElement>(null)
   const toCheck = items.filter((item) => item.toCheck)
 
   // The item moves, with its button: the keyboard's place follows it.
@@ -49,26 +60,80 @@ export function ShoppingList({
     }
   }, [place, isThere])
 
-  async function run(action: () => Promise<unknown>, next: Place) {
-    if (busy) return
+  // What was pressed is gone: "Undo" comes next.
+  useEffect(() => {
+    if (notice?.removed && document.activeElement === top.current) {
+      status.current?.focus()
+    }
+  }, [notice])
+
+  async function run(
+    action: () => Promise<unknown>,
+    done: { notice?: Notice; place?: Place }
+  ): Promise<boolean> {
+    if (busy) return false
     setBusy(true)
     setFailed(false)
+    setNotice(null)
+    setPlace(null)
+    const pressed = document.activeElement
     try {
       await action()
       await actions.refresh()
-      top.current?.focus({ preventScroll: true })
-      setPlace(next)
+      // Someone who went elsewhere in the meantime stays there.
+      if ([pressed, document.body].includes(document.activeElement)) {
+        top.current?.focus({ preventScroll: true })
+      }
+      setNotice(done.notice ?? null)
+      setPlace(done.place ?? null)
+      return true
     } catch {
       setFailed(true)
+      return false
+    } finally {
+      setBusy(false)
     }
-    setBusy(false)
   }
+
+  const add = (extra: ExtraInput) =>
+    run(() => actions.addExtra(extra), {
+      notice: { text: m.shopping_added({ name: extra.name }) },
+    })
+  const removed = notice?.removed
 
   return (
     <div ref={top} tabIndex={-1} className="flex flex-col gap-6 outline-none">
       <p role="alert" className="text-sm text-destructive empty:hidden">
         {failed && m.week_failed()}
       </p>
+      <AddExtra suggestions={suggestions} busy={busy} onAdd={add} />
+      <div
+        ref={status}
+        role="status"
+        tabIndex={-1}
+        className="outline-none empty:hidden"
+      >
+        {notice && (
+          <div className="flex items-center gap-2 rounded-2xl bg-secondary px-4 py-1.5">
+            <p className="flex min-h-11 min-w-0 flex-1 items-center wrap-anywhere">
+              {notice.text}
+            </p>
+            {removed && (
+              <Button
+                variant="ghost"
+                className="h-11 font-semibold text-primary"
+                aria-disabled={busy}
+                onClick={() => {
+                  const { name, quantity, unit } = removed
+                  void add({ name, quantity, unit, isAgain: true })
+                }}
+              >
+                {m.week_undo()}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
       {toCheck.length > 0 && (
         <section
           aria-labelledby={checkId}
@@ -100,8 +165,7 @@ export function ShoppingList({
                     const { ingredientId } = item
                     if (ingredientId) {
                       void run(() => actions.setToBuy(ingredientId, true), {
-                        key: item.key,
-                        toCheck: false,
+                        place: { key: item.key, toCheck: false },
                       })
                     }
                   }}
@@ -130,8 +194,16 @@ export function ShoppingList({
                     item.staple
                       ? actions.setToBuy(ingredientId, false)
                       : actions.setStaple(ingredientId, true),
-                  { key: item.key, toCheck: true }
+                  { place: { key: item.key, toCheck: true } }
                 )
+              }
+              onRemove={(extra) =>
+                void run(() => actions.removeExtra(extra.id), {
+                  notice: {
+                    text: m.shopping_removed({ name: extra.name }),
+                    removed: extra,
+                  },
+                })
               }
             />
           ))}
@@ -170,11 +242,13 @@ function Item({
   format,
   busy,
   onAsk,
+  onRemove,
 }: {
   item: ShoppingItem
   format: Formatter
   busy: boolean
   onAsk: (ingredientId: string) => void
+  onRemove: (extra: Extra) => void
 }) {
   const { ingredientId } = item
   return (
@@ -211,8 +285,27 @@ function Item({
               </Link>
             </li>
           ))}
+          {item.extras.map((extra) => (
+            <li
+              key={extra.id}
+              className="flex min-h-11 items-center gap-3 text-sm text-muted-foreground"
+            >
+              <span className="min-w-0 flex-1">{m.shopping_by_hand()}</span>
+              <span className="shrink-0">{formatQuantity(extra, format)}</span>
+              <Button
+                variant="ghost"
+                className="-mr-3 h-11 text-primary"
+                aria-label={m.recipe_edit_remove({ row: extra.name })}
+                aria-disabled={busy}
+                onClick={() => onRemove(extra)}
+              >
+                {m.week_remove()}
+              </Button>
+            </li>
+          ))}
         </ul>
-        {ingredientId && (
+        {/* Added by hand, it is bought whatever is left at home. */}
+        {ingredientId && item.extras.length === 0 && (
           <Button
             variant="ghost"
             className="mb-2 -ml-3 h-11 text-primary"
@@ -227,11 +320,12 @@ function Item({
   )
 }
 
-/** "350 g + 2", and whether a recipe needs more without saying how much. */
-function totalLabel({ amounts, vague }: ShoppingItem, format: Formatter) {
+/** "350 g + 2", and whether more is needed without saying how much. */
+function totalLabel({ amounts, vague, uses }: ShoppingItem, format: Formatter) {
   const known = amounts.map((amount) => formatQuantity(amount, format))
   if (!vague) return known.join(" + ")
   return known.length > 0
     ? m.shopping_at_least({ amount: known.join(" + ") })
-    : m.shopping_no_amount()
+    : // "Bin bags" says enough.
+      uses.length > 0 && m.shopping_no_amount()
 }

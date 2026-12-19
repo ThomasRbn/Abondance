@@ -421,9 +421,9 @@
   "week_recipe_gone": "This recipe no longer exists.",
   "week_failed": "The action failed. Check your connection and try again.",
   "shopping_title": "Shopping",
-  "shopping_description": "For the meals planned from today on and those without a date. The list follows the week.",
+  "shopping_description": "For the meals planned from today on and those without a date, with what you add. The list follows the week.",
   "shopping_empty_title": "Nothing to buy",
-  "shopping_empty_description": "Plan some meals: their ingredients will add up here.",
+  "shopping_empty_description": "Plan some meals: their ingredients will add up here. Or add an item.",
   "shopping_at_least": "at least {amount}",
   "shopping_no_amount": "no quantity",
   "ingredient_staple_label": "Staple",
@@ -433,5 +433,13 @@
   "shopping_buy": "Buy",
   "shopping_buy_named": "Buy: {name}",
   "shopping_have": "I have some after all",
-  "shopping_staple": "I usually have some: ask me"
+  "shopping_staple": "I usually have some: ask me",
+  "shopping_add_title": "Add an item",
+  "shopping_add": "Add",
+  "shopping_add_named": "Add: {name}",
+  "shopping_add_name_missing": "Name the item.",
+  "shopping_often": "Often added",
+  "shopping_added": "Added: {name}",
+  "shopping_removed": "Removed: {name}",
+  "shopping_by_hand": "Added by hand"
 }

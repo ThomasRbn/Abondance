@@ -7,6 +7,14 @@
 
 @theme inline {
   --font-heading: var(--font-sans);
+  --color-border-soft: var(--border-soft);
+  --color-primary-soft: var(--primary-soft);
+  --color-info-soft: var(--info-soft);
+  --color-info-ink: var(--info-ink);
+  --color-clay-soft: var(--clay-soft);
+  --color-clay-ink: var(--clay-ink);
+  --color-ochre-soft: var(--ochre-soft);
+  --color-ochre-ink: var(--ochre-ink);
   --font-sans: "Manrope Variable", sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -49,24 +57,24 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.147 0.004 49.25);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.147 0.004 49.25);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.147 0.004 49.25);
-  --primary: oklch(0.508 0.118 165.612);
-  --primary-foreground: oklch(0.979 0.021 166.113);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.97 0.001 106.424);
-  --muted-foreground: oklch(0.553 0.013 58.071);
-  --accent: oklch(0.97 0.001 106.424);
-  --accent-foreground: oklch(0.216 0.006 56.043);
+  --background: #f6f4ef;
+  --foreground: #1b1d1a;
+  --card: #ffffff;
+  --card-foreground: #1b1d1a;
+  --popover: #ffffff;
+  --popover-foreground: #1b1d1a;
+  --primary: #2c6a4b;
+  --primary-foreground: #ffffff;
+  --secondary: #f0eee8;
+  --secondary-foreground: #1b1d1a;
+  --muted: #f0eee8;
+  --muted-foreground: #5e625c;
+  --accent: #f0eee8;
+  --accent-foreground: #1b1d1a;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.923 0.003 48.717);
-  --input: oklch(0.923 0.003 48.717);
-  --ring: oklch(0.709 0.01 56.259);
+  --border: #e3e0d8;
+  --input: #e3e0d8;
+  --ring: #2c6a4b;
   --chart-1: oklch(0.897 0.196 126.665);
   --chart-2: oklch(0.768 0.233 130.85);
   --chart-3: oklch(0.648 0.2 131.684);
@@ -81,6 +89,15 @@
   --sidebar-accent-foreground: oklch(0.216 0.006 56.043);
   --sidebar-border: oklch(0.923 0.003 48.717);
   --sidebar-ring: oklch(0.709 0.01 56.259);
+  /* From docs/design.md. */
+  --border-soft: #ece9e1;
+  --primary-soft: #e4eee7;
+  --info-soft: #e6e9f2;
+  --info-ink: #3d4f7a;
+  --clay-soft: #f5e6d8;
+  --clay-ink: #8a4b1f;
+  --ochre-soft: #f3ebd3;
+  --ochre-ink: #6e5a12;
 }
 
 .dark {

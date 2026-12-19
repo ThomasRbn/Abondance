@@ -75,6 +75,11 @@ test.describe("pages", () => {
 
   test("fits a phone screen without sideways scrolling", async ({ page }) => {
     await openSettings(page)
+    // Same margin on both sides.
+    const box = await region(page).boundingBox()
+    const main = await page.locator("main").boundingBox()
+    if (!box || !main) throw new Error("not visible")
+    expect(box.x + box.width).toBeLessThanOrEqual(main.x + main.width - 20)
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth
     )
@@ -83,7 +88,7 @@ test.describe("pages", () => {
 
   test("goes back home from the settings", async ({ page }) => {
     await openSettings(page)
-    await page.getByRole("link", { name: "Accueil" }).click()
+    await page.getByRole("link", { name: "Recettes" }).click()
     await expect(page).toHaveURL(/\/$/)
   })
 })

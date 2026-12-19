@@ -1,0 +1,204 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { overwriteGetLocale } from "@/paraglide/runtime"
+import { emptyDraft, type RecipeDraft } from "@/recipes/draft"
+import type { RecipeInput, SaveRecipeResult } from "@/recipes/recipes.schema"
+import { RecipeForm } from "./recipe-form"
+
+const save = vi.fn<(recipe: RecipeInput) => Promise<SaveRecipeResult>>()
+const onSaved = vi.fn<(id: string) => Promise<void>>()
+let blocker: { shouldBlockFn: () => boolean; enableBeforeUnload: () => boolean }
+
+vi.mock("@tanstack/react-router", () => ({
+  useBlocker: (options: typeof blocker) => {
+    blocker = options
+  },
+}))
+
+function setup(changes: Partial<RecipeDraft> = {}) {
+  render(
+    <RecipeForm
+      initial={{ ...emptyDraft(4), ...changes }}
+      appliances={["Four"]}
+      save={save}
+      onSaved={onSaved}
+    />
+  )
+  return userEvent.setup()
+}
+
+const ingredients = (...names: string[]) =>
+  names.map((name, index) => ({
+    key: index + 1,
+    name,
+    quantity: "",
+    unit: "" as const,
+  }))
+const names = () =>
+  screen.getAllByLabelText<HTMLInputElement>("Nom").map((input) => input.value)
+const submit = () => screen.getByRole("button", { name: /Enregistrer/ })
+const title = () => screen.getByLabelText<HTMLInputElement>("Titre")
+
+beforeEach(() => {
+  overwriteGetLocale(() => "fr")
+  save.mockReset()
+  save.mockResolvedValue({ ok: true, id: "new-id" })
+  onSaved.mockReset()
+  onSaved.mockResolvedValue()
+})
+
+afterEach(cleanup)
+
+describe("RecipeForm", () => {
+  it("saves a recipe typed with the keyboard", async () => {
+    const user = setup()
+    await user.type(title(), "Crêpes")
+    await user.type(screen.getByLabelText("Nom"), "Farine{Enter}Lait")
+    expect(names()).toEqual(["Farine", "Lait"])
+    const [quantity] = screen.getAllByLabelText("Quantité")
+    const [unit] = screen.getAllByLabelText("Unité")
+    if (!quantity || !unit) throw new Error("no row")
+    await user.type(quantity, "1/2")
+    await user.selectOptions(unit, "kg")
+    await user.type(screen.getByLabelText("Que faire ?"), "Mélanger.")
+    await user.click(
+      screen.getByRole("button", { name: "Réglages de l’appareil" })
+    )
+    await user.type(screen.getByLabelText("Vitesse"), "Turbo")
+    await user.type(screen.getByLabelText("Secondes"), "10")
+    await user.click(submit())
+
+    expect(save).toHaveBeenCalledExactlyOnceWith({
+      title: "Crêpes",
+      servings: 4,
+      duration: null,
+      appliance: null,
+      source: null,
+      ingredients: [
+        { name: "Farine", quantity: 0.5, unit: "kg" },
+        { name: "Lait", quantity: null, unit: null },
+      ],
+      steps: [
+        {
+          text: "Mélanger.",
+          appliance: null,
+          temperature: null,
+          speed: "Turbo",
+          duration: 10,
+          program: null,
+        },
+      ],
+    })
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith("new-id")
+  })
+
+  it("shows what is wrong, goes to the first error, and clears it once fixed", async () => {
+    const user = setup()
+    await user.click(submit())
+    expect(save).not.toHaveBeenCalled()
+    expect(screen.getByText("Donnez un titre à la recette.")).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(title()))
+    expect(title().getAttribute("aria-describedby")).toBe("recipe-title-error")
+    await user.type(title(), "Soupe")
+    expect(screen.queryByText("Donnez un titre à la recette.")).toBeNull()
+    expect(title().getAttribute("aria-invalid")).toBeNull()
+  })
+
+  it("opens the settings that hold an error", async () => {
+    const user = setup({ title: "Soupe" })
+    const toggle = screen.getByRole("button", {
+      name: "Réglages de l’appareil",
+    })
+    await user.type(screen.getByLabelText("Que faire ?"), "Cuire")
+    await user.click(toggle)
+    await user.type(screen.getByLabelText("Température (°C)"), "999")
+    await user.click(toggle)
+    expect(toggle.getAttribute("aria-expanded")).toBe("false")
+    await user.click(submit())
+    expect(toggle.getAttribute("aria-expanded")).toBe("true")
+    expect(screen.getByText("Indiquez un nombre entre 1 et 500.")).toBeTruthy()
+  })
+
+  it("reorders rows, keeping the focus on a button that works", async () => {
+    const user = setup({ ingredients: ingredients("A", "B", "C") })
+    const button = (name: RegExp) => screen.getByRole("button", { name })
+    await user.click(button(/Descendre.*Ingrédient 1/))
+    expect(names()).toEqual(["B", "A", "C"])
+    await user.keyboard("{Enter}")
+    expect(names()).toEqual(["B", "C", "A"])
+    expect(document.activeElement).toBe(button(/Monter.*Ingrédient 3/))
+    expect(button(/Monter.*Ingrédient 1/)).toHaveProperty("disabled", true)
+  })
+
+  it("brings back a removed row where it was", async () => {
+    const user = setup({ ingredients: ingredients("A", "B", "C") })
+    await user.click(
+      screen.getByRole("button", { name: /Retirer.*Ingrédient 2/ })
+    )
+    expect(names()).toEqual(["A", "C"])
+    await user.click(screen.getByRole("button", { name: "Annuler" }))
+    expect(names()).toEqual(["A", "B", "C"])
+    expect(screen.queryByText("Ingrédient retiré.")).toBeNull()
+  })
+
+  it("does not offer to undo the removal of an empty row", async () => {
+    const user = setup()
+    await user.click(screen.getByRole("button", { name: /Retirer.*Étape 1/ }))
+    expect(screen.queryByText("Étape retirée.")).toBeNull()
+  })
+
+  it("keeps what was typed when saving fails, and can try again", async () => {
+    save.mockRejectedValueOnce(new Error("Network error"))
+    const user = setup({ title: "Soupe" })
+    await user.click(submit())
+    expect(await screen.findByText(/L’enregistrement a échoué/)).toBeTruthy()
+    expect(title().value).toBe("Soupe")
+    await user.click(submit())
+    expect(onSaved).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ["CHANGED", /modifié cette recette entre-temps/],
+    ["DELETED", /supprimé cette recette entre-temps/],
+  ] as const)("explains a recipe %s by someone else", async (error, text) => {
+    save.mockResolvedValue({ ok: false, error })
+    const user = setup({ title: "Soupe" })
+    await user.click(submit())
+    expect(await screen.findByText(text)).toBeTruthy()
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  it("saves once when tapped twice", async () => {
+    let finish: (result: SaveRecipeResult) => void = () => {}
+    save.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    const user = setup({ title: "Soupe" })
+    await user.dblClick(submit())
+    expect(
+      screen.getByRole("button", { name: "Enregistrement…" })
+    ).toHaveProperty("disabled", true)
+    finish({ ok: true, id: "new-id" })
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce())
+    expect(save).toHaveBeenCalledOnce()
+  })
+
+  it("asks before leaving only when something was typed", async () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal("confirm", confirm)
+    const user = setup()
+    expect(blocker.shouldBlockFn()).toBe(false)
+    expect(confirm).not.toHaveBeenCalled()
+    await user.type(title(), "S")
+    expect(blocker.enableBeforeUnload()).toBe(true)
+    expect(blocker.shouldBlockFn()).toBe(true)
+    confirm.mockReturnValue(true)
+    expect(blocker.shouldBlockFn()).toBe(false)
+    vi.unstubAllGlobals()
+  })
+})

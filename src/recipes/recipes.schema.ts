@@ -1,0 +1,90 @@
+import { z } from "zod"
+import { units } from "./units"
+
+export const limits = {
+  title: 200,
+  servings: 100,
+  /** A week, in minutes: some recipes rest or ferment for days. */
+  duration: 7 * 24 * 60,
+  appliance: 100,
+  source: 1000,
+  ingredients: 200,
+  ingredientName: 200,
+  quantity: 100_000,
+  steps: 200,
+  stepText: 5000,
+  temperature: 500,
+  speed: 30,
+  /** A day, in seconds. */
+  stepDuration: 24 * 60 * 60,
+  program: 100,
+}
+
+// PostgreSQL cannot store the NUL character in text.
+const text = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .refine((value) => !value.includes("\0"))
+
+const count = (max: number) => z.number().int().min(1).max(max)
+
+export const recipeInputSchema = z.object({
+  title: text(limits.title),
+  servings: count(limits.servings),
+  duration: count(limits.duration).nullable(),
+  appliance: text(limits.appliance).nullable(),
+  source: text(limits.source).nullable(),
+  ingredients: z
+    .array(
+      z
+        .object({
+          name: text(limits.ingredientName),
+          quantity: z.number().min(0.001).max(limits.quantity).nullable(),
+          unit: z.enum(units).nullable(),
+        })
+        // "A pinch of salt" is the only measure that needs no number.
+        .refine(
+          ({ quantity, unit }) =>
+            quantity !== null || unit === null || unit === "pinch"
+        )
+    )
+    .max(limits.ingredients),
+  steps: z
+    .array(
+      z.object({
+        text: text(limits.stepText),
+        appliance: text(limits.appliance).nullable(),
+        temperature: count(limits.temperature).nullable(),
+        speed: text(limits.speed).nullable(),
+        duration: count(limits.stepDuration).nullable(),
+        program: text(limits.program).nullable(),
+      })
+    )
+    .max(limits.steps),
+})
+
+export type RecipeInput = z.infer<typeof recipeInputSchema>
+export type RecipeIngredient = RecipeInput["ingredients"][number]
+export type RecipeStep = RecipeInput["steps"][number]
+
+export const updateRecipeSchema = z.object({
+  id: z.uuid(),
+  /** The version that was edited. */
+  version: z.number().int().min(1).max(2_147_483_647),
+  recipe: recipeInputSchema,
+})
+
+export type Recipe = RecipeInput & { id: string; version: number }
+
+export type RecipeSummary = Pick<
+  Recipe,
+  "id" | "title" | "servings" | "duration" | "appliance"
+>
+
+export type SaveRecipeResult =
+  | { ok: true; id: string }
+  /** Someone else changed or deleted the recipe in the meantime. */
+  | { ok: false; error: "CHANGED" | "DELETED" }

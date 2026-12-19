@@ -58,7 +58,7 @@ function SettingsPage() {
           className="-ml-2 flex h-11 w-fit items-center gap-1.5 rounded-xl px-2 text-sm text-muted-foreground"
         >
           <ArrowLeftIcon aria-hidden="true" />
-          {m.back_home()}
+          {m.recipes_title()}
         </Link>
         <h1 className="text-[32px] font-bold tracking-[-0.02em]">
           {m.settings_title()}
@@ -71,7 +71,7 @@ function SettingsPage() {
         </FieldLegend>
 
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-muted px-4 py-3">
-          <span className="truncate text-sm font-medium">
+          <span className="min-w-0 text-sm font-medium wrap-anywhere">
             {m.settings_signed_in_as({ username: user.username })}
           </span>
           <Button

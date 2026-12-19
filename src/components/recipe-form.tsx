@@ -1,0 +1,752 @@
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CaretDownIcon,
+  PlusIcon,
+  TrashIcon,
+} from "@phosphor-icons/react"
+import { useBlocker } from "@tanstack/react-router"
+import { useEffect, useId, useRef, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Textarea } from "@/components/ui/textarea"
+import { m } from "@/paraglide/messages"
+import {
+  type DraftError,
+  type DraftErrors,
+  emptyIngredient,
+  emptyStep,
+  hasSettings,
+  type IngredientDraft,
+  isBlankIngredient,
+  isBlankStep,
+  nextKey,
+  parseDraft,
+  type RecipeDraft,
+  type StepDraft,
+  sameContent,
+} from "@/recipes/draft"
+import { unitLabel } from "@/recipes/format"
+import {
+  limits,
+  type RecipeInput,
+  type SaveRecipeResult,
+} from "@/recipes/recipes.schema"
+import { units } from "@/recipes/units"
+
+function errorMessage(error: DraftError): string {
+  switch (error) {
+    case "title_missing":
+      return m.recipe_edit_error_title_missing()
+    case "servings":
+      return m.recipe_edit_error_servings({ max: limits.servings })
+    case "duration":
+      return m.recipe_edit_error_duration()
+    case "quantity":
+      return m.recipe_edit_error_quantity()
+    case "quantity_missing":
+      return m.recipe_edit_error_quantity_missing()
+    case "name_missing":
+      return m.recipe_edit_error_name_missing()
+    case "step_text_missing":
+      return m.recipe_edit_error_step_text_missing()
+    case "temperature":
+      return m.recipe_edit_error_temperature({ max: limits.temperature })
+    case "step_duration":
+      return m.recipe_edit_error_step_duration()
+  }
+}
+
+const fieldId = (name: string) => `recipe-${name}`
+const errorId = (name: string) => `recipe-${name}-error`
+
+/** What links a control to its label and its error. */
+function control(name: string, errors: DraftErrors) {
+  const invalid = name in errors
+  return {
+    id: fieldId(name),
+    "aria-invalid": invalid || undefined,
+    "aria-describedby": invalid ? errorId(name) : undefined,
+  }
+}
+
+function ErrorText({ name, errors }: { name: string; errors: DraftErrors }) {
+  const error = errors[name]
+  if (!error) return null
+  return (
+    <p id={errorId(name)} className="text-sm text-destructive">
+      {errorMessage(error)}
+    </p>
+  )
+}
+
+function IconButton(props: React.ComponentProps<typeof Button>) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className="size-11 text-muted-foreground [&_svg]:size-5"
+      {...props}
+    />
+  )
+}
+
+type RowActions = {
+  isFirst: boolean
+  isLast: boolean
+  move: (offset: -1 | 1) => void
+  remove: () => void
+}
+
+/** Up and down rather than dragging: it works one-handed and by keyboard. */
+function MoveButtons({
+  name,
+  label,
+  isFirst,
+  isLast,
+  move,
+}: RowActions & { name: string; label: string }) {
+  return (
+    <>
+      <IconButton
+        id={fieldId(`${name}-up`)}
+        aria-label={m.recipe_edit_move_up({ row: label })}
+        disabled={isFirst}
+        onClick={() => move(-1)}
+      >
+        <ArrowUpIcon aria-hidden="true" />
+      </IconButton>
+      <IconButton
+        id={fieldId(`${name}-down`)}
+        aria-label={m.recipe_edit_move_down({ row: label })}
+        disabled={isLast}
+        onClick={() => move(1)}
+      >
+        <ArrowDownIcon aria-hidden="true" />
+      </IconButton>
+    </>
+  )
+}
+
+function RemoveButton({
+  label,
+  remove,
+}: Pick<RowActions, "remove"> & { label: string }) {
+  return (
+    <IconButton
+      aria-label={m.recipe_edit_remove({ row: label })}
+      onClick={remove}
+    >
+      <TrashIcon aria-hidden="true" />
+    </IconButton>
+  )
+}
+
+function IngredientRow({
+  row,
+  number,
+  errors,
+  change,
+  addNext,
+  ...actions
+}: RowActions & {
+  row: IngredientDraft
+  number: number
+  errors: DraftErrors
+  change: (changes: Partial<IngredientDraft>) => void
+  addNext: () => void
+}) {
+  const name = `ingredient-${row.key}`
+  const label = m.recipe_edit_ingredient({ number })
+  return (
+    <li className="rounded-2xl border border-border-soft bg-card p-3">
+      <fieldset className="flex min-w-0 flex-col gap-2">
+        <legend className="sr-only">{label}</legend>
+        <div className="flex items-end gap-1">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <FieldLabel
+              htmlFor={fieldId(`${name}-name`)}
+              className="text-xs text-muted-foreground"
+            >
+              {m.recipe_edit_ingredient_name_label()}
+            </FieldLabel>
+            <Input
+              {...control(`${name}-name`, errors)}
+              value={row.name}
+              maxLength={limits.ingredientName}
+              autoComplete="off"
+              enterKeyHint="next"
+              onChange={(event) => change({ name: event.target.value })}
+              onKeyDown={(event) => {
+                // Enter moves on to the next ingredient instead of saving.
+                if (event.key !== "Enter" || event.nativeEvent.isComposing) {
+                  return
+                }
+                event.preventDefault()
+                if (row.name.trim()) addNext()
+              }}
+            />
+          </div>
+          <RemoveButton label={label} remove={actions.remove} />
+        </div>
+        <ErrorText name={`${name}-name`} errors={errors} />
+        <div className="flex items-end gap-1">
+          <div className="flex w-20 shrink-0 flex-col gap-1">
+            <FieldLabel
+              htmlFor={fieldId(`${name}-quantity`)}
+              className="text-xs text-muted-foreground"
+            >
+              {m.recipe_edit_quantity_label()}
+            </FieldLabel>
+            {/* Not a number field: "1/2" and "1,5" are fine here. */}
+            <Input
+              {...control(`${name}-quantity`, errors)}
+              value={row.quantity}
+              maxLength={20}
+              autoComplete="off"
+              onChange={(event) => change({ quantity: event.target.value })}
+            />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <FieldLabel
+              htmlFor={fieldId(`${name}-unit`)}
+              className="text-xs text-muted-foreground"
+            >
+              {m.recipe_edit_unit_label()}
+            </FieldLabel>
+            <NativeSelect
+              id={fieldId(`${name}-unit`)}
+              className="w-full"
+              value={row.unit}
+              onChange={(event) =>
+                change({
+                  unit: units.find((unit) => unit === event.target.value) ?? "",
+                })
+              }
+            >
+              <NativeSelectOption value="">
+                {m.recipe_edit_unit_none()}
+              </NativeSelectOption>
+              {units.map((unit) => (
+                <NativeSelectOption key={unit} value={unit}>
+                  {unitLabel(unit)}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+          <MoveButtons name={name} label={label} {...actions} />
+        </div>
+        <ErrorText name={`${name}-quantity`} errors={errors} />
+      </fieldset>
+    </li>
+  )
+}
+
+function StepRow({
+  row,
+  number,
+  errors,
+  change,
+  appliancesId,
+  ...actions
+}: RowActions & {
+  row: StepDraft
+  number: number
+  errors: DraftErrors
+  change: (changes: Partial<StepDraft>) => void
+  appliancesId: string
+}) {
+  const name = `step-${row.key}`
+  const label = m.recipe_edit_step({ number })
+  const [opened, setOpen] = useState(() => hasSettings(row))
+  // An error must never stay hidden.
+  const open =
+    opened || `${name}-temperature` in errors || `${name}-duration` in errors
+  const settingsId = fieldId(`${name}-settings`)
+
+  const setting = (
+    key: "temperature" | "speed" | "program" | "appliance",
+    text: string,
+    props: React.ComponentProps<typeof Input>
+  ) => (
+    <div className="flex min-w-0 flex-col gap-1">
+      <FieldLabel
+        htmlFor={fieldId(`${name}-${key}`)}
+        className="text-xs text-muted-foreground"
+      >
+        {text}
+      </FieldLabel>
+      <Input
+        {...control(`${name}-${key}`, errors)}
+        value={row[key]}
+        autoComplete="off"
+        onChange={(event) => change({ [key]: event.target.value })}
+        {...props}
+      />
+      <ErrorText name={`${name}-${key}`} errors={errors} />
+    </div>
+  )
+
+  const time = (key: "minutes" | "seconds", text: string) => (
+    <div className="flex min-w-0 flex-col gap-1">
+      <FieldLabel
+        htmlFor={fieldId(`${name}-${key}`)}
+        className="text-xs text-muted-foreground"
+      >
+        {text}
+      </FieldLabel>
+      <Input
+        {...control(`${name}-duration`, errors)}
+        id={fieldId(`${name}-${key}`)}
+        value={row[key]}
+        inputMode="numeric"
+        maxLength={5}
+        autoComplete="off"
+        onChange={(event) => change({ [key]: event.target.value })}
+      />
+    </div>
+  )
+
+  return (
+    <li className="rounded-2xl border border-border-soft bg-card p-3">
+      <fieldset className="flex min-w-0 flex-col gap-2">
+        <legend className="sr-only">{label}</legend>
+        <div className="flex items-center">
+          <span aria-hidden="true" className="mr-auto font-semibold">
+            {label}
+          </span>
+          <MoveButtons name={name} label={label} {...actions} />
+          <RemoveButton label={label} remove={actions.remove} />
+        </div>
+        <Textarea
+          {...control(`${name}-text`, errors)}
+          aria-label={m.recipe_edit_step_text_label()}
+          placeholder={m.recipe_edit_step_text_label()}
+          value={row.text}
+          maxLength={limits.stepText}
+          className="min-h-24 px-3"
+          onChange={(event) => change({ text: event.target.value })}
+        />
+        <ErrorText name={`${name}-text`} errors={errors} />
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-11 justify-start self-start px-2 text-info-ink"
+          aria-expanded={open}
+          aria-controls={settingsId}
+          onClick={() => setOpen(!open)}
+        >
+          <CaretDownIcon
+            aria-hidden="true"
+            className={open ? "rotate-180" : undefined}
+          />
+          {m.recipe_step_settings()}
+        </Button>
+        <div id={settingsId} hidden={!open}>
+          <div className="grid grid-cols-2 gap-3 pb-1">
+            {setting("temperature", m.recipe_edit_temperature_label(), {
+              inputMode: "numeric",
+              maxLength: 3,
+            })}
+            {setting("speed", m.recipe_edit_speed_label(), {
+              maxLength: limits.speed,
+            })}
+            {time("minutes", m.recipe_edit_minutes_label())}
+            {time("seconds", m.recipe_edit_seconds_label())}
+            {`${name}-duration` in errors && (
+              <div className="col-span-2">
+                <ErrorText name={`${name}-duration`} errors={errors} />
+              </div>
+            )}
+            {setting("program", m.recipe_edit_program_label(), {
+              maxLength: limits.program,
+            })}
+            {setting("appliance", m.recipe_edit_step_appliance_label(), {
+              maxLength: limits.appliance,
+              list: appliancesId,
+            })}
+          </div>
+        </div>
+      </fieldset>
+    </li>
+  )
+}
+
+type Removed =
+  | { list: "ingredients"; index: number; row: IngredientDraft }
+  | { list: "steps"; index: number; row: StepDraft }
+
+function UndoRemoval({ text, undo }: { text: string; undo: () => void }) {
+  return (
+    <div className="flex items-center justify-between rounded-2xl bg-secondary pl-4 text-sm">
+      {text}
+      <Button
+        type="button"
+        variant="ghost"
+        className="h-11 px-4 font-semibold text-primary"
+        onClick={undo}
+      >
+        {m.recipe_edit_undo()}
+      </Button>
+    </div>
+  )
+}
+
+function moved<T>(rows: T[], index: number, offset: number): T[] {
+  const next = [...rows]
+  next.splice(index + offset, 0, ...next.splice(index, 1))
+  return next
+}
+
+/** Types in or edits a recipe. Nothing typed is ever lost by a failed save. */
+export function RecipeForm({
+  initial,
+  appliances,
+  save,
+  onSaved,
+}: {
+  initial: RecipeDraft
+  appliances: string[]
+  save: (recipe: RecipeInput) => Promise<SaveRecipeResult>
+  onSaved: (id: string) => Promise<void>
+}) {
+  const appliancesId = useId()
+  const [saved] = useState(initial)
+  const [draft, setDraft] = useState(initial)
+  const [removed, setRemoved] = useState<Removed | null>(null)
+  const [showErrors, setShowErrors] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const form = useRef<HTMLFormElement>(null)
+
+  // Once shown, errors go away as they are fixed.
+  const parsed = showErrors ? parseDraft(draft) : null
+  const errors = parsed && !parsed.ok ? parsed.errors : {}
+
+  useBlocker({
+    shouldBlockFn: () =>
+      !sameContent(saved, draft) && !window.confirm(m.recipe_edit_leave()),
+    enableBeforeUnload: () => !sameContent(saved, draft),
+  })
+
+  const focusNext = useRef<string | null>(null)
+  useEffect(() => {
+    if (!focusNext.current) return
+    document.getElementById(fieldId(focusNext.current))?.focus()
+    focusNext.current = null
+  })
+
+  const set = (changes: Partial<RecipeDraft>) =>
+    setDraft((current) => ({ ...current, ...changes }))
+
+  function changeIngredient(key: number, changes: Partial<IngredientDraft>) {
+    set({
+      ingredients: draft.ingredients.map((row) =>
+        row.key === key ? { ...row, ...changes } : row
+      ),
+    })
+  }
+
+  function changeStep(key: number, changes: Partial<StepDraft>) {
+    set({
+      steps: draft.steps.map((row) =>
+        row.key === key ? { ...row, ...changes } : row
+      ),
+    })
+  }
+
+  function addIngredient(index: number) {
+    const key = nextKey(draft.ingredients)
+    focusNext.current = `ingredient-${key}-name`
+    set({
+      ingredients: draft.ingredients.toSpliced(index, 0, emptyIngredient(key)),
+    })
+  }
+
+  function addStep() {
+    const key = nextKey(draft.steps)
+    focusNext.current = `step-${key}-text`
+    set({ steps: [...draft.steps, emptyStep(key)] })
+  }
+
+  function rowActions(
+    list: "ingredients" | "steps",
+    index: number
+  ): RowActions {
+    const rows = draft[list]
+    const name = `${list === "steps" ? "step" : "ingredient"}-${rows[index]?.key}`
+    return {
+      isFirst: index === 0,
+      isLast: index === rows.length - 1,
+      move: (offset) => {
+        // Keep the focus on the row, on a button that still works.
+        const target = index + offset
+        const atEdge = target === 0 || target === rows.length - 1
+        const down = atEdge ? target === 0 : offset === 1
+        focusNext.current = `${name}-${down ? "down" : "up"}`
+        setRemoved(null)
+        set(
+          list === "steps"
+            ? { steps: moved(draft.steps, index, offset) }
+            : { ingredients: moved(draft.ingredients, index, offset) }
+        )
+      },
+      remove: () => {
+        focusNext.current = `add-${list}`
+        if (list === "steps") {
+          const row = draft.steps[index]
+          if (!row) return
+          setRemoved(isBlankStep(row) ? null : { list, index, row })
+          set({ steps: draft.steps.toSpliced(index, 1) })
+        } else {
+          const row = draft.ingredients[index]
+          if (!row) return
+          setRemoved(isBlankIngredient(row) ? null : { list, index, row })
+          set({ ingredients: draft.ingredients.toSpliced(index, 1) })
+        }
+      },
+    }
+  }
+
+  function undoRemoval() {
+    if (!removed) return
+    // Another row may have taken its key since.
+    if (removed.list === "steps") {
+      const row = { ...removed.row, key: nextKey(draft.steps) }
+      focusNext.current = `step-${row.key}-text`
+      set({ steps: draft.steps.toSpliced(removed.index, 0, row) })
+    } else {
+      const row = { ...removed.row, key: nextKey(draft.ingredients) }
+      focusNext.current = `ingredient-${row.key}-name`
+      set({ ingredients: draft.ingredients.toSpliced(removed.index, 0, row) })
+    }
+    setRemoved(null)
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (saving) return
+    const result = parseDraft(draft)
+    if (!result.ok) {
+      setShowErrors(true)
+      setFailure(m.recipe_edit_error_fields())
+      // Once the errors are on screen, go to the first one.
+      requestAnimationFrame(() =>
+        form.current
+          ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+          ?.focus()
+      )
+      return
+    }
+    setFailure(null)
+    setSaving(true)
+    try {
+      const answer = await save(result.recipe)
+      if (answer.ok) {
+        await onSaved(answer.id)
+        return
+      }
+      setFailure(
+        answer.error === "CHANGED"
+          ? m.recipe_edit_error_changed()
+          : m.recipe_edit_error_deleted()
+      )
+    } catch {
+      setFailure(m.recipe_edit_error_failed())
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form
+      ref={form}
+      onSubmit={handleSubmit}
+      noValidate
+      // The bar at the bottom must not cover the field in focus.
+      className="flex flex-1 flex-col gap-8 [&_:is(input,select,textarea,button)]:scroll-mb-28"
+    >
+      <datalist id={appliancesId}>
+        {appliances.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+
+      <div className="flex flex-col gap-4">
+        <Field>
+          <FieldLabel htmlFor={fieldId("title")}>
+            {m.recipe_edit_name_label()}
+          </FieldLabel>
+          <Input
+            {...control("title", errors)}
+            value={draft.title}
+            maxLength={limits.title}
+            autoComplete="off"
+            required
+            onChange={(event) => set({ title: event.target.value })}
+          />
+          <ErrorText name="title" errors={errors} />
+        </Field>
+        <div className="grid grid-cols-2 items-start gap-3">
+          <Field>
+            <FieldLabel htmlFor={fieldId("servings")}>
+              {m.recipe_edit_servings_label()}
+            </FieldLabel>
+            <Input
+              {...control("servings", errors)}
+              value={draft.servings}
+              inputMode="numeric"
+              maxLength={3}
+              autoComplete="off"
+              required
+              onChange={(event) => set({ servings: event.target.value })}
+            />
+            <ErrorText name="servings" errors={errors} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={fieldId("duration")}>
+              {m.recipe_edit_duration_label()}
+            </FieldLabel>
+            <Input
+              {...control("duration", errors)}
+              value={draft.duration}
+              inputMode="numeric"
+              maxLength={5}
+              autoComplete="off"
+              onChange={(event) => set({ duration: event.target.value })}
+            />
+            <ErrorText name="duration" errors={errors} />
+          </Field>
+        </div>
+        <Field>
+          <FieldLabel htmlFor={fieldId("appliance")}>
+            {m.recipe_edit_appliance_label()}
+          </FieldLabel>
+          <Input
+            id={fieldId("appliance")}
+            aria-describedby={fieldId("appliance-hint")}
+            value={draft.appliance}
+            maxLength={limits.appliance}
+            list={appliancesId}
+            autoComplete="off"
+            onChange={(event) => set({ appliance: event.target.value })}
+          />
+          <FieldDescription id={fieldId("appliance-hint")}>
+            {m.recipe_edit_appliance_hint()}
+          </FieldDescription>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={fieldId("source")}>
+            {m.recipe_edit_source_label()}
+          </FieldLabel>
+          <Input
+            id={fieldId("source")}
+            aria-describedby={fieldId("source-hint")}
+            value={draft.source}
+            maxLength={limits.source}
+            autoComplete="off"
+            onChange={(event) => set({ source: event.target.value })}
+          />
+          <FieldDescription id={fieldId("source-hint")}>
+            {m.recipe_edit_source_hint()}
+          </FieldDescription>
+        </Field>
+      </div>
+
+      <section
+        aria-labelledby={fieldId("ingredients-title")}
+        className="flex flex-col gap-3"
+      >
+        <h2 id={fieldId("ingredients-title")} className="text-lg font-semibold">
+          {m.recipe_ingredients_title()}
+        </h2>
+        <ul className="flex flex-col gap-2">
+          {draft.ingredients.map((row, index) => (
+            <IngredientRow
+              key={row.key}
+              row={row}
+              number={index + 1}
+              errors={errors}
+              change={(changes) => changeIngredient(row.key, changes)}
+              addNext={() => addIngredient(index + 1)}
+              {...rowActions("ingredients", index)}
+            />
+          ))}
+        </ul>
+        <div aria-live="polite">
+          {removed?.list === "ingredients" && (
+            <UndoRemoval
+              text={m.recipe_edit_ingredient_removed()}
+              undo={undoRemoval}
+            />
+          )}
+        </div>
+        <Button
+          type="button"
+          id={fieldId("add-ingredients")}
+          variant="secondary"
+          className="h-11 bg-primary-soft text-primary"
+          onClick={() => addIngredient(draft.ingredients.length)}
+        >
+          <PlusIcon aria-hidden="true" />
+          {m.recipe_edit_add_ingredient()}
+        </Button>
+      </section>
+
+      <section
+        aria-labelledby={fieldId("steps-title")}
+        className="flex flex-col gap-3"
+      >
+        <h2 id={fieldId("steps-title")} className="text-lg font-semibold">
+          {m.recipe_steps_title()}
+        </h2>
+        <ol className="flex flex-col gap-2">
+          {draft.steps.map((row, index) => (
+            <StepRow
+              key={row.key}
+              row={row}
+              number={index + 1}
+              errors={errors}
+              change={(changes) => changeStep(row.key, changes)}
+              appliancesId={appliancesId}
+              {...rowActions("steps", index)}
+            />
+          ))}
+        </ol>
+        <div aria-live="polite">
+          {removed?.list === "steps" && (
+            <UndoRemoval
+              text={m.recipe_edit_step_removed()}
+              undo={undoRemoval}
+            />
+          )}
+        </div>
+        <Button
+          type="button"
+          id={fieldId("add-steps")}
+          variant="secondary"
+          className="h-11 bg-primary-soft text-primary"
+          onClick={addStep}
+        >
+          <PlusIcon aria-hidden="true" />
+          {m.recipe_edit_add_step()}
+        </Button>
+      </section>
+
+      <div className="sticky bottom-0 -mx-5 mt-auto flex flex-col gap-2 border-t border-border bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div aria-live="assertive">
+          {failure && <p className="text-sm text-destructive">{failure}</p>}
+        </div>
+        <Button
+          type="submit"
+          className="h-13 w-full text-base font-semibold"
+          disabled={saving}
+        >
+          {saving ? m.recipe_edit_saving() : m.recipe_edit_save()}
+        </Button>
+      </div>
+    </form>
+  )
+}

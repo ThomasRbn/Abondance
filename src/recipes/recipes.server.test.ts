@@ -1,6 +1,12 @@
+import { eq } from "drizzle-orm"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createDb } from "@/db/client"
-import { recipe, recipeIngredient, recipeStep } from "@/db/schema"
+import {
+  ingredientName,
+  recipe,
+  recipeIngredient,
+  recipeStep,
+} from "@/db/schema"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
 import { migrateDatabase } from "../../scripts/migrate"
 import { type RecipeInput, recipeInputSchema } from "./recipes.schema"
@@ -183,6 +189,49 @@ describe.skipIf(!testDatabaseUrl)("recipes", () => {
     }
     const titles = (await listRecipes(db(), "fr")).map((r) => r.title)
     expect(titles).toEqual(["Dal", "éclair", "flan 2", "Flan 10", "Zeste"])
+  })
+
+  it("lists what the search and the filters need, each name once", async () => {
+    await createRecipe(db(), {
+      ...soup,
+      ingredients: [
+        { name: "Courge", quantity: 1, unit: "kg" },
+        { name: "courges", quantity: 2, unit: null },
+        { name: "Sel", quantity: null, unit: null },
+        { name: "Courge", quantity: 3, unit: null },
+      ],
+    })
+    await createRecipe(db(), bare)
+    const [courge] = await db()
+      .select({ id: recipeIngredient.ingredientId })
+      .from(recipeIngredient)
+      .where(eq(recipeIngredient.name, "Courge"))
+    await db()
+      .insert(ingredientName)
+      .values({
+        key: "potimarron",
+        name: "Potimarron",
+        ingredientId: courge?.id ?? "",
+      })
+
+    const [first, second] = await listRecipes(db(), "fr")
+    expect(first).toMatchObject({
+      title: "Soupe de courge",
+      source: "Carnet de la maison",
+      appliances: ["Robot cuiseur", "Four"],
+    })
+    expect(first?.ingredientNames).toEqual([
+      "Courge",
+      "courges",
+      "Sel",
+      "Potimarron",
+    ])
+    expect(second).toMatchObject({
+      title: "Tartines",
+      source: null,
+      ingredientNames: [],
+      appliances: [],
+    })
   })
 
   it("suggests each appliance once, from recipes and steps", async () => {

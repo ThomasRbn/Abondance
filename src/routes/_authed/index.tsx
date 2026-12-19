@@ -1,8 +1,9 @@
-import { GearSixIcon, PlusIcon } from "@phosphor-icons/react"
+import { PlusIcon } from "@phosphor-icons/react"
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { cn } from "cn"
 import { useCallback } from "react"
+import { MainPage } from "@/components/main-page"
 import { PendingImports } from "@/components/pending-imports"
 import { RecipeList } from "@/components/recipe-list"
 import { RecipesToReview } from "@/components/recipes-to-review"
@@ -33,23 +34,7 @@ function RecipesPage() {
   const recipes = all.filter(({ status }) => status === "approved")
   const toReview = all.filter(({ status }) => status === "to_review")
   return (
-    <main className="mx-auto flex min-h-svh max-w-5xl flex-col gap-6 px-5 pt-5">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-[32px] font-bold tracking-[-0.02em]">
-          {m.recipes_title()}
-        </h1>
-        <Link
-          to="/settings"
-          aria-label={m.settings_title()}
-          className={cn(
-            buttonVariants({ variant: "ghost" }),
-            "size-11 [&_svg]:size-6"
-          )}
-        >
-          <GearSixIcon aria-hidden="true" className="size-6" />
-        </Link>
-      </div>
-
+    <MainPage title={m.recipes_title()}>
       {imports.length > 0 && (
         <PendingImports
           imports={imports}
@@ -71,7 +56,7 @@ function RecipesPage() {
         </div>
       )}
 
-      <div className="sticky bottom-0 -mx-5 mt-auto bg-background px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      <div className="sticky bottom-(--tabs) -mx-5 mt-auto bg-background px-5 pt-3 pb-3 md:bottom-0 md:pb-5">
         <Link
           to="/recipes/new"
           className={cn(
@@ -83,6 +68,6 @@ function RecipesPage() {
           {m.recipes_add()}
         </Link>
       </div>
-    </main>
+    </MainPage>
   )
 }

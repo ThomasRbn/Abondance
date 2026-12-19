@@ -128,4 +128,17 @@ describe("RecipeList", () => {
     expect(screen.queryByRole("combobox", { name: "Appareil" })).toBeNull()
     expect(screen.queryByRole("combobox", { name: "Source" })).toBeNull()
   })
+
+  it("gives the chosen recipe, and leaves the filters of the list alone", async () => {
+    const user = userEvent.setup()
+    const onPick = vi.fn()
+    const { unmount } = render(<RecipeList recipes={recipes} onPick={onPick} />)
+    await user.type(screen.getByRole("searchbox"), "pizz")
+    expect(titles()).toEqual([])
+    await user.click(screen.getByRole("button", { name: /Pizza/ }))
+    expect(onPick).toHaveBeenCalledExactlyOnceWith("Pizza")
+    unmount()
+    render(<RecipeList recipes={recipes} />)
+    expect(titles()).toEqual(["Flan", "Pizza", "Salade"])
+  })
 })

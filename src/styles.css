@@ -83,6 +83,8 @@
   --chart-4: oklch(0.532 0.157 131.589);
   --chart-5: oklch(0.453 0.124 130.933);
   --radius: 0.625rem;
+  /* The height of the tabs at the bottom of a phone. */
+  --tabs: calc(3.5rem + max(0.5rem, env(safe-area-inset-bottom)));
   --sidebar: oklch(0.985 0.001 106.423);
   --sidebar-foreground: oklch(0.147 0.004 49.25);
   --sidebar-primary: oklch(0.596 0.145 163.225);

@@ -13,6 +13,7 @@ import {
 import { useServerFn } from "@tanstack/react-start"
 import { cn } from "cn"
 import { useState } from "react"
+import { AddToWeek } from "@/components/add-to-week"
 import { DeleteRecipe } from "@/components/delete-recipe"
 import { BackLabel, backLinkClass } from "@/components/edit-page"
 import { FavoriteButton } from "@/components/favorite-button"
@@ -22,6 +23,7 @@ import { RecipeIngredients } from "@/components/recipe-ingredients"
 import { RecipePhoto, sendRecipePhoto } from "@/components/recipe-photo"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useFormatter } from "@/lib/use-formatter"
+import { addMealFn, removeMealFn } from "@/meals/meals.functions"
 import { m } from "@/paraglide/messages"
 import {
   formatDuration,
@@ -56,6 +58,8 @@ function RecipePage() {
   const format = useFormatter()
   const saveFavorite = useServerFn(setFavoriteFn)
   const removePhoto = useServerFn(removeRecipePhotoFn)
+  const plan = useServerFn(addMealFn)
+  const unplan = useServerFn(removeMealFn)
   const [favoriteFailed, setFavoriteFailed] = useState(false)
 
   async function refresh() {
@@ -115,6 +119,11 @@ function RecipePage() {
           {details.join(" · ")}
         </p>
         {recipe.source && <Source source={recipe.source} />}
+        <AddToWeek
+          key={`week-${recipe.id}`}
+          add={() => plan({ data: { recipeId: recipe.id, date: null } })}
+          remove={(id) => unplan({ data: { id } })}
+        />
         <RecipePhoto
           key={recipe.id}
           recipe={recipe}

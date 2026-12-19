@@ -1,10 +1,10 @@
-import { MinusIcon, PlusIcon } from "@phosphor-icons/react"
 import { useRef, useState } from "react"
+import { ServingsStepper } from "@/components/servings-stepper"
 import { Button } from "@/components/ui/button"
 import type { Formatter } from "@/lib/regional"
 import { m } from "@/paraglide/messages"
 import { formatQuantity, formatServings } from "@/recipes/format"
-import { limits, type Recipe } from "@/recipes/recipes.schema"
+import type { Recipe } from "@/recipes/recipes.schema"
 import { scaleAmount } from "@/recipes/scale"
 
 /** A recipe's ingredients, for as many people as needed. Nothing is saved. */
@@ -32,43 +32,11 @@ export function RecipeIngredients({
         </p>
       ) : (
         <>
-          {/* biome-ignore lint/a11y/useSemanticElements: not a form */}
-          <div
-            role="group"
-            aria-label={m.recipe_scale_label()}
-            className="flex items-center justify-between gap-2"
-          >
-            <Button
-              variant="outline"
-              className="size-11 aria-disabled:opacity-50"
-              aria-label={m.recipe_scale_less()}
-              disabled={servings <= 1}
-              focusableWhenDisabled
-              onClick={() => setServings((value) => Math.max(value - 1, 1))}
-            >
-              <MinusIcon aria-hidden="true" />
-            </Button>
-            <p
-              ref={count}
-              tabIndex={-1}
-              aria-live="polite"
-              className="text-[15px] font-semibold outline-none"
-            >
-              {formatServings(servings)}
-            </p>
-            <Button
-              variant="outline"
-              className="size-11 aria-disabled:opacity-50"
-              aria-label={m.recipe_scale_more()}
-              disabled={servings >= limits.servings}
-              focusableWhenDisabled
-              onClick={() =>
-                setServings((value) => Math.min(value + 1, limits.servings))
-              }
-            >
-              <PlusIcon aria-hidden="true" />
-            </Button>
-          </div>
+          <ServingsStepper
+            servings={servings}
+            onChange={setServings}
+            countRef={count}
+          />
           <ul className="divide-y divide-border-soft rounded-2xl border border-border-soft bg-card px-4">
             {recipe.ingredients.map((item, index) => (
               <li

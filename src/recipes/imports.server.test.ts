@@ -189,19 +189,23 @@ describe.skipIf(!testDatabaseUrl)("imports", () => {
   it("takes over an import that was cut off, but not forever", async () => {
     await choose("good")
     const id = await create()
-    const cut = (attempts: number) =>
-      db().update(recipeImport).set({ status: "reading", attempts })
-    await cut(4)
+    const cut = (id: string, attempts: number) =>
+      db()
+        .update(recipeImport)
+        .set({ status: "reading", attempts })
+        .where(eq(recipeImport.id, id))
+    await cut(id, 4)
     expect(await readNext()).toBe("read")
     expect(await readImport(db(), id)).toMatchObject({ status: "done" })
 
     const other = await create()
-    await cut(5)
+    await cut(other, 5)
     expect(await readNext()).toBeNull()
     expect(await readImport(db(), other)).toMatchObject({
       status: "failed",
       error: "FAILED",
     })
+    expect(await readImport(db(), id)).toMatchObject({ status: "done" })
     await expectStored(4)
   })
 

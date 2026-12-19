@@ -543,7 +543,10 @@ export function RecipeForm({
         })
       : {},
   }
-  const suspicious = Object.keys(problems.suspicions).length
+  // An error about the same field is shown instead.
+  const suspicious = Object.keys(problems.suspicions).filter(
+    (name) => !(name in problems.errors)
+  ).length
 
   // One after the other: some are right, and stay.
   const lastShown = useRef<HTMLElement | null>(null)

@@ -8,6 +8,7 @@ import {
 } from "@phosphor-icons/react"
 import { useBlocker } from "@tanstack/react-router"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { ReadingDifferences } from "@/components/reading-differences"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -16,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { ingredientKey } from "@/ingredients/key"
 import { knownKeys, similarIngredients } from "@/ingredients/similar"
 import { m } from "@/paraglide/messages"
+import { applyAll, applyDifference, compareDrafts } from "@/recipes/compare"
 import {
   type DraftError,
   type DraftErrors,
@@ -500,10 +502,19 @@ function moved<T>(rows: T[], index: number, offset: number): T[] {
   return next
 }
 
+/** A second reading of the pages, to compare with the form. */
+type Comparison = {
+  reading: RecipeDraft
+  model: string
+  toCheck: string[]
+  close: () => void
+}
+
 /** Types in or edits a recipe. Nothing typed is ever lost by a failed save. */
 export function RecipeForm({
   initial,
   review = null,
+  comparison = null,
   appliances,
   ingredients,
   save,
@@ -515,6 +526,7 @@ export function RecipeForm({
    * what the AI was not sure of.
    */
   review?: { toCheck: string[] } | null
+  comparison?: Comparison | null
   appliances: string[]
   /** Names already used, to suggest the same spelling. */
   ingredients: { name: string; synonyms: string[] }[]
@@ -526,6 +538,8 @@ export function RecipeForm({
   const [saved] = useState(initial)
   const [draft, setDraft] = useState(initial)
   const [removed, setRemoved] = useState<Removed | null>(null)
+  // Before something was taken from the second reading.
+  const [beforeTaking, setBeforeTaking] = useState<RecipeDraft | null>(null)
   const [showErrors, setShowErrors] = useState(false)
   const [saving, setSaving] = useState<"approve" | "save" | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
@@ -580,8 +594,18 @@ export function RecipeForm({
     focusNext.current = null
   })
 
-  const set = (changes: Partial<RecipeDraft>) =>
+  function set(changes: Partial<RecipeDraft>) {
+    // Undoing would also lose what was typed since.
+    setBeforeTaking(null)
     setDraft((current) => ({ ...current, ...changes }))
+  }
+
+  function take(next: RecipeDraft) {
+    // The place of a removed row could have moved.
+    setRemoved(null)
+    setBeforeTaking(draft)
+    setDraft(next)
+  }
 
   function changeIngredient(key: number, changes: Partial<IngredientDraft>) {
     set({
@@ -723,6 +747,31 @@ export function RecipeForm({
           <option key={name} value={name} />
         ))}
       </datalist>
+
+      {comparison && (
+        <ReadingDifferences
+          draft={draft}
+          differences={compareDrafts(
+            draft,
+            comparison.reading,
+            m.review_untitled()
+          )}
+          model={comparison.model}
+          toCheck={comparison.toCheck}
+          take={(difference) => take(applyDifference(draft, difference))}
+          takeAll={() =>
+            take(applyAll(draft, comparison.reading, m.review_untitled()))
+          }
+          undo={
+            beforeTaking &&
+            (() => {
+              setDraft(beforeTaking)
+              setBeforeTaking(null)
+            })
+          }
+          close={comparison.close}
+        />
+      )}
 
       <div className="flex flex-col gap-4">
         <Field>

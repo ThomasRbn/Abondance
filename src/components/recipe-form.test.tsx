@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { overwriteGetLocale } from "@/paraglide/runtime"
@@ -20,7 +26,8 @@ vi.mock("@tanstack/react-router", () => ({
 
 function setup(
   changes: Partial<RecipeDraft> = {},
-  review: { toCheck: string[] } | null = null
+  review: { toCheck: string[] } | null = null,
+  comparison: React.ComponentProps<typeof RecipeForm>["comparison"] = null
 ) {
   render(
     <RecipeForm
@@ -31,6 +38,7 @@ function setup(
         { name: "Ail", synonyms: ["Gousse d’ail"] },
       ]}
       review={review}
+      comparison={comparison}
       save={save}
       onSaved={onSaved}
     />
@@ -303,5 +311,104 @@ describe("RecipeForm", () => {
   it("highlights nothing outside a review", () => {
     setup({ ingredients: ingredients("Farine") })
     expect(document.querySelector("[data-suspicious]")).toBeNull()
+  })
+})
+
+describe("a second reading", () => {
+  const close = vi.fn()
+  const rows = (...items: [name: string, quantity: string][]) =>
+    ingredients(...items.map(([name]) => name)).map((row, index) => ({
+      ...row,
+      quantity: items[index]?.[1] ?? "",
+    }))
+  function compare(toCheck: string[] = []) {
+    close.mockReset()
+    return setup(
+      {
+        title: "Ma salade",
+        notes: "Sans sel",
+        ingredients: rows(["Farine", "2"], ["Ail", "1"]),
+      },
+      { toCheck: [] },
+      {
+        reading: {
+          ...emptyDraft(6),
+          title: "Salade",
+          ingredients: rows(["farine", "3"], ["Ail", "1"], ["Lait", "4"]),
+          steps: [],
+        },
+        model: "better-model",
+        toCheck,
+        close,
+      }
+    )
+  }
+  const section = () => screen.getByRole("region", { name: "Nouvelle lecture" })
+  const differences = () =>
+    within(section())
+      .queryAllByRole("listitem")
+      .map((row) => row.textContent)
+  const quantities = () =>
+    screen
+      .getAllByLabelText<HTMLInputElement>("Quantité")
+      .map((input) => input.value)
+
+  it("changes nothing on its own", async () => {
+    const user = compare(["Mot flou"])
+    expect(section().textContent).toContain("better-model")
+    expect(section().textContent).toContain("Mot flou")
+    // After the one it is not sure of.
+    expect(differences().slice(1)).toHaveLength(4)
+    expect(title().value).toBe("Ma salade")
+    expect(blocker.shouldBlockFn()).toBe(false)
+    await user.click(screen.getByRole("button", { name: "Approuver" }))
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ title: "Ma salade" })
+  })
+
+  it("takes one difference, then undoes it", async () => {
+    const user = compare()
+    await user.click(screen.getByRole("button", { name: "Reprendre : Farine" }))
+    expect(quantities()).toEqual(["3", "1"])
+    // The other corrections stay, and the next one is at hand.
+    expect(title().value).toBe("Ma salade")
+    expect(differences()).toHaveLength(3)
+    expect(document.activeElement?.textContent).toBe("Nouvelle lecture")
+    await user.click(within(section()).getByRole("button", { name: "Annuler" }))
+    expect(quantities()).toEqual(["2", "1"])
+    expect(differences()).toHaveLength(4)
+  })
+
+  it("compares with what is being typed", async () => {
+    const user = compare()
+    await user.clear(title())
+    await user.type(title(), "Salade")
+    expect(differences().join()).not.toContain("Ma salade")
+    expect(differences()).toHaveLength(3)
+  })
+
+  it("takes everything but what the reading does not have", async () => {
+    const user = compare()
+    await user.click(screen.getByRole("button", { name: "Tout reprendre" }))
+    expect(title().value).toBe("Salade")
+    expect(names()).toEqual(["Farine", "Ail", "Lait"])
+    expect(quantities()).toEqual(["3", "1", "4"])
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Notes").value).toBe(
+      "Sans sel"
+    )
+    expect(differences()).toEqual([])
+    expect(section().textContent).toContain("a lu la même chose")
+    // Typing after that can no longer be undone by accident.
+    await user.type(title(), " !")
+    expect(
+      within(section()).queryByRole("button", { name: "Annuler" })
+    ).toBeNull()
+  })
+
+  it("can be closed", async () => {
+    const user = compare()
+    await user.click(
+      screen.getByRole("button", { name: "Fermer la comparaison" })
+    )
+    expect(close).toHaveBeenCalledOnce()
   })
 })

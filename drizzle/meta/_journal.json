@@ -71,6 +71,13 @@
       "when": 1797705881123,
       "tag": "0009_import_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797707670730,
+      "tag": "0010_second_reading",
+      "breakpoints": true
     }
   ]
 }

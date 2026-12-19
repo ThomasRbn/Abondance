@@ -1,13 +1,17 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
+import { readingModels } from "@/ai/ai.server"
 import { requireCurrentSession } from "@/auth/session.server"
 import { getDb } from "@/db/index.server"
 import { getJobs } from "@/jobs/index.server"
+import { getLocale } from "@/paraglide/runtime"
 import { getStorage } from "@/photos/storage.server"
 import {
   deleteImport,
   listImports,
+  readAgain,
   readImport,
+  readSecondReading,
   retryImport,
 } from "./imports.server"
 
@@ -41,4 +45,28 @@ export const deleteImportFn = createServerFn({ method: "POST" })
     await requireCurrentSession()
     await deleteImport(getDb(), getStorage(), data.id)
     return { ok: true }
+  })
+
+export const getReadingModels = createServerFn({ method: "GET" }).handler(
+  async () => {
+    await requireCurrentSession()
+    return readingModels(getDb())
+  }
+)
+
+/** By the id of the recipe. */
+export const getSecondReading = createServerFn({ method: "GET" })
+  .validator(idSchema)
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    return readSecondReading(getDb(), data.id)
+  })
+
+/** By the id of the recipe. */
+export const readAgainFn = createServerFn({ method: "POST" })
+  .validator(idSchema.extend({ model: z.string().min(1).max(200) }))
+  .handler(async ({ data: { id, model } }) => {
+    await requireCurrentSession()
+    const { wake } = await getJobs()
+    return { ok: await readAgain(getDb(), id, model, getLocale(), wake) }
   })

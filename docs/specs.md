@@ -112,6 +112,7 @@ A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Co
 - Until someone approves it, it cannot be planned or exported, and its ingredients do not enter the catalog: a misread name must not stay there.
 - An ingredient that the catalog does not know is marked as new, with up to three known ones that it could be. The user chooses: nothing is replaced on its own.
 - Values that look misread are highlighted with a short reason, until they change: a missing quantity (except for salt and pepper), a measure that Abondance does not have, a word that cannot be read, and implausible values. Examples: more than 1 kg of one ingredient per person, more than 15 g of salt or spice per person, an oven at 6 °C. They never prevent approval: the page can be right.
+- The pages can be read again, by the fallback model or the main one. The recipe does not change: what the new reading says differently is listed, against the form as it is, corrections included. Each difference is taken by hand, or all at once, and can be undone. Approving drops the new reading.
 - Approving is final. The pages stay with the recipe, and are deleted with it.
 
 ### Finding a recipe

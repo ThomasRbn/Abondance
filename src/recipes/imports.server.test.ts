@@ -24,11 +24,20 @@ import {
   createImport,
   deleteImport,
   listImports,
+  readAgain,
   readImport,
   readNextImport,
+  readSecondReading,
   retryImport,
 } from "./imports.server"
-import { deleteRecipe, listRecipes, readRecipe } from "./recipes.server"
+import { recipeInputSchema } from "./recipes.schema"
+import {
+  createRecipe,
+  deleteRecipe,
+  listRecipes,
+  readRecipe,
+  updateRecipe,
+} from "./recipes.server"
 
 const missing = "00000000-0000-4000-8000-000000000000"
 
@@ -274,5 +283,128 @@ describe.skipIf(!testDatabaseUrl)("imports", () => {
     await deleteImport(db(), storage, id)
     await deleteImport(db(), storage, id)
     await expectStored(0)
+  })
+
+  describe("reading again", () => {
+    /** A recipe to check, that someone has already corrected. */
+    async function corrected() {
+      await choose("good")
+      const id = await create()
+      await readNext()
+      const recipeId = (await readImport(db(), id))?.recipeId ?? ""
+      const found = await readRecipe(db(), recipeId)
+      if (!found) throw new Error("no recipe")
+      await updateRecipe(db(), recipeId, found.version, {
+        ...recipeInputSchema.parse(found),
+        title: "Corrigée",
+      })
+      wake.mockClear()
+      return recipeId
+    }
+    const again = (recipeId: string, model = "wrong-unit") =>
+      readAgain(db(), recipeId, model, "fr", wake)
+    const second = (recipeId: string) => readSecondReading(db(), recipeId)
+
+    it("keeps what it finds apart from the recipe", async () => {
+      const recipeId = await corrected()
+      const before = await readRecipe(db(), recipeId)
+      expect(await second(recipeId)).toBeNull()
+      await choose("wrong-unit")
+      ai.requests.length = 0
+      expect(await again(recipeId)).toBe(true)
+      expect(wake).toHaveBeenCalledOnce()
+      expect(await second(recipeId)).toMatchObject({
+        status: "waiting",
+        model: "wrong-unit",
+        reading: null,
+      })
+      // It is not a new recipe.
+      expect(await listImports(db())).toEqual([])
+
+      expect(await readNext()).toBe("read")
+      const found = await second(recipeId)
+      expect(found).toMatchObject({ status: "done", error: null })
+      expect(found?.reading?.recipe.title).toBe("Salade de lentilles")
+      expect(found?.reading?.recipe.ingredients[2]).toMatchObject({
+        name: "huile",
+        unit: "cl",
+      })
+      expect(JSON.stringify(ai.requests)).toMatch(/webp.*webp/)
+      expect(await readRecipe(db(), recipeId)).toEqual(before)
+      expect(await listRecipes(db(), "fr")).toHaveLength(1)
+
+      // Closing the comparison leaves the recipe and its pages.
+      await deleteImport(db(), storage, found?.id ?? "")
+      expect(await second(recipeId)).toBeNull()
+      expect(await readRecipe(db(), recipeId)).toEqual(before)
+      await expectStored(2)
+    })
+
+    it("only reads once when asked twice, and again once done", async () => {
+      const recipeId = await corrected()
+      expect(
+        await Promise.all([again(recipeId, "good"), again(recipeId, "good")])
+      ).toEqual([true, true])
+      const first = await second(recipeId)
+      expect(await readNext()).toBe("read")
+      expect(await readNext()).toBeNull()
+      expect(await again(recipeId, "good")).toBe(true)
+      const next = await second(recipeId)
+      expect(next).toMatchObject({ status: "waiting", reading: null })
+      expect(next?.id).not.toBe(first?.id)
+    })
+
+    it("says why it failed, and tries again", async () => {
+      const recipeId = await corrected()
+      await choose("limited")
+      await again(recipeId, "limited")
+      expect(await readNext(5)).toBe("paused")
+      expect(await second(recipeId)).toMatchObject({
+        status: "waiting",
+        error: "RATE_LIMITED",
+        retryInMinutes: 5,
+      })
+      await choose("no-recipe")
+      const id = (await second(recipeId))?.id ?? ""
+      expect(await retryImport(db(), id, wake)).toBe(true)
+      expect(await readNext()).toBe("read")
+      expect(await second(recipeId)).toMatchObject({
+        status: "failed",
+        error: "NO_RECIPE",
+      })
+      await expectStored(2)
+    })
+
+    it("is only for a recipe to check that has pages", async () => {
+      const recipeId = await corrected()
+      const found = await readRecipe(db(), recipeId)
+      if (!found) throw new Error("no recipe")
+      const input = recipeInputSchema.parse(found)
+      const typed = await createRecipe(db(), input)
+      expect(await again(typed)).toBe(false)
+      expect(await again(missing)).toBe(false)
+
+      // Approving drops it, even while it is read.
+      await choose("slow")
+      await again(recipeId, "slow")
+      ai.requests.length = 0
+      const reading = readNext()
+      await vi.waitFor(() => expect(ai.requests).toHaveLength(1), 5000)
+      const { version } = found
+      await updateRecipe(db(), recipeId, version, input, { approve: true })
+      expect(await reading).toBe("read")
+      expect(await second(recipeId)).toBeNull()
+      expect(await again(recipeId)).toBe(false)
+      expect(wake).toHaveBeenCalledOnce()
+    })
+
+    it("goes away with the recipe", async () => {
+      const recipeId = await corrected()
+      await again(recipeId)
+      await deleteRecipe(db(), storage, recipeId)
+      expect(await second(recipeId)).toBeNull()
+      expect(await readNext()).toBeNull()
+      await expectStored(0)
+    })
   })
 })

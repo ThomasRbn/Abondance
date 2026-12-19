@@ -1,6 +1,5 @@
 import {
   limits,
-  type Recipe,
   type RecipeIngredient,
   type RecipeInput,
   type RecipeStep,
@@ -92,7 +91,10 @@ export function emptyDraft(servings: number): RecipeDraft {
 const asText = (value: string | number | null) =>
   value === null ? "" : String(value)
 
-export function draftOf(recipe: Recipe, decimalSeparator: string): RecipeDraft {
+export function draftOf(
+  recipe: RecipeInput,
+  decimalSeparator: string
+): RecipeDraft {
   return {
     title: recipe.title,
     servings: String(recipe.servings),

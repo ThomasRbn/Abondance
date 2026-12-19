@@ -1,8 +1,8 @@
-import { and, asc, eq, gte, inArray, ne, sql } from "drizzle-orm"
+import { and, asc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm"
 import type { AiError } from "@/ai/ai.schema"
 import { readRecipeFromPhotos } from "@/ai/ai.server"
 import type { Database, Transaction } from "@/db/client"
-import { importPage, photo, recipeImport } from "@/db/schema"
+import { importPage, photo, recipe, recipeImport } from "@/db/schema"
 import type { Outcome } from "@/jobs/jobs.server"
 import { createFormatter } from "@/lib/regional"
 import { baseLocale, isLocale, type Locale } from "@/paraglide/runtime"
@@ -14,9 +14,17 @@ import {
 } from "@/photos/photos.server"
 import type { Storage } from "@/photos/storage.server"
 import { readSettings } from "@/settings/settings.server"
-import type { ImportError, ImportState, PendingImport } from "./import-status"
+import type {
+  ImportError,
+  ImportState,
+  PendingImport,
+  SecondReading,
+} from "./import-status"
 import { isEmptyReading, recipeOfRead } from "./read-recipe"
-import { createRecipeToReview } from "./recipes.server"
+import {
+  createRecipeToReview,
+  pagesOf as pagesOfRecipe,
+} from "./recipes.server"
 
 type Wake = (tx: Transaction) => Promise<void>
 
@@ -79,7 +87,7 @@ export function listImports(db: Database): Promise<PendingImport[]> {
       importPage,
       and(eq(importPage.importId, recipeImport.id), eq(importPage.position, 0))
     )
-    .where(ne(recipeImport.status, "done"))
+    .where(and(ne(recipeImport.status, "done"), isNull(recipeImport.rereadOf)))
     .orderBy(asc(recipeImport.createdAt), asc(recipeImport.id))
 }
 
@@ -91,6 +99,59 @@ export async function readImport(
     .select({ ...stateFields, recipeId: recipeImport.recipeId })
     .from(recipeImport)
     .where(eq(recipeImport.id, id))
+  return row ?? null
+}
+
+/**
+ * Has the pages of a recipe read again, by one model. The recipe does not
+ * change: see readSecondReading. False when there is nothing to check anymore.
+ */
+export function readAgain(
+  db: Database,
+  recipeId: string,
+  model: string,
+  language: Locale,
+  wake: Wake
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    // One at a time: it could be approved, or read again by someone else.
+    const [found] = await tx
+      .select({ status: recipe.status })
+      .from(recipe)
+      .where(eq(recipe.id, recipeId))
+      .for("update")
+    if (found?.status !== "to_review") return false
+    if ((await pagesOfRecipe(tx, recipeId)).length === 0) return false
+    const [current] = await tx
+      .select({ status: recipeImport.status })
+      .from(recipeImport)
+      .where(eq(recipeImport.rereadOf, recipeId))
+    // Asked twice, by two people or in two tabs.
+    if (current?.status === "waiting" || current?.status === "reading") {
+      return true
+    }
+    await tx.delete(recipeImport).where(eq(recipeImport.rereadOf, recipeId))
+    await tx
+      .insert(recipeImport)
+      .values({ language, model, rereadOf: recipeId })
+    await wake(tx)
+    return true
+  })
+}
+
+export async function readSecondReading(
+  db: Database,
+  recipeId: string
+): Promise<SecondReading | null> {
+  const [row] = await db
+    .select({
+      id: recipeImport.id,
+      ...stateFields,
+      model: recipeImport.model,
+      reading: recipeImport.reading,
+    })
+    .from(recipeImport)
+    .where(eq(recipeImport.rereadOf, recipeId))
   return row ?? null
 }
 
@@ -117,7 +178,10 @@ export function retryImport(
   })
 }
 
-/** Gives up on an import, with its pages. Leaves its recipe, if it has one. */
+/**
+ * Gives up on an import, with its pages. Leaves its recipe, if it has one, and
+ * the one it was reading again.
+ */
 export async function deleteImport(
   db: Database,
   storage: Storage,
@@ -126,11 +190,11 @@ export async function deleteImport(
   const photoIds = await db.transaction(async (tx) => {
     // Waits for a recipe being saved: its pages are then no longer here.
     const [row] = await tx
-      .select({ status: recipeImport.status })
+      .select({ status: recipeImport.status, rereadOf: recipeImport.rereadOf })
       .from(recipeImport)
       .where(eq(recipeImport.id, id))
       .for("update")
-    if (!row || row.status === "done") return []
+    if (!row || (row.status === "done" && !row.rereadOf)) return []
     const pages = await pagesOf(tx, id)
     await tx.delete(recipeImport).where(eq(recipeImport.id, id))
     if (pages.length > 0) await tx.delete(photo).where(inArray(photo.id, pages))
@@ -148,7 +212,13 @@ async function pagesOf(db: Database | Transaction, importId: string) {
   return rows.map(({ photoId }) => photoId)
 }
 
-type Claimed = { id: string; language: string; attempts: number }
+type Claimed = {
+  id: string
+  language: string
+  attempts: number
+  rereadOf: string | null
+  model: string | null
+}
 
 /** Takes the next import to read. The queue runs one job at a time. */
 function claim(db: Database): Promise<Claimed | null> {
@@ -196,6 +266,8 @@ function claim(db: Database): Promise<Claimed | null> {
         id: recipeImport.id,
         language: recipeImport.language,
         attempts: recipeImport.attempts,
+        rereadOf: recipeImport.rereadOf,
+        model: recipeImport.model,
       })
     return claimed ?? null
   })
@@ -210,8 +282,8 @@ const isOurs = ({ id, attempts }: Claimed) =>
   )
 
 /**
- * Reads the next import and saves its recipe, for someone to check. Says
- * whether the queue should go on, pause, or stop until there is more.
+ * Reads the next import and saves its recipe, for someone to check, or what a
+ * second reading found. Says whether the queue should go on, pause, or stop until there is more.
  */
 export async function readNextImport(
   db: Database,
@@ -228,14 +300,18 @@ export async function readNextImport(
     return "read"
   }
 
-  const photoIds = await pagesOf(db, claimed.id)
+  const { rereadOf, model } = claimed
+  const photoIds = rereadOf
+    ? await pagesOfRecipe(db, rereadOf)
+    : await pagesOf(db, claimed.id)
+  if (photoIds.length === 0) return fail("FAILED")
   const pages = []
   for (const id of photoIds) {
     const data = await readPhoto(db, storage, id, "large")
     if (!data) return fail("FAILED")
     pages.push({ type: "image/webp", data })
   }
-  const result = await readRecipeFromPhotos(db, pages)
+  const result = await readRecipeFromPhotos(db, pages, model)
 
   if (!result.ok) {
     const isTemporary = temporary.has(result.error)
@@ -257,12 +333,19 @@ export async function readNextImport(
   const language = isLocale(claimed.language) ? claimed.language : baseLocale
   const settings = await readSettings(db)
   const { number } = createFormatter(language, settings)
-  const { recipe, toCheck } = recipeOfRead(
+  const reading = recipeOfRead(
     result.data,
     settings.defaultServings,
     (value) => number(value, { maximumFractionDigits: 3 }),
     language
   )
+  if (rereadOf) {
+    await db
+      .update(recipeImport)
+      .set({ status: "done", error: null, reading })
+      .where(isOurs(claimed))
+    return "read"
+  }
   await db.transaction(async (tx) => {
     const [ours] = await tx
       .select({ id: recipeImport.id })
@@ -270,7 +353,12 @@ export async function readNextImport(
       .where(isOurs(claimed))
       .for("update")
     if (!ours) return
-    const recipeId = await createRecipeToReview(tx, recipe, toCheck, photoIds)
+    const recipeId = await createRecipeToReview(
+      tx,
+      reading.recipe,
+      reading.toCheck,
+      photoIds
+    )
     // The pages now belong to the recipe.
     await tx.delete(importPage).where(eq(importPage.importId, claimed.id))
     await tx

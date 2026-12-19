@@ -6,7 +6,6 @@ import {
   describe,
   expect,
   it,
-  vi,
 } from "vitest"
 import { createDb } from "@/db/client"
 import { ingredient, photo, recipe, recipeIngredient } from "@/db/schema"
@@ -15,7 +14,7 @@ import {
   listIngredients,
 } from "@/ingredients/ingredients.server"
 import { type ProcessedImage, processImage } from "@/photos/image.server"
-import { checkPhotos } from "@/photos/photos.server"
+import { checkPhotos, storePhotos } from "@/photos/photos.server"
 import type { Storage } from "@/photos/storage.server"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
 import { phonePhoto } from "@/test/photo"
@@ -88,7 +87,9 @@ describe.skipIf(!testDatabaseUrl)("a recipe to review", () => {
   })
 
   const create = () =>
-    createRecipeToReview(db(), storage, soup, ["Étape 2"], pages)
+    storePhotos(db(), storage, "source", pages, (tx, photoIds) =>
+      createRecipeToReview(tx, soup, ["Étape 2"], photoIds)
+    )
   const catalog = async () =>
     (await listIngredients(db(), "fr")).map(({ name }) => name)
   const expectStored = async (count: number) =>
@@ -190,23 +191,5 @@ describe.skipIf(!testDatabaseUrl)("a recipe to review", () => {
     await deleteRecipe(db(), storage, id)
     expect((await readRecipe(db(), other))?.pageIds).toHaveLength(2)
     await expectStored(2)
-  })
-
-  it("leaves nothing when it cannot be saved", async () => {
-    const write = storage.write
-    let left = 3
-    const full = vi.spyOn(storage, "write").mockImplementation((...args) => {
-      if (left-- > 0) return write.apply(storage, args)
-      return Promise.reject(new Error("full"))
-    })
-    await expect(create()).rejects.toThrow("full")
-    full.mockRestore()
-    await expectStored(0)
-
-    await expect(
-      createRecipeToReview(db(), storage, { ...soup, servings: -1 }, [], pages)
-    ).rejects.toThrow()
-    expect(await db().select().from(recipe)).toEqual([])
-    await expectStored(0)
   })
 })

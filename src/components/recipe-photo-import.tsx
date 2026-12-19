@@ -11,11 +11,12 @@ import {
 } from "@phosphor-icons/react"
 import { cn } from "cn"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
-import { aiErrorMessage } from "@/components/ai-error"
+import { importErrorMessage } from "@/components/ai-error"
 import { Button } from "@/components/ui/button"
 import { m } from "@/paraglide/messages"
 import { maxPhotoBytes, photoTypes } from "@/photos/sizes"
 import {
+  cancelled,
   maxPages,
   PdfLocked,
   type PdfPages,
@@ -101,6 +102,7 @@ export function RecipePhotoImport({
   prepare,
   read,
   onRead,
+  onLeave,
 }: {
   pages: Page[]
   setPages: React.Dispatch<React.SetStateAction<Page[]>>
@@ -113,6 +115,8 @@ export function RecipePhotoImport({
   ) => Promise<ReadAnswer>
   /** Gets the recipe, saved and waiting to be checked. */
   onRead: (recipeId: string) => Promise<void>
+  /** Once the pages are sent: the reading goes on alone. */
+  onLeave: () => Promise<void>
 }) {
   const picker = useRef<HTMLInputElement>(null)
   const pdfPicker = useRef<HTMLInputElement>(null)
@@ -124,7 +128,7 @@ export function RecipePhotoImport({
   const busy = reading || opening
   const [failure, setFailure] = useState<string | null>(null)
 
-  // Leaving the page gives up on the reading, or on the PDF.
+  // Leaving the page gives up on the PDF or on sending, not on the reading.
   useEffect(() => () => request.current?.abort(), [])
 
   const free = maxPages - pages.length
@@ -212,9 +216,9 @@ export function RecipePhotoImport({
         controller.signal
       )
       if (controller.signal.aborted) return
-      if (!answer.ok) setFailure(aiErrorMessage(answer.error))
-      else if (!answer.recipeId) setFailure(m.photo_import_error_empty())
-      else await onRead(answer.recipeId)
+      if (answer.status === "done") await onRead(answer.recipeId)
+      else if (answer.status === "paused") await onLeave()
+      else setFailure(importErrorMessage(answer.error))
     } catch (error) {
       if (!controller.signal.aborted) setFailure(failureMessage(error))
     } finally {
@@ -393,13 +397,22 @@ export function RecipePhotoImport({
           </p>
         )}
         {step && <Steps step={step} total={pages.length} />}
+        {(step?.name === "wait" || step?.name === "read") && (
+          <Button
+            type="button"
+            className="h-13 w-full text-base font-semibold"
+            onClick={() => void onLeave()}
+          >
+            {m.import_background()}
+          </Button>
+        )}
         {reading ? (
           <Button
             type="button"
             variant="secondary"
             className="h-13 w-full text-base font-semibold"
             onClick={() => {
-              request.current?.abort()
+              request.current?.abort(cancelled)
               setStep(null)
             }}
           >
@@ -428,8 +441,8 @@ function stepLabel(step: Step, total: number): string {
       return m.photo_import_step_send()
     case "read":
       return m.photo_import_step_read()
-    case "retry":
-      return m.photo_import_step_retry()
+    case "wait":
+      return m.import_step_wait()
   }
 }
 
@@ -442,7 +455,7 @@ const Spinner = () => (
 
 /** The steps of a reading: those done, the current one, and those to come. */
 function Steps({ step, total }: { step: Step; total: number }) {
-  const current = { prepare: 0, send: 1, read: 2, retry: 2 }[step.name]
+  const current = { prepare: 0, send: 1, wait: 2, read: 2 }[step.name]
   const labels = [
     m.photo_import_step_prepare(),
     m.photo_import_step_send(),

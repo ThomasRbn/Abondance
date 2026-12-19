@@ -1,5 +1,6 @@
 import type { ReadRecipe } from "@/ai/convert"
 import { m } from "@/paraglide/messages"
+import type { Locale } from "@/paraglide/runtime"
 import { limits, type RecipeInput } from "./recipes.schema"
 
 /** At most as long as a recipe accepts, and without what cannot be stored. */
@@ -28,19 +29,23 @@ export const isEmptyReading = ({ title, ingredients, steps }: ReadRecipe) =>
 export function recipeOfRead(
   read: ReadRecipe,
   defaultServings: number,
-  formatNumber: (value: number) => string
+  formatNumber: (value: number) => string,
+  language: Locale
 ): { recipe: RecipeInput; toCheck: string[] } {
   const amountOf = (
     name: string,
     quantity: number | null,
     unit: string | null
   ) =>
-    m.photo_import_other_unit({
-      name,
-      amount: [quantity === null ? null : formatNumber(quantity), unit]
-        .filter(Boolean)
-        .join(" "),
-    })
+    m.photo_import_other_unit(
+      {
+        name,
+        amount: [quantity === null ? null : formatNumber(quantity), unit]
+          .filter(Boolean)
+          .join(" "),
+      },
+      { locale: language }
+    )
   // "Curry: 1 sachet". Recipes have no such unit, and it must not get lost.
   const otherUnits: string[] = []
   const refused: string[] = []
@@ -62,7 +67,7 @@ export function recipeOfRead(
   const title = cut(read.title, limits.title)
   return {
     recipe: {
-      title: title || m.review_untitled(),
+      title: title || m.review_untitled({}, { locale: language }),
       servings: count(read.servings, limits.servings) ?? defaultServings,
       duration: count(read.duration, limits.duration),
       appliance: optional(read.appliance, limits.appliance),
@@ -82,7 +87,7 @@ export function recipeOfRead(
         })),
     },
     toCheck: [
-      ...(title ? [] : [m.review_title_missing()]),
+      ...(title ? [] : [m.review_title_missing({}, { locale: language })]),
       ...otherUnits,
       ...refused,
       ...read.unreadable,

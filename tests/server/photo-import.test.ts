@@ -12,7 +12,9 @@ import { saveProvider, saveTask } from "@/ai/ai.server"
 import { createAuth } from "@/auth/auth.server"
 import { setupFirstAccount } from "@/auth/auth.service"
 import { createDb } from "@/db/client"
-import { ingredient, photo, recipe } from "@/db/schema"
+import { ingredient, photo, recipe, recipeImport } from "@/db/schema"
+import type { ImportState } from "@/recipes/import-status"
+import { readImport } from "@/recipes/imports.server"
 import { readRecipe } from "@/recipes/recipes.server"
 import { fakeAiKey, startFakeAi } from "@/test/ai"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
@@ -30,6 +32,7 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
   let ai: Awaited<ReturnType<typeof startFakeAi>>
   let cookie = ""
   let cleanup = async () => {}
+  let start: () => Promise<RunningServer>
 
   beforeAll(async () => {
     vi.stubEnv("AUTH_SECRET", AUTH_SECRET)
@@ -49,11 +52,13 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
     ai = await startFakeAi()
     const folder = await localSettings()
     cleanup = folder.cleanup
-    server = await startServer({
-      DATABASE_URL: database.url,
-      AUTH_SECRET,
-      ...folder.settings,
-    })
+    start = () =>
+      startServer({
+        DATABASE_URL: database.url,
+        AUTH_SECRET,
+        ...folder.settings,
+      })
+    server = await start()
   })
   afterAll(async () => {
     vi.unstubAllEnvs()
@@ -65,6 +70,11 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
   })
   beforeEach(async () => {
     ai.requests.length = 0
+    // A pause would outlive its test.
+    await connection.db.execute(
+      "delete from pgboss.job where state = 'created'"
+    )
+    await connection.db.delete(recipeImport)
     await connection.db.delete(recipe)
     await connection.db.delete(photo)
   })
@@ -87,11 +97,26 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
     })
   }
 
-  const readLines = async (response: Response) =>
-    (await response.text())
-      .trimEnd()
-      .split("\n")
-      .map((line) => JSON.parse(line))
+  const sendOne = async () => {
+    const response = await send([await phonePhoto()])
+    expect(response.status).toBe(201)
+    const { id }: { id: string } = await response.json()
+    return id
+  }
+  /** Waits for an import to be in this state. */
+  const reach = (
+    id: string,
+    expected: Partial<ImportState>,
+    timeout = 10_000
+  ) =>
+    vi.waitFor(
+      async () => {
+        const state = await readImport(connection.db, id)
+        expect(state).toMatchObject(expected)
+        return state
+      },
+      { timeout, interval: 100 }
+    )
 
   async function choose(model: string, fallbackModel: string | null) {
     const { db } = connection
@@ -108,12 +133,10 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
     })
   }
 
-  it("says so when no AI is chosen", async () => {
-    const response = await send([await phonePhoto()])
-    expect(response.status).toBe(200)
-    expect(await readLines(response)).toEqual([
-      { answer: { ok: false, error: "NOT_CONFIGURED", detail: null } },
-    ])
+  it("keeps the pages when no AI is chosen", async () => {
+    const id = await sendOne()
+    await reach(id, { status: "failed", error: "NOT_CONFIGURED" })
+    expect(await connection.db.select().from(photo)).toHaveLength(1)
   })
 
   it("makes one recipe of two pages, without their location", async () => {
@@ -124,12 +147,8 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
       await phonePhoto({ width: 300, height: 500 }),
     ])
     expect(response.headers.get("cache-control")).toBe("no-store")
-    const lines = await readLines(response)
-    expect(lines).toEqual([
-      { step: "read" },
-      { answer: { ok: true, recipeId: expect.any(String) } },
-    ])
-    expect(JSON.stringify(lines)).not.toContain(fakeAiKey)
+    const { id } = await response.json()
+    const state = await reach(id, { status: "done" })
 
     expect(ai.requests).toHaveLength(1)
     const sent = [
@@ -148,7 +167,7 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
       [300, 500],
     ])
     // Kept with its pages, for someone to check.
-    const saved = await readRecipe(db, lines[1].answer.recipeId)
+    const saved = await readRecipe(db, state?.recipeId ?? "")
     expect(saved).toMatchObject({
       title: "Salade de lentilles",
       status: "to_review",
@@ -165,39 +184,51 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
     expect(await db.select().from(ingredient)).toEqual([])
   })
 
-  it("says when it tries the fallback model", async () => {
+  it("reads with the fallback model", async () => {
     await choose("broken", "good")
-    expect(await readLines(await send([await phonePhoto()]))).toMatchObject([
-      { step: "read" },
-      { step: "retry" },
-      { answer: { ok: true, recipeId: expect.any(String) } },
+    await reach(await sendOne(), { status: "done" })
+    expect(ai.requests.map(({ body }) => body.model)).toEqual([
+      "broken",
+      "good",
     ])
   })
 
-  it("sends the step without waiting for the answer", async () => {
-    await choose("silent", null)
-    const response = await send([await phonePhoto()])
-    const reader = response.body?.getReader()
-    const { value } = (await reader?.read()) ?? {}
-    expect(new TextDecoder().decode(value)).toBe('{"step":"read"}\n')
-    // Sent after the step: it would otherwise arrive during the next test.
-    await vi.waitFor(() => expect(ai.requests).toHaveLength(1), 5000)
-    await reader?.cancel()
-  })
+  it.each([
+    ["is updated", "SIGTERM"],
+    ["crashes", "SIGKILL"],
+  ] as const)(
+    "goes on with every import when the server %s",
+    async (_, signal) => {
+      await choose("silent", null)
+      const ids = [await sendOne(), await sendOne()]
+      await vi.waitFor(() => expect(ai.requests).toHaveLength(1), 5000)
+      await server.stop(signal)
+      await choose("good", null)
+      server = await start()
+      for (const id of ids) await reach(id, { status: "done" }, 100_000)
+      // No page was lost, and none was read into two recipes.
+      expect(await connection.db.select().from(recipe)).toHaveLength(2)
+      expect(await connection.db.select().from(photo)).toHaveLength(2)
+    },
+    120_000
+  )
 
-  it("saves nothing once the reading is cancelled", async () => {
-    const { db } = connection
-    await choose("slow", null)
-    const response = await send([await phonePhoto()])
-    const reader = response.body?.getReader()
-    await reader?.read()
-    await vi.waitFor(() => expect(ai.requests).toHaveLength(1), 5000)
-    await reader?.cancel()
-    // Asked later and as slow: the first one is over when this one is saved.
-    const lines = await readLines(await send([await phonePhoto()]))
-    const saved = await db.select({ id: recipe.id }).from(recipe)
-    expect(saved).toEqual([{ id: lines.at(-1).answer.recipeId }])
-    expect(await db.select().from(photo)).toHaveLength(1)
+  it("pauses the whole queue at a limit", async () => {
+    await choose("limited", null)
+    const first = await sendOne()
+    await reach(first, {
+      status: "waiting",
+      error: "RATE_LIMITED",
+      retryInMinutes: 1,
+    })
+    const second = await sendOne()
+    // Longer than it takes to look for work.
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+    expect(ai.requests).toHaveLength(1)
+    expect(await readImport(connection.db, second)).toMatchObject({
+      status: "waiting",
+      error: null,
+    })
   })
 
   it("refuses anything but one to six photos", async () => {

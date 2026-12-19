@@ -31,14 +31,14 @@ async function removeAi(page: Page) {
 }
 
 /** Adds the fake AI, from the settings page. */
-async function addAi(page: Page) {
+async function addAi(page: Page, model = "good") {
   await page.getByRole("button", { name: "Ajouter un service" }).click()
   await page.getByLabel("Adresse").fill(ai.url)
   await page.getByLabel("Clé API").fill(fakeAiKey)
   await page.getByRole("button", { name: "Enregistrer le service" }).click()
   const task = page.getByRole("form", { name: "Lire une recette en photo" })
   await task.getByLabel("Service").selectOption({ label: "Google Gemini" })
-  await task.getByLabel("Modèle", { exact: true }).fill("good")
+  await task.getByLabel("Modèle", { exact: true }).fill(model)
   await task.getByLabel("Modèle de secours (facultatif)").fill("")
   await task.getByRole("button", { name: "Enregistrer" }).click()
   await expect(task.getByText("Enregistré", { exact: true })).toBeVisible()
@@ -176,6 +176,61 @@ test("imports a recipe from two photos", async ({ page }, testInfo) => {
 
   await removeAi(page)
   expect(errors).toEqual([])
+})
+
+test("reads in the background, and tries again", async ({ page }) => {
+  await signInAsDefault(page)
+  await removeAi(page)
+  await addAi(page, "slow")
+  const send = async () => {
+    await page.goto("/recipes/import")
+    await page.waitForLoadState("networkidle")
+    await page.getByLabel("Choisir les photos de la recette").setInputFiles({
+      name: "1.jpg",
+      mimeType: "image/jpeg",
+      buffer: await phonePhoto(),
+    })
+    await page.getByRole("button", { name: "Lire la recette" }).click()
+  }
+  const imports = page.getByRole("region", {
+    name: "Recettes en cours de lecture",
+  })
+  const toReview = page
+    .getByRole("region", { name: "Recettes à vérifier" })
+    .getByRole("link", { name: "Salade de lentilles" })
+
+  await page.goto("/")
+  const before = await toReview.count()
+  await send()
+  await page.getByRole("button", { name: "Continuer en arrière-plan" }).click()
+  await expect(page).toHaveURL(/\/$/)
+  // The page follows by itself.
+  await expect(toReview).toHaveCount(before + 1, { timeout: 15_000 })
+  await expect(imports).toHaveCount(0)
+
+  // At a limit, the queue waits, and goes on when asked.
+  await removeAi(page)
+  await addAi(page, "limited")
+  await send()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(imports.getByText(/Nouvel essai dans/)).toBeVisible()
+  await removeAi(page)
+  await addAi(page)
+  await page.goto("/")
+  await page.waitForLoadState("networkidle")
+  await imports.getByRole("button", { name: /^Réessayer/ }).click()
+  await expect(toReview).toHaveCount(before + 2, { timeout: 15_000 })
+
+  for (let left = before + 2; left > before; left--) {
+    await toReview.first().click()
+    await page.getByRole("button", { name: "Supprimer la recette" }).click()
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Supprimer" })
+      .click()
+    await expect(toReview).toHaveCount(left - 1)
+  }
+  await removeAi(page)
 })
 
 test("reads the pages of a PDF", async ({ page }) => {

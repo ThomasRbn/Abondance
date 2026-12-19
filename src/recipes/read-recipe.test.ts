@@ -5,15 +5,19 @@ import { sampleRecipe } from "@/test/ai"
 import { isEmptyReading, recipeOfRead } from "./read-recipe"
 import { recipeInputSchema } from "./recipes.schema"
 
-beforeEach(() => overwriteGetLocale(() => "en"))
+// The language given counts, not that of the process.
+beforeEach(() => overwriteGetLocale(() => "fr"))
 
 const sample = convertRecipe(sampleRecipe)
 const [ingredient] = sample.ingredients
 const [step] = sample.steps
 if (!ingredient || !step) throw new Error("empty sample")
 const from = (changes: Partial<ReadRecipe>) =>
-  recipeOfRead({ ...sample, ...changes }, 4, (value) =>
-    String(value).replace(".", ",")
+  recipeOfRead(
+    { ...sample, ...changes },
+    4,
+    (value) => String(value).replace(".", ","),
+    "en"
   )
 
 describe("recipeOfRead", () => {

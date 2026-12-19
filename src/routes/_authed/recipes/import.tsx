@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router"
-import { createClientOnlyFn } from "@tanstack/react-start"
+import { createClientOnlyFn, useServerFn } from "@tanstack/react-start"
 import { cn } from "cn"
 import { useEffect, useRef, useState } from "react"
 import { getAiSettings } from "@/ai/ai.functions"
@@ -7,6 +7,7 @@ import { BackLabel, backLinkClass, EditPage } from "@/components/edit-page"
 import { type Page, RecipePhotoImport } from "@/components/recipe-photo-import"
 import { buttonVariants } from "@/components/ui/button"
 import { m } from "@/paraglide/messages"
+import { deleteImportFn, getImport } from "@/recipes/imports.functions"
 import { preparePage, readPages } from "@/recipes/photo-import"
 
 export const Route = createFileRoute("/_authed/recipes/import")({
@@ -32,6 +33,8 @@ const openPdf = createClientOnlyFn(
 function ImportPage() {
   const { configured } = Route.useLoaderData()
   const router = useRouter()
+  const follow = useServerFn(getImport)
+  const remove = useServerFn(deleteImportFn)
   const [pages, setPages] = useState<Page[]>([])
 
   // Frees the photos, which the browser would otherwise keep in memory.
@@ -59,7 +62,16 @@ function ImportPage() {
           setPages={setPages}
           openPdf={openPdf}
           prepare={preparePage}
-          read={readPages}
+          read={(sent, onStep, signal) =>
+            readPages(sent, onStep, signal, {
+              get: (id) => follow({ data: { id } }),
+              remove: (id) => remove({ data: { id } }),
+            })
+          }
+          onLeave={async () => {
+            router.clearCache()
+            await router.navigate({ to: "/", replace: true })
+          }}
           onRead={async (recipeId) => {
             // Pages seen earlier would show the recipes as they were.
             router.clearCache()

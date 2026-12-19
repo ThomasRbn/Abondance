@@ -17,6 +17,8 @@ const base: RecipeSummary = {
   duration: 60,
   appliance: "Four",
   source: "Carnet bleu, page 12",
+  favorite: true,
+  photoId: null,
   ingredientNames: ["Poulet fermier", "Citron", "Œufs"],
   appliances: ["Four", "Robot cuiseur"],
 }
@@ -73,12 +75,19 @@ describe("matchesFilters", () => {
     ).toBe(true)
   })
 
+  it("keeps only favorites when asked", () => {
+    expect(passes({ favorite: true })).toBe(true)
+    expect(passes({ favorite: true }, { favorite: false })).toBe(false)
+    expect(passes({}, { favorite: false })).toBe(true)
+  })
+
   it("needs every filter to match", () => {
     const all = {
       search: "citron",
       maxDuration: 60,
       appliance: "four",
       source: "carnet bleu",
+      favorite: true,
     }
     expect(passes(all)).toBe(true)
     for (const wrong of [
@@ -103,6 +112,7 @@ describe("isFiltering", () => {
     { maxDuration: 15 },
     { appliance: "four" },
     { source: "carnet" },
+    { favorite: true },
   ])("notices %j", (filters) => {
     expect(isFiltering({ ...noFilters, ...filters })).toBe(true)
   })

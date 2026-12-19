@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test"
+import { phonePhoto } from "../../src/test/photo"
 import { signInAsDefault } from "./auth-helper"
 
 function watchErrors(page: Page) {
@@ -193,6 +194,92 @@ test("finds a recipe with a search and filters, and keeps them", async ({
     )
   ).toBeLessThanOrEqual(0)
   expect(errors).toEqual([])
+})
+
+test("adds a photo, notes and a favorite, then removes them", async ({
+  page,
+}, testInfo) => {
+  const errors = watchErrors(page)
+  const title = `Flan ${testInfo.project.name}`
+  const address = await createRecipe(page, title)
+
+  const photo = page.getByRole("img", { name: /^Photo du plat/ })
+  const picker = page.getByLabel("Choisir une photo du plat")
+  const shown = () =>
+    photo.evaluate((image: HTMLImageElement) => image.naturalWidth)
+  await picker.setInputFiles({
+    name: "plat.jpg",
+    mimeType: "image/jpeg",
+    buffer: await phonePhoto(),
+  })
+  await expect(photo).toBeVisible()
+  await expect.poll(shown).toBeGreaterThan(0)
+  const first = await photo.getAttribute("src")
+
+  await page.getByRole("button", { name: "Favori" }).click()
+  await expect(page.getByRole("button", { name: "Favori" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
+  await expect(
+    page.getByRole("button", { name: "Favori" })
+  ).not.toHaveAttribute("aria-disabled", "true")
+  await page.getByRole("link", { name: "Modifier" }).click()
+  await page.getByLabel("Notes").fill("Moins de sucre.\n<b>Parfait</b>")
+  await save(page)
+  await expect(page.getByRole("region", { name: "Notes" })).toContainText(
+    "<b>Parfait</b>"
+  )
+  // Saving the recipe kept the photo and the favorite.
+  await page.reload()
+  await page.waitForLoadState("networkidle")
+  await expect(photo).toHaveAttribute("src", first ?? "")
+  await expect(page.getByRole("button", { name: "Favori" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
+
+  await page.getByRole("link", { name: "Recettes" }).click()
+  await page.getByRole("button", { name: "Favoris" }).click()
+  const card = page.getByRole("link", { name: title })
+  await expect(card.getByRole("img", { name: "Favori" })).toBeVisible()
+  await expect
+    .poll(() =>
+      card
+        .locator('img[src$="/small"]')
+        .evaluate((image: HTMLImageElement) => image.naturalWidth)
+    )
+    .toBeGreaterThan(0)
+  await page.getByRole("button", { name: "Tout effacer" }).click()
+  await card.click()
+  await expect(heading(page)).toHaveText(title)
+  await page.waitForLoadState("networkidle")
+
+  // A refused file says why, and keeps the photo.
+  expect(errors).toEqual([])
+  await picker.setInputFiles({
+    name: "plat.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from("not a photo"),
+  })
+  await expect(page.getByText(/n’est pas une photo lisible/)).toBeVisible()
+  await expect(photo).toBeVisible()
+
+  page.once("dialog", (dialog) => dialog.accept())
+  await page.getByRole("button", { name: "Retirer la photo" }).click()
+  await expect(photo).toBeHidden()
+  await expect(
+    page.getByRole("button", { name: "Ajouter une photo" })
+  ).toBeVisible()
+  const answer = await page.request.get(first ?? "")
+  expect(answer.status()).toBe(404)
+
+  await open(page, address)
+  await page.getByRole("button", { name: "Favori" }).click()
+  await expect(page.getByRole("button", { name: "Favori" })).toHaveAttribute(
+    "aria-pressed",
+    "false"
+  )
 })
 
 test("does not overwrite someone else's change", async ({ page, context }) => {

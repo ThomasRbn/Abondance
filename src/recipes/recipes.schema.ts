@@ -8,6 +8,7 @@ export const limits = {
   duration: 7 * 24 * 60,
   appliance: 100,
   source: 1000,
+  notes: 5000,
   ingredients: 200,
   ingredientName: 200,
   quantity: 100_000,
@@ -37,6 +38,7 @@ export const recipeInputSchema = z.object({
   duration: count(limits.duration).nullable(),
   appliance: text(limits.appliance).nullable(),
   source: text(limits.source).nullable(),
+  notes: text(limits.notes).nullable(),
   ingredients: z
     .array(
       z
@@ -77,17 +79,26 @@ export const updateRecipeSchema = z.object({
   recipe: recipeInputSchema,
 })
 
-export type Recipe = RecipeInput & { id: string; version: number }
+/** Changed on their own, without editing the recipe. */
+type RecipeExtras = {
+  favorite: boolean
+  /** A photo of the dish. */
+  photoId: string | null
+}
+
+export type Recipe = RecipeInput &
+  RecipeExtras & { id: string; version: number }
 
 export type RecipeSummary = Pick<
   Recipe,
   "id" | "title" | "servings" | "duration" | "appliance" | "source"
-> & {
-  /** To search: as written in the recipe, then every name in the catalog. */
-  ingredientNames: string[]
-  /** The recipe's own, then those of its steps. */
-  appliances: string[]
-}
+> &
+  RecipeExtras & {
+    /** To search: as written in the recipe, then every name in the catalog. */
+    ingredientNames: string[]
+    /** The recipe's own, then those of its steps. */
+    appliances: string[]
+  }
 
 export type SaveRecipeResult =
   | { ok: true; id: string }

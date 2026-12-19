@@ -7,6 +7,7 @@ import { setupFirstAccount } from "@/auth/auth.service"
 import { createDb } from "@/db/client"
 import { deletePhoto, savePhoto } from "@/photos/photos.server"
 import type { Storage } from "@/photos/storage.server"
+import { createRecipe, readRecipe } from "@/recipes/recipes.server"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
 import { phonePhoto } from "@/test/photo"
 import { localSettings, openStorage, storageKinds } from "@/test/storage"
@@ -15,6 +16,17 @@ import { eventually, type RunningServer, startServer } from "./harness"
 
 const AUTH_SECRET = "p".repeat(40)
 const missing = "00000000-0000-4000-8000-000000000000"
+
+const dish = {
+  title: "Gratin",
+  servings: 2,
+  duration: null,
+  appliance: null,
+  source: null,
+  notes: null,
+  ingredients: [],
+  steps: [],
+}
 
 describe.each(storageKinds)(
   "serving photos from a $kind",
@@ -134,6 +146,61 @@ describe.each(storageKinds)(
       expect((await get(`${deleted}/small`)).status).toBe(200)
       await deletePhoto(connection.db, storage, deleted)
       expect((await get(`${deleted}/small`)).status).toBe(404)
+    })
+
+    const upload = (
+      recipeId: string,
+      body: BodyInit,
+      headers: Record<string, string> = {}
+    ) =>
+      fetch(new URL(`/api/recipes/${recipeId}/photo`, server.url), {
+        method: "POST",
+        headers: {
+          cookie,
+          "content-type": "application/octet-stream",
+          ...headers,
+        },
+        body,
+      })
+
+    test("receives a recipe's photo, then another in its place", async () => {
+      const recipeId = await createRecipe(connection.db, dish)
+      const photoOf = async () =>
+        (await readRecipe(connection.db, recipeId))?.photoId
+      const data = new Uint8Array(await phonePhoto())
+      expect((await upload(recipeId, data)).status).toBe(204)
+      const first = await photoOf()
+      expect((await get(`${first}/small`)).status).toBe(200)
+      expect((await upload(recipeId, data)).status).toBe(204)
+      const second = await photoOf()
+      expect(second).not.toBe(first)
+      expect((await get(`${first}/small`)).status).toBe(404)
+      expect((await get(`${second}/small`)).status).toBe(200)
+      expect(await storage.list(`photos/${first}`)).toEqual([])
+    })
+
+    test("refuses a photo it should not store, and keeps the former", async () => {
+      const recipeId = await createRecipe(connection.db, dish)
+      const data = new Uint8Array(await phonePhoto())
+      expect((await upload(recipeId, data)).status).toBe(204)
+      const before = await readRecipe(connection.db, recipeId)
+
+      const refused = async (status: number, response: Promise<Response>) => {
+        const { status: actual, headers } = await response
+        expect(actual).toBe(status)
+        expect(headers.get("cache-control")).toBe("no-store")
+      }
+      await refused(401, upload(recipeId, data, { cookie: "" }))
+      // What a form on another site could send.
+      await refused(
+        415,
+        upload(recipeId, data, { "content-type": "text/plain" })
+      )
+      await refused(422, upload(recipeId, "not a photo"))
+      await refused(422, upload(recipeId, new Uint8Array()))
+      await refused(404, upload(missing, data))
+      await refused(404, upload("nonsense", data))
+      expect(await readRecipe(connection.db, recipeId)).toEqual(before)
     })
 
     test("reports photos without their files when it starts", async () => {

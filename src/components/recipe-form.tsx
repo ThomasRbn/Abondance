@@ -748,6 +748,26 @@ export function RecipeForm({
         </Button>
       </section>
 
+      <Field>
+        <FieldLabel
+          htmlFor={fieldId("notes")}
+          className="text-lg font-semibold"
+        >
+          {m.recipe_notes_title()}
+        </FieldLabel>
+        <Textarea
+          id={fieldId("notes")}
+          aria-describedby={fieldId("notes-hint")}
+          value={draft.notes}
+          maxLength={limits.notes}
+          className="min-h-24 px-3"
+          onChange={(event) => set({ notes: event.target.value })}
+        />
+        <FieldDescription id={fieldId("notes-hint")}>
+          {m.recipe_edit_notes_hint()}
+        </FieldDescription>
+      </Field>
+
       <div className="sticky bottom-0 -mx-5 mt-auto flex flex-col gap-2 border-t border-border bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div aria-live="assertive">
           {failure && <p className="text-sm text-destructive">{failure}</p>}

@@ -1,3 +1,4 @@
+import { HeartIcon } from "@phosphor-icons/react"
 import { Link } from "@tanstack/react-router"
 import { useMemo, useRef, useState } from "react"
 import { RecipeTile } from "@/components/recipe-tile"
@@ -38,6 +39,8 @@ export function RecipeList({ recipes }: { recipes: RecipeSummary[] }) {
     [recipes, language]
   )
 
+  const hasFavorites = recipes.some((recipe) => recipe.favorite)
+
   // A choice disappears with the last recipe that had it.
   const known = (value: string | null, options: FilterOption[]) =>
     options.some((option) => option.value === value) ? value : null
@@ -45,6 +48,7 @@ export function RecipeList({ recipes }: { recipes: RecipeSummary[] }) {
     ...chosen,
     appliance: known(chosen.appliance, appliances),
     source: known(chosen.source, sources),
+    favorite: chosen.favorite && hasFavorites,
   }
   const found = recipes.filter((recipe) => matchesFilters(recipe, filters))
   const filtering = isFiltering(filters)
@@ -66,7 +70,7 @@ export function RecipeList({ recipes }: { recipes: RecipeSummary[] }) {
           autoComplete="off"
           onChange={(event) => change({ search: event.target.value })}
         />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Filter
             label={m.recipes_filter_duration()}
             value={filters.maxDuration?.toString() ?? null}
@@ -92,6 +96,20 @@ export function RecipeList({ recipes }: { recipes: RecipeSummary[] }) {
             options={sources}
             onChange={(source) => change({ source })}
           />
+          {hasFavorites && (
+            <Button
+              variant="outline"
+              className="h-11 border-input bg-card text-base font-normal aria-pressed:border-primary aria-pressed:bg-primary-soft aria-pressed:text-primary"
+              aria-pressed={filters.favorite}
+              onClick={() => change({ favorite: !filters.favorite })}
+            >
+              <HeartIcon
+                aria-hidden="true"
+                weight={filters.favorite ? "fill" : "regular"}
+              />
+              {m.recipes_filter_favorite()}
+            </Button>
+          )}
         </div>
         <div className="flex items-center justify-between gap-3">
           <p aria-live="polite" className="text-sm text-muted-foreground">
@@ -177,11 +195,23 @@ function RecipeCard({ recipe }: { recipe: RecipeSummary }) {
       <RecipeTile
         id={recipe.id}
         title={recipe.title}
-        className="size-16 rounded-xl text-2xl sm:h-28 sm:w-full sm:rounded-none sm:text-4xl"
+        photoId={recipe.photoId}
+        className="size-16 overflow-hidden rounded-xl text-2xl sm:h-28 sm:w-full sm:rounded-none sm:text-4xl"
       />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:px-3 sm:pb-3">
         <span className="line-clamp-2 text-[15px] font-semibold wrap-anywhere">
           {recipe.title}
+          {recipe.favorite && (
+            <>
+              {" "}
+              <HeartIcon
+                role="img"
+                aria-label={m.recipe_favorite()}
+                weight="fill"
+                className="inline size-4 align-[-0.15em] text-primary"
+              />
+            </>
+          )}
         </span>
         <span className="line-clamp-2 text-[13px] wrap-anywhere text-muted-foreground">
           {details.join(" · ")}

@@ -8,6 +8,7 @@ import {
   recipeStep,
 } from "@/db/schema"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
+import { openStorage } from "@/test/storage"
 import { migrateDatabase } from "../../scripts/migrate"
 import { type RecipeInput, recipeInputSchema } from "./recipes.schema"
 import {
@@ -16,9 +17,13 @@ import {
   listAppliances,
   listRecipes,
   readRecipe,
+  setFavorite,
   updateRecipe,
 } from "./recipes.server"
 import { units } from "./units"
+
+// Never used: these recipes have no photo.
+const storage = openStorage({ DATA_DIR: "/nonexistent" })
 
 const step = {
   text: "Mélanger.",
@@ -29,12 +34,16 @@ const step = {
   program: null,
 }
 
+/** What a new recipe starts with. */
+const extras = { favorite: false, photoId: null }
+
 const soup: RecipeInput = {
   title: "Soupe de courge",
   servings: 4,
   duration: 45,
   appliance: "Robot cuiseur",
   source: "Carnet de la maison",
+  notes: "Moins de sel.\nParfait !",
   ingredients: [
     { name: "Courge", quantity: 1.234, unit: "kg" },
     { name: "Œufs 🥚", quantity: 2, unit: null },
@@ -52,6 +61,7 @@ const bare: RecipeInput = {
   duration: null,
   appliance: null,
   source: null,
+  notes: null,
   ingredients: [],
   steps: [],
 }
@@ -82,12 +92,22 @@ describe.skipIf(!testDatabaseUrl)("recipes", () => {
 
   it("keeps everything as entered, in order", async () => {
     const id = await createRecipe(db(), soup)
-    expect(await readRecipe(db(), id)).toEqual({ ...soup, id, version: 1 })
+    expect(await readRecipe(db(), id)).toEqual({
+      ...soup,
+      id,
+      ...extras,
+      version: 1,
+    })
   })
 
   it("accepts a recipe with only a title", async () => {
     const id = await createRecipe(db(), bare)
-    expect(await readRecipe(db(), id)).toEqual({ ...bare, id, version: 1 })
+    expect(await readRecipe(db(), id)).toEqual({
+      ...bare,
+      ...extras,
+      id,
+      version: 1,
+    })
   })
 
   it("stores the largest recipe allowed", async () => {
@@ -127,7 +147,12 @@ describe.skipIf(!testDatabaseUrl)("recipes", () => {
       steps: [step],
     }
     expect(await updateRecipe(db(), id, 1, changed)).toEqual({ ok: true, id })
-    expect(await readRecipe(db(), id)).toEqual({ ...changed, id, version: 2 })
+    expect(await readRecipe(db(), id)).toEqual({
+      ...changed,
+      ...extras,
+      id,
+      version: 2,
+    })
     expect(await readRecipe(db(), other)).toMatchObject(soup)
   })
 
@@ -139,7 +164,12 @@ describe.skipIf(!testDatabaseUrl)("recipes", () => {
         steps: [{ ...step, text: " " }],
       })
     ).rejects.toThrow()
-    expect(await readRecipe(db(), id)).toEqual({ ...soup, id, version: 1 })
+    expect(await readRecipe(db(), id)).toEqual({
+      ...soup,
+      ...extras,
+      id,
+      version: 1,
+    })
   })
 
   it("lets only one of several simultaneous changes through", async () => {
@@ -163,8 +193,8 @@ describe.skipIf(!testDatabaseUrl)("recipes", () => {
   it("deletes a recipe with its content, and only that one", async () => {
     const id = await createRecipe(db(), soup)
     const other = await createRecipe(db(), soup)
-    await deleteRecipe(db(), id)
-    await deleteRecipe(db(), id)
+    await deleteRecipe(db(), storage, id)
+    await deleteRecipe(db(), storage, id)
     expect(await readRecipe(db(), id)).toBeNull()
     expect(await readRecipe(db(), other)).toMatchObject(soup)
     const ingredients = await db().select().from(recipeIngredient)
@@ -176,7 +206,7 @@ describe.skipIf(!testDatabaseUrl)("recipes", () => {
 
   it("reports a change to a deleted recipe", async () => {
     const id = await createRecipe(db(), soup)
-    await deleteRecipe(db(), id)
+    await deleteRecipe(db(), storage, id)
     expect(await updateRecipe(db(), id, 1, bare)).toEqual({
       ok: false,
       error: "DELETED",
@@ -189,6 +219,28 @@ describe.skipIf(!testDatabaseUrl)("recipes", () => {
     }
     const titles = (await listRecipes(db(), "fr")).map((r) => r.title)
     expect(titles).toEqual(["Dal", "éclair", "flan 2", "Flan 10", "Zeste"])
+  })
+
+  it("marks a favorite without getting in the way of an edit", async () => {
+    const id = await createRecipe(db(), soup)
+    expect(await setFavorite(db(), id, true)).toBe(true)
+    expect(await setFavorite(db(), id, true)).toBe(true)
+    expect((await listRecipes(db(), "fr"))[0]?.favorite).toBe(true)
+    // Someone who was already editing can still save, and the favorite stays.
+    expect(await updateRecipe(db(), id, 1, bare)).toEqual({ ok: true, id })
+    expect(await readRecipe(db(), id)).toMatchObject({
+      title: bare.title,
+      notes: null,
+      favorite: true,
+    })
+    expect(await setFavorite(db(), id, false)).toBe(true)
+    expect((await readRecipe(db(), id))?.favorite).toBe(false)
+  })
+
+  it("does not mark a recipe that is gone", async () => {
+    const id = await createRecipe(db(), bare)
+    await deleteRecipe(db(), storage, id)
+    expect(await setFavorite(db(), id, true)).toBe(false)
   })
 
   it("lists what the search and the filters need, each name once", async () => {

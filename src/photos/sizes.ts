@@ -5,6 +5,12 @@ export const photoKinds = ["source", "dish"] as const
 
 export type PhotoKind = (typeof photoKinds)[number]
 
+/** What a phone's camera produces, with room to spare. */
+export const maxPhotoBytes = 25 * 1024 * 1024
+
+/** The formats accepted, for file pickers. Phones convert theirs to JPEG. */
+export const photoTypes = "image/jpeg,image/png,image/webp,image/avif"
+
 /**
  * Sizes each photo is stored in, by the longest side in pixels: for a tile,
  * for a phone screen, and to zoom in on the small print of a cookbook.

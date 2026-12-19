@@ -22,6 +22,7 @@ import { Route as AuthedRecipesNewRouteImport } from './routes/_authed/recipes/n
 import { Route as AuthedRecipesRecipeIdIndexRouteImport } from './routes/_authed/recipes/$recipeId/index'
 import { Route as AuthedRecipesRecipeIdEditRouteImport } from './routes/_authed/recipes/$recipeId/edit'
 import { Route as ApiPhotosPhotoIdSizeRouteImport } from './routes/api/photos.$photoId.$size'
+import { Route as ApiRecipesRecipeIdPhotoRouteImport } from './routes/api/recipes.$recipeId.photo'
 
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
@@ -90,6 +91,11 @@ const ApiPhotosPhotoIdSizeRoute = ApiPhotosPhotoIdSizeRouteImport.update({
   path: '/api/photos/$photoId/$size',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRecipesRecipeIdPhotoRoute = ApiRecipesRecipeIdPhotoRouteImport.update({
+  id: '/api/recipes/$recipeId/photo',
+  path: '/api/recipes/$recipeId/photo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
@@ -103,6 +109,7 @@ export interface FileRoutesByFullPath {
   '/ingredients/': typeof AuthedIngredientsIndexRoute
   '/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
   '/api/photos/$photoId/$size': typeof ApiPhotosPhotoIdSizeRoute
+  '/api/recipes/$recipeId/photo': typeof ApiRecipesRecipeIdPhotoRoute
   '/recipes/$recipeId/': typeof AuthedRecipesRecipeIdIndexRoute
 }
 export interface FileRoutesByTo {
@@ -117,6 +124,7 @@ export interface FileRoutesByTo {
   '/ingredients': typeof AuthedIngredientsIndexRoute
   '/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
   '/api/photos/$photoId/$size': typeof ApiPhotosPhotoIdSizeRoute
+  '/api/recipes/$recipeId/photo': typeof ApiRecipesRecipeIdPhotoRoute
   '/recipes/$recipeId': typeof AuthedRecipesRecipeIdIndexRoute
 }
 export interface FileRoutesById {
@@ -133,6 +141,7 @@ export interface FileRoutesById {
   '/_authed/ingredients/': typeof AuthedIngredientsIndexRoute
   '/_authed/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
   '/api/photos/$photoId/$size': typeof ApiPhotosPhotoIdSizeRoute
+  '/api/recipes/$recipeId/photo': typeof ApiRecipesRecipeIdPhotoRoute
   '/_authed/recipes/$recipeId/': typeof AuthedRecipesRecipeIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -149,6 +158,7 @@ export interface FileRouteTypes {
     | '/ingredients/'
     | '/recipes/$recipeId/edit'
     | '/api/photos/$photoId/$size'
+    | '/api/recipes/$recipeId/photo'
     | '/recipes/$recipeId/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -163,6 +173,7 @@ export interface FileRouteTypes {
     | '/ingredients'
     | '/recipes/$recipeId/edit'
     | '/api/photos/$photoId/$size'
+    | '/api/recipes/$recipeId/photo'
     | '/recipes/$recipeId'
   id:
     | '__root__'
@@ -178,6 +189,7 @@ export interface FileRouteTypes {
     | '/_authed/ingredients/'
     | '/_authed/recipes/$recipeId/edit'
     | '/api/photos/$photoId/$size'
+    | '/api/recipes/$recipeId/photo'
     | '/_authed/recipes/$recipeId/'
   fileRoutesById: FileRoutesById
 }
@@ -187,6 +199,7 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiPhotosPhotoIdSizeRoute: typeof ApiPhotosPhotoIdSizeRoute
+  ApiRecipesRecipeIdPhotoRoute: typeof ApiRecipesRecipeIdPhotoRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -282,6 +295,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPhotosPhotoIdSizeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/recipes/$recipeId/photo': {
+      id: '/api/recipes/$recipeId/photo'
+      path: '/api/recipes/$recipeId/photo'
+      fullPath: '/api/recipes/$recipeId/photo'
+      preLoaderRoute: typeof ApiRecipesRecipeIdPhotoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -316,6 +336,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiPhotosPhotoIdSizeRoute: ApiPhotosPhotoIdSizeRoute,
+  ApiRecipesRecipeIdPhotoRoute: ApiRecipesRecipeIdPhotoRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

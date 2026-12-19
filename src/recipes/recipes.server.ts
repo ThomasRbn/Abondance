@@ -2,6 +2,7 @@ import { and, asc, eq, isNotNull, sql } from "drizzle-orm"
 import type { Database, Transaction } from "@/db/client"
 import {
   ingredientName,
+  photo,
   recipe,
   recipeIngredient,
   recipeStep,
@@ -12,6 +13,8 @@ import {
   pruneIngredients,
   resolveIngredients,
 } from "@/ingredients/ingredients.server"
+import { deletePhotoFiles } from "@/photos/photos.server"
+import type { Storage } from "@/photos/storage.server"
 import type {
   Recipe,
   RecipeInput,
@@ -46,6 +49,8 @@ export function listRecipes(
           duration: recipe.duration,
           appliance: recipe.appliance,
           source: recipe.source,
+          favorite: recipe.favorite,
+          photoId: recipe.photoId,
         })
         .from(recipe)
         .orderBy(asc(recipe.createdAt), asc(recipe.id))
@@ -104,6 +109,9 @@ export function readRecipe(db: Database, id: string): Promise<Recipe | null> {
           duration: recipe.duration,
           appliance: recipe.appliance,
           source: recipe.source,
+          notes: recipe.notes,
+          favorite: recipe.favorite,
+          photoId: recipe.photoId,
         })
         .from(recipe)
         .where(eq(recipe.id, id))
@@ -207,14 +215,42 @@ export function updateRecipe(
   })
 }
 
-/** Deletes a recipe. Does nothing if it is already gone. */
-export function deleteRecipe(db: Database, id: string): Promise<void> {
-  return db.transaction(async (tx) => {
+/** Deletes a recipe and its photo. Does nothing if it is already gone. */
+export async function deleteRecipe(
+  db: Database,
+  storage: Storage,
+  id: string
+): Promise<void> {
+  const photoId = await db.transaction(async (tx) => {
     await lockCatalog(tx)
     const former = await ingredientsOf(tx, id)
-    await tx.delete(recipe).where(eq(recipe.id, id))
+    const [deleted] = await tx
+      .delete(recipe)
+      .where(eq(recipe.id, id))
+      .returning({ photoId: recipe.photoId })
     await pruneIngredients(tx, former)
+    if (!deleted?.photoId) return null
+    await tx.delete(photo).where(eq(photo.id, deleted.photoId))
+    return deleted.photoId
   })
+  if (photoId) await deletePhotoFiles(storage, photoId)
+}
+
+/**
+ * Marks a recipe as a favorite, or not. Keeps its version: it must not get in
+ * the way of someone editing the recipe. False when the recipe is gone.
+ */
+export async function setFavorite(
+  db: Database,
+  id: string,
+  favorite: boolean
+): Promise<boolean> {
+  const updated = await db
+    .update(recipe)
+    .set({ favorite })
+    .where(eq(recipe.id, id))
+    .returning({ id: recipe.id })
+  return updated.length > 0
 }
 
 /** Appliances already used, to suggest the same spelling. */

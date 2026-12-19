@@ -9,7 +9,9 @@ import { useServerFn } from "@tanstack/react-start"
 import { cn } from "cn"
 import { useState } from "react"
 import { BackLabel, backLinkClass } from "@/components/edit-page"
+import { FavoriteButton } from "@/components/favorite-button"
 import { RecipeIngredients } from "@/components/recipe-ingredients"
+import { RecipePhoto, sendRecipePhoto } from "@/components/recipe-photo"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -29,7 +31,12 @@ import {
   sourceLink,
   stepSettings,
 } from "@/recipes/format"
-import { deleteRecipeFn, getRecipe } from "@/recipes/recipes.functions"
+import {
+  deleteRecipeFn,
+  getRecipe,
+  removeRecipePhotoFn,
+  setFavoriteFn,
+} from "@/recipes/recipes.functions"
 import type { Recipe } from "@/recipes/recipes.schema"
 
 export const Route = createFileRoute("/_authed/recipes/$recipeId/")({
@@ -46,7 +53,17 @@ export const Route = createFileRoute("/_authed/recipes/$recipeId/")({
 
 function RecipePage() {
   const recipe = Route.useLoaderData()
+  const router = useRouter()
   const format = useFormatter()
+  const saveFavorite = useServerFn(setFavoriteFn)
+  const removePhoto = useServerFn(removeRecipePhotoFn)
+  const [favoriteFailed, setFavoriteFailed] = useState(false)
+
+  async function refresh() {
+    router.clearCache()
+    await router.invalidate()
+  }
+
   const details = [
     recipe.duration && formatDuration(recipe.duration * 60),
     formatServings(recipe.servings),
@@ -60,14 +77,37 @@ function RecipePage() {
           <Link to="/" className={backLinkClass}>
             <BackLabel />
           </Link>
-          <Link
-            to="/recipes/$recipeId/edit"
-            params={{ recipeId: recipe.id }}
-            className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4")}
-          >
-            <PencilSimpleIcon aria-hidden="true" />
-            {m.recipe_edit()}
-          </Link>
+          <div className="flex gap-2">
+            <FavoriteButton
+              key={recipe.id}
+              favorite={recipe.favorite}
+              save={async (favorite) => {
+                const result = await saveFavorite({
+                  data: { id: recipe.id, favorite },
+                })
+                if (!result.ok) throw new Error("The recipe is gone")
+                await refresh()
+              }}
+              onFailed={setFavoriteFailed}
+            />
+            <Link
+              to="/recipes/$recipeId/edit"
+              params={{ recipeId: recipe.id }}
+              className={cn(
+                buttonVariants({ variant: "outline" }),
+                "h-11 px-4"
+              )}
+            >
+              <PencilSimpleIcon aria-hidden="true" />
+              {m.recipe_edit()}
+            </Link>
+          </div>
+        </div>
+        <div
+          aria-live="assertive"
+          className="text-sm text-destructive empty:-mt-3"
+        >
+          {favoriteFailed && m.recipe_favorite_failed()}
         </div>
         <h1 className="text-[28px] leading-tight font-bold wrap-anywhere">
           {recipe.title}
@@ -76,6 +116,13 @@ function RecipePage() {
           {details.join(" · ")}
         </p>
         {recipe.source && <Source source={recipe.source} />}
+        <RecipePhoto
+          key={recipe.id}
+          recipe={recipe}
+          send={(file) => sendRecipePhoto(recipe.id, file)}
+          remove={() => removePhoto({ data: { id: recipe.id } })}
+          onChanged={refresh}
+        />
       </div>
 
       <div className="grid gap-8 md:grid-cols-[300px_1fr]">
@@ -120,6 +167,20 @@ function RecipePage() {
           )}
         </section>
       </div>
+
+      {recipe.notes && (
+        <section
+          aria-labelledby="notes-title"
+          className="flex min-w-0 flex-col gap-3"
+        >
+          <h2 id="notes-title" className="text-lg font-semibold">
+            {m.recipe_notes_title()}
+          </h2>
+          <p className="text-[15px] leading-relaxed wrap-anywhere whitespace-pre-line">
+            {recipe.notes}
+          </p>
+        </section>
+      )}
 
       <DeleteRecipe recipe={recipe} />
     </main>

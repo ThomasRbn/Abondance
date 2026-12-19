@@ -77,6 +77,7 @@ describe("RecipeForm", () => {
       duration: null,
       appliance: null,
       source: null,
+      notes: null,
       ingredients: [
         { name: "Farine", quantity: 0.5, unit: "kg" },
         { name: "Lait", quantity: null, unit: null },

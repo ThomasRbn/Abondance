@@ -15,6 +15,7 @@ import {
   updateRecipe,
 } from "@/recipes/recipes.server"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
+import { openStorage } from "@/test/storage"
 import { migrateDatabase } from "../../scripts/migrate"
 import {
   type IngredientInput,
@@ -32,6 +33,8 @@ import {
 } from "./ingredients.server"
 import { ingredientKey } from "./key"
 
+// Never used: these recipes have no photo.
+const storage = openStorage({ DATA_DIR: "/nonexistent" })
 const missing = "00000000-0000-4000-8000-000000000000"
 
 const input = (
@@ -52,6 +55,7 @@ const using = (title: string, ...names: string[]): RecipeInput => ({
   duration: null,
   appliance: null,
   source: null,
+  notes: null,
   ingredients: names.map((name) => ({ name, quantity: 1, unit: null })),
   steps: [],
 })
@@ -139,14 +143,14 @@ describe.skipIf(!testDatabaseUrl)("ingredient catalog", () => {
       await setAisle(db(), await idOf("Sel"), "spices")
       await updateRecipe(db(), id, 1, using("Soupe", "Oignon", "Ail"))
       expect(await catalog()).toEqual(["Ail", "Oignon", "Sel"])
-      await deleteRecipe(db(), id)
+      await deleteRecipe(db(), storage, id)
       expect(await catalog()).toEqual(["Sel"])
     })
 
     it("keeps an ingredient that another recipe still uses", async () => {
       const id = await createRecipe(db(), using("Soupe", "Ail"))
       await createRecipe(db(), using("Aïoli", "Ail"))
-      await deleteRecipe(db(), id)
+      await deleteRecipe(db(), storage, id)
       expect(await catalog()).toEqual(["Ail"])
     })
 
@@ -159,7 +163,7 @@ describe.skipIf(!testDatabaseUrl)("ingredient catalog", () => {
       await update("Ail", { synonyms: ["Gousse d’ail"] })
       await update("Riz", { gramsPer100Ml: 85 })
       await update("Lait", { pieceGrams: 1000 })
-      await deleteRecipe(db(), id)
+      await deleteRecipe(db(), storage, id)
       expect(await catalog()).toEqual(["Ail = Gousse d’ail", "Lait", "Riz"])
     })
 
@@ -291,7 +295,7 @@ describe.skipIf(!testDatabaseUrl)("ingredient catalog", () => {
         ok: false,
         error: "USED",
       })
-      await deleteRecipe(db(), recipeId)
+      await deleteRecipe(db(), storage, recipeId)
       expect(await deleteIngredient(db(), id)).toEqual({ ok: true })
       expect(await deleteIngredient(db(), id)).toEqual({ ok: true })
       expect(await catalog()).toEqual([])
@@ -393,7 +397,7 @@ describe.skipIf(!testDatabaseUrl)("ingredient catalog", () => {
         deleteIngredient(db(), cumin),
         deleteIngredient(db(), salt),
         createRecipe(db(), using("Pain", "Ails", "Ails roses", "Sel")),
-        deleteRecipe(db(), pie),
+        deleteRecipe(db(), storage, pie),
         linkUnlinkedLines(db()),
       ])
 

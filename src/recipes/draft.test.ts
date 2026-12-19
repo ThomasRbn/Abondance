@@ -20,6 +20,9 @@ const recipe: Recipe = {
   duration: 45,
   appliance: "Robot cuiseur",
   source: "Carnet de la maison",
+  notes: "Moins de sel.",
+  favorite: true,
+  photoId: null,
   ingredients: [
     { name: "Courge", quantity: 1.5, unit: "kg" },
     { name: "Œufs", quantity: 2, unit: null },
@@ -105,7 +108,13 @@ describe("parseQuantity", () => {
 
 describe("draftOf", () => {
   it.each([",", "."])("gives back the same recipe with %j", (separator) => {
-    const { id: _, version: __, ...input } = recipe
+    const {
+      id: _,
+      version: __,
+      favorite: ___,
+      photoId: ____,
+      ...input
+    } = recipe
     expect(parseDraft(draftOf(recipe, separator))).toEqual({
       ok: true,
       recipe: input,
@@ -130,6 +139,7 @@ describe("parseDraft", () => {
         duration: null,
         appliance: null,
         source: null,
+        notes: null,
         ingredients: [],
         steps: [],
       },

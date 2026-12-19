@@ -31,9 +31,10 @@ export const Route = createFileRoute("/api/photos/$photoId/$size")({
               "Content-Type": "image/webp",
               "Content-Length": String(data.byteLength),
               "X-Content-Type-Options": "nosniff",
-              // A photo never changes: a new one gets a new address. Private
-              // keeps it out of caches that several people share.
-              "Cache-Control": "private, max-age=31536000, immutable",
+              // A photo never changes, but it can be deleted: a day keeps pages
+              // fast without showing it long after. Private keeps it out of
+              // caches that several people share.
+              "Cache-Control": "private, max-age=86400, immutable",
             },
           })
         } catch (error) {

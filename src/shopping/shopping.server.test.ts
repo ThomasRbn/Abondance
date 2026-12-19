@@ -1,14 +1,27 @@
 import { eq } from "drizzle-orm"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createDb } from "@/db/client"
-import { ingredient, recipe, recipeIngredient } from "@/db/schema"
+import {
+  extraHabit,
+  extraItem,
+  ingredient,
+  recipe,
+  recipeIngredient,
+} from "@/db/schema"
 import { mergeIngredients, setStaple } from "@/ingredients/ingredients.server"
 import { addMeal, removeMeal, updateMeal } from "@/meals/meals.server"
 import type { RecipeInput } from "@/recipes/recipes.schema"
 import { createRecipe, updateRecipe } from "@/recipes/recipes.server"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
 import { migrateDatabase } from "../../scripts/migrate"
-import { readShoppingList, setToBuy } from "./shopping.server"
+import { extraSchema } from "./shopping.schema"
+import {
+  addExtra,
+  readShoppingList,
+  readSuggestions,
+  removeExtra,
+  setToBuy,
+} from "./shopping.server"
 
 const input = (
   title: string,
@@ -47,6 +60,8 @@ describe.skipIf(!testDatabaseUrl)("readShoppingList", () => {
     const { db } = connection
     await db.delete(recipe)
     await db.delete(ingredient)
+    await db.delete(extraItem)
+    await db.delete(extraHabit)
     soup = await createRecipe(
       db,
       input("Soupe", [{ name: "Oignons", quantity: 2, unit: null }])
@@ -159,5 +174,124 @@ describe.skipIf(!testDatabaseUrl)("readShoppingList", () => {
     await plan(soup, null)
     await db.update(recipeIngredient).set({ ingredientId: null })
     expect(await list()).toEqual([["Oignons", "4 null", "Soupe,Soupe"]])
+  })
+
+  const extra = (name: string, quantity: number | null = null) =>
+    addExtra(connection.db, { name, quantity, unit: null })
+  const items = () => readShoppingList(connection.db, today, "fr")
+  const suggestions = async () => readSuggestions(connection.db, await items())
+
+  it("lists what was added by hand, without a meal", async () => {
+    await extra("Sacs poubelle")
+    await extra("sac poubelle", 2)
+    const [item, ...others] = await items()
+    expect(others).toEqual([])
+    expect(item).toMatchObject({
+      name: "Sacs poubelle",
+      ingredientId: null,
+      aisle: null,
+      amounts: [{ quantity: 2, unit: null }],
+      vague: true,
+      uses: [],
+    })
+    // Nothing enters the catalog: it is for recipes.
+    expect(await connection.db.$count(ingredient)).toBe(2)
+    await removeExtra(connection.db, item?.extras[1]?.id ?? "")
+    expect(await items()).toMatchObject([
+      { amounts: [], extras: [{ name: "Sacs poubelle" }] },
+    ])
+  })
+
+  it("files an addition like the ingredient that has its name", async () => {
+    const { db } = connection
+    await plan(soup, null)
+    await extra("OIGNON", 3)
+    await db.update(ingredient).set({ aisle: "produce", staple: true })
+    expect(await items()).toMatchObject([
+      {
+        name: "Oignons",
+        aisle: "produce",
+        toCheck: false,
+        amounts: [{ quantity: 5 }],
+        uses: [{ title: "Soupe" }],
+        extras: [{ name: "OIGNON" }],
+      },
+    ])
+    // The addition stays when the ingredient goes.
+    await db.delete(recipe)
+    await db.delete(ingredient)
+    expect(await items()).toMatchObject([{ name: "OIGNON" }])
+  })
+
+  it("suggests what is often added, unless it is on the list", async () => {
+    const { db } = connection
+    const clear = () => db.delete(extraItem)
+    for (const name of ["Café", "Café", "Lait", "café", "lait", "Savon"]) {
+      await extra(name)
+    }
+    expect(await suggestions()).toEqual([])
+    await clear()
+    expect(await suggestions()).toEqual(["café", "lait"])
+    // Put back after a mistake: not a habit.
+    await addExtra(db, {
+      name: "Savon",
+      quantity: null,
+      unit: null,
+      isAgain: true,
+    })
+    await clear()
+    expect(await suggestions()).toEqual(["café", "lait"])
+    await extra("lait")
+    expect(await suggestions()).toEqual(["café"])
+  })
+
+  it("suggests two names of one ingredient once, and six at most", async () => {
+    const { db } = connection
+    for (const name of ["Oignon", "Oignon", "Farine", "Farine"]) {
+      await extra(name)
+    }
+    const rows = await db.select().from(ingredient)
+    const idOf = (name: string) =>
+      rows.find((row) => row.name === name)?.id ?? ""
+    await mergeIngredients(db, idOf("Oignons"), idOf("Farine"))
+    await db.delete(extraItem)
+    expect(await suggestions()).toHaveLength(1)
+    for (let index = 0; index < 8; index++) {
+      await extra(`Article n° ${index}`)
+      await extra(`Article n° ${index}`)
+    }
+    await db.delete(extraItem)
+    expect(await suggestions()).toHaveLength(6)
+  })
+
+  it("counts every addition made at the same time", async () => {
+    await Promise.all(Array.from({ length: 8 }, () => extra("Café", 1)))
+    expect(await items()).toMatchObject([{ amounts: [{ quantity: 8 }] }])
+    expect(await connection.db.select().from(extraHabit)).toMatchObject([
+      { name: "Café", times: 8 },
+    ])
+  })
+})
+
+describe("extraSchema", () => {
+  const extra = { name: " Lait ", quantity: 1, unit: "l" }
+  it("takes what the form sends", () => {
+    expect(extraSchema.parse(extra)).toEqual({ ...extra, name: "Lait" })
+    for (const unit of [null, "pinch"]) {
+      const result = extraSchema.safeParse({ ...extra, quantity: null, unit })
+      expect(result.success).toBe(true)
+    }
+  })
+  it.each([
+    { name: "  " },
+    { name: "a".repeat(201) },
+    { name: "a\0" },
+    { quantity: 0 },
+    { quantity: -1 },
+    { quantity: 100_001 },
+    { quantity: null },
+    { unit: "bag" },
+  ])("refuses %j", (changes) => {
+    expect(extraSchema.safeParse({ ...extra, ...changes }).success).toBe(false)
   })
 })

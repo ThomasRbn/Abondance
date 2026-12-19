@@ -1,6 +1,6 @@
 import { z } from "zod"
 import type { RecipeStatus } from "./status"
-import { units } from "./units"
+import { type Unit, units } from "./units"
 
 export const limits = {
   title: 200,
@@ -31,6 +31,21 @@ export const text = (max: number) =>
     .max(max)
     .refine((value) => !value.includes("\0"))
 
+/** "A pinch of salt" is the only measure that needs no number. */
+export const hasNumber = ({
+  quantity,
+  unit,
+}: {
+  quantity: number | null
+  unit: Unit | null
+}) => quantity !== null || unit === null || unit === "pinch"
+
+export const ingredientSchema = z.object({
+  name: text(limits.ingredientName),
+  quantity: z.number().min(0.001).max(limits.quantity).nullable(),
+  unit: z.enum(units).nullable(),
+})
+
 const count = (max: number) => z.number().int().min(1).max(max)
 
 export const recipeInputSchema = z.object({
@@ -41,19 +56,7 @@ export const recipeInputSchema = z.object({
   source: text(limits.source).nullable(),
   notes: text(limits.notes).nullable(),
   ingredients: z
-    .array(
-      z
-        .object({
-          name: text(limits.ingredientName),
-          quantity: z.number().min(0.001).max(limits.quantity).nullable(),
-          unit: z.enum(units).nullable(),
-        })
-        // "A pinch of salt" is the only measure that needs no number.
-        .refine(
-          ({ quantity, unit }) =>
-            quantity !== null || unit === null || unit === "pinch"
-        )
-    )
+    .array(ingredientSchema.refine(hasNumber))
     .max(limits.ingredients),
   steps: z
     .array(

@@ -10,7 +10,9 @@ import { useToday } from "@/meals/use-today"
 import { today } from "@/meals/week"
 import { m } from "@/paraglide/messages"
 import {
+  addExtraFn,
   getShoppingList,
+  removeExtraFn,
   setStapleFn,
   setToBuyFn,
 } from "@/shopping/shopping.functions"
@@ -24,35 +26,39 @@ export const Route = createFileRoute("/_authed/shopping")({
 })
 
 function ShoppingPage() {
-  const { day, items } = Route.useLoaderData()
+  const { day, items, suggestions } = Route.useLoaderData()
   const router = useRouter()
   const format = useFormatter()
   const setToBuy = useServerFn(setToBuyFn)
   const setStaple = useServerFn(setStapleFn)
+  const addExtra = useServerFn(addExtraFn)
+  const removeExtra = useServerFn(removeExtraFn)
   const now = useToday(day)
   useEffect(() => {
     if (now !== day) void router.invalidate()
   }, [now, day, router])
   return (
     <MainPage title={m.shopping_title()} className="max-w-3xl">
-      {items.length > 0 ? (
-        <div className="flex flex-col gap-3 pb-8">
-          <p className="text-sm text-muted-foreground">
-            {m.shopping_description()}
-          </p>
-          <ShoppingList
-            items={items}
-            format={format}
-            actions={{
-              setToBuy: (ingredientId, toBuy) =>
-                setToBuy({ data: { ingredientId, toBuy, day } }),
-              setStaple: (ingredientId, staple) =>
-                setStaple({ data: { ingredientId, staple } }),
-              refresh: () => router.invalidate(),
-            }}
-          />
-        </div>
-      ) : (
+      <div className="flex flex-col gap-3 pb-8">
+        <p className="text-sm text-muted-foreground">
+          {m.shopping_description()}
+        </p>
+        <ShoppingList
+          items={items}
+          suggestions={suggestions}
+          format={format}
+          actions={{
+            setToBuy: (ingredientId, toBuy) =>
+              setToBuy({ data: { ingredientId, toBuy, day } }),
+            setStaple: (ingredientId, staple) =>
+              setStaple({ data: { ingredientId, staple } }),
+            addExtra: (data) => addExtra({ data }),
+            removeExtra: (id) => removeExtra({ data: { id } }),
+            refresh: () => router.invalidate(),
+          }}
+        />
+      </div>
+      {items.length === 0 && (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
           <h2 className="text-lg font-semibold">{m.shopping_empty_title()}</h2>
           <p className="max-w-xs text-sm text-muted-foreground">

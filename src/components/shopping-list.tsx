@@ -1,55 +1,102 @@
 import { CaretDownIcon } from "@phosphor-icons/react"
 import { Link } from "@tanstack/react-router"
 import { useId, useRef, useState } from "react"
+import { AddExtra } from "@/components/add-extra"
 import { Button } from "@/components/ui/button"
 import { aisleLabel } from "@/ingredients/format"
 import type { Formatter } from "@/lib/regional"
 import { m } from "@/paraglide/messages"
 import { formatQuantity } from "@/recipes/format"
-import { byAisle, type ShoppingItem } from "@/shopping/list"
+import { byAisle, type Extra, type ShoppingItem } from "@/shopping/list"
+import type { ExtraInput } from "@/shopping/shopping.schema"
 
 export type ShoppingActions = {
   setToBuy: (ingredientId: string, toBuy: boolean) => Promise<unknown>
   setStaple: (ingredientId: string, staple: boolean) => Promise<unknown>
+  addExtra: (extra: ExtraInput) => Promise<unknown>
+  removeExtra: (id: string) => Promise<unknown>
   refresh: () => Promise<void>
 }
 
-/** The staples to check, then what to buy, aisle by aisle. */
+type Notice = { text: string; removed?: Extra }
+
+/** What to add by hand, the staples to check, then what to buy, aisle by aisle. */
 export function ShoppingList({
   items,
+  suggestions,
   format,
   actions,
 }: {
   items: ShoppingItem[]
+  /** Names often added by hand. */
+  suggestions: string[]
   format: Formatter
   actions: ShoppingActions
 }) {
   const checkId = useId()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [notice, setNotice] = useState<Notice | null>(null)
   const top = useRef<HTMLDivElement>(null)
   const toCheck = items.filter((item) => item.toCheck)
 
-  async function run(action: () => Promise<unknown>) {
-    if (busy) return
+  async function run(
+    action: () => Promise<unknown>,
+    done: Notice | null = null
+  ): Promise<boolean> {
+    if (busy) return false
     setBusy(true)
     setFailed(false)
+    setNotice(null)
     try {
       await action()
       await actions.refresh()
+      setNotice(done)
       // The item moved, with the button: keep the keyboard's place.
       top.current?.focus({ preventScroll: true })
+      return true
     } catch {
       setFailed(true)
+      return false
+    } finally {
+      setBusy(false)
     }
-    setBusy(false)
   }
+
+  const add = (extra: ExtraInput) =>
+    run(() => actions.addExtra(extra), {
+      text: m.shopping_added({ name: extra.name }),
+    })
+  const removed = notice?.removed
 
   return (
     <div ref={top} tabIndex={-1} className="flex flex-col gap-6 outline-none">
       <p role="alert" className="text-sm text-destructive empty:hidden">
         {failed && m.week_failed()}
       </p>
+      <AddExtra suggestions={suggestions} busy={busy} onAdd={add} />
+      <div role="status" className="empty:hidden">
+        {notice && (
+          <div className="flex items-center gap-2 rounded-2xl bg-secondary px-4 py-1.5">
+            <p className="flex min-h-11 min-w-0 flex-1 items-center wrap-anywhere">
+              {notice.text}
+            </p>
+            {removed && (
+              <Button
+                variant="ghost"
+                className="h-11 font-semibold text-primary"
+                aria-disabled={busy}
+                onClick={() => {
+                  const { name, quantity, unit } = removed
+                  void add({ name, quantity, unit, isAgain: true })
+                }}
+              >
+                {m.week_undo()}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
       {toCheck.length > 0 && (
         <section
           aria-labelledby={checkId}
@@ -108,6 +155,12 @@ export function ShoppingList({
                     : actions.setStaple(ingredientId, true)
                 )
               }
+              onRemove={(extra) =>
+                void run(() => actions.removeExtra(extra.id), {
+                  text: m.shopping_removed({ name: extra.name }),
+                  removed: extra,
+                })
+              }
             />
           ))}
         </AisleSection>
@@ -145,11 +198,13 @@ function Item({
   format,
   busy,
   onAsk,
+  onRemove,
 }: {
   item: ShoppingItem
   format: Formatter
   busy: boolean
   onAsk: (ingredientId: string) => void
+  onRemove: (extra: Extra) => void
 }) {
   const { ingredientId } = item
   return (
@@ -183,8 +238,27 @@ function Item({
               </Link>
             </li>
           ))}
+          {item.extras.map((extra) => (
+            <li
+              key={extra.id}
+              className="flex min-h-11 items-center gap-3 text-sm text-muted-foreground"
+            >
+              <span className="min-w-0 flex-1">{m.shopping_by_hand()}</span>
+              <span className="shrink-0">{formatQuantity(extra, format)}</span>
+              <Button
+                variant="ghost"
+                className="-mr-3 h-11 text-primary"
+                aria-label={m.recipe_edit_remove({ row: extra.name })}
+                aria-disabled={busy}
+                onClick={() => onRemove(extra)}
+              >
+                {m.week_remove()}
+              </Button>
+            </li>
+          ))}
         </ul>
-        {ingredientId && (
+        {/* Added by hand, it is bought whatever is left at home. */}
+        {ingredientId && item.extras.length === 0 && (
           <Button
             variant="ghost"
             className="mb-2 -ml-3 h-11 text-primary"
@@ -199,11 +273,12 @@ function Item({
   )
 }
 
-/** "350 g + 2", and whether a recipe needs more without saying how much. */
-function totalLabel({ amounts, vague }: ShoppingItem, format: Formatter) {
+/** "350 g + 2", and whether more is needed without saying how much. */
+function totalLabel({ amounts, vague, uses }: ShoppingItem, format: Formatter) {
   const known = amounts.map((amount) => formatQuantity(amount, format))
   if (!vague) return known.join(" + ")
   return known.length > 0
     ? m.shopping_at_least({ amount: known.join(" + ") })
-    : m.shopping_no_amount()
+    : // "Bin bags" says enough.
+      uses.length > 0 && m.shopping_no_amount()
 }

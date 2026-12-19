@@ -62,3 +62,43 @@ test("lists what the planned meals need", async ({ page }, testInfo) => {
     await page.getByRole("link", { name: "Semaine", exact: true }).click()
   }
 })
+
+test("adds items by hand, and suggests them again", async ({
+  page,
+}, testInfo) => {
+  const name = `Éponge zircon ${testInfo.project.name}`
+  await signInAsDefault(page)
+  await page.goto("/shopping")
+  await page.waitForLoadState("networkidle")
+  const form = page.getByRole("form", { name: "Ajouter un article" })
+  const row = page.locator("summary", { hasText: name })
+  const remove = async () => {
+    await row.click()
+    await page.getByRole("button", { name: `Retirer : ${name}` }).click()
+    await expect(page.getByRole("status")).toContainText(`Retiré : ${name}`)
+    await expect(row).toHaveCount(0)
+  }
+  for (const quantity of ["2", "3"]) {
+    await form.getByLabel("Ajouter un article").fill(name)
+    await form.getByLabel("Quantité").fill(quantity)
+    await form.getByLabel("Quantité").press("Enter")
+    await expect(row).toHaveText(new RegExp(`${quantity}$`))
+    await page.reload()
+    await page.waitForLoadState("networkidle")
+    await expect(row).toHaveText(new RegExp(`${quantity}$`))
+    await remove()
+    await page.getByRole("button", { name: "Annuler" }).click()
+    await expect(row).toHaveText(new RegExp(`${quantity}$`))
+    await remove()
+  }
+  await form.getByRole("button", { name: `Ajouter : ${name}` }).click()
+  await expect(row).toHaveText(name)
+  await expect(
+    form.getByRole("button", { name: `Ajouter : ${name}` })
+  ).toHaveCount(0)
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
+  await remove()
+})

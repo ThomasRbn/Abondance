@@ -2,7 +2,19 @@ import { type Aisle, aisles } from "@/ingredients/aisles"
 import { type Amount, addUp, type Equivalences } from "@/ingredients/quantities"
 import { roundUp, scaleAmount } from "@/recipes/scale"
 
-/** An ingredient of a planned meal, as its recipe gives it. */
+/** What someone added by hand. */
+export type Extra = Amount & { id: string; name: string }
+
+/** The meal that needs an ingredient. */
+type Use = {
+  mealId: string
+  recipeId: string
+  title: string
+  recipeServings: number
+  servings: number
+}
+
+/** An ingredient of a planned meal, or something added by hand. */
 export type Need = Amount &
   Equivalences & {
     /** The same for every line of an ingredient. */
@@ -14,11 +26,7 @@ export type Need = Amount &
     staple: boolean
     /** Whether someone said to buy this staple for this meal. */
     confirmed: boolean
-    mealId: string
-    recipeId: string
-    title: string
-    recipeServings: number
-    servings: number
+    from: Use | Extra
   }
 
 export type ShoppingItem = {
@@ -31,15 +39,18 @@ export type ShoppingItem = {
   toCheck: boolean
   /** Several when they cannot be converted into each other. */
   amounts: Amount[]
-  /** Whether a recipe needs some without saying how much. */
+  /** Whether some is needed without saying how much. */
   vague: boolean
   /** What it is for, in the order of the meals. */
   uses: (Amount & { mealId: string; recipeId: string; title: string })[]
+  /** What was added by hand, oldest first. */
+  extras: Extra[]
 }
 
 /**
- * What to buy for all the meals together. Exact needs are added up, then
- * rounded once: rounding each meal first would add up the errors.
+ * What to buy for all the meals together, with what was added by hand. Exact
+ * needs are added up, then rounded once: rounding each meal first would add up
+ * the errors.
  */
 export function shoppingList(needs: Need[], language: string): ShoppingItem[] {
   const groups = new Map<string, [Need, ...Need[]]>()
@@ -52,8 +63,11 @@ export function shoppingList(needs: Need[], language: string): ShoppingItem[] {
     .map(([key, group]): ShoppingItem => {
       const [first] = group
       const totals = addUp(
-        group.map(({ quantity, unit, servings, recipeServings }) => ({
-          quantity: quantity && (quantity * servings) / recipeServings,
+        group.map(({ quantity, unit, from }) => ({
+          quantity:
+            quantity && "mealId" in from
+              ? (quantity * from.servings) / from.recipeServings
+              : quantity,
           unit,
         })),
         first
@@ -69,22 +83,17 @@ export function shoppingList(needs: Need[], language: string): ShoppingItem[] {
         vague: group.some(
           ({ quantity, unit }) => quantity === null || unit === "pinch"
         ),
-        uses: group.map(
-          ({
-            mealId,
-            recipeId,
-            title,
+        uses: group.flatMap(({ quantity, unit, from }) => {
+          if (!("mealId" in from)) return []
+          const { mealId, recipeId, title, recipeServings, servings } = from
+          const amount = scaleAmount(
+            { quantity, unit },
             recipeServings,
-            servings,
-            quantity,
-            unit,
-          }) => ({
-            mealId,
-            recipeId,
-            title,
-            ...scaleAmount({ quantity, unit }, recipeServings, servings),
-          })
-        ),
+            servings
+          )
+          return [{ mealId, recipeId, title, ...amount }]
+        }),
+        extras: group.flatMap(({ from }) => ("mealId" in from ? [] : [from])),
       }
     })
     .sort(

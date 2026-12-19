@@ -399,6 +399,36 @@ export const stapleToBuy = pgTable(
   ]
 )
 
+/**
+ * Something to buy that no recipe asked for, food or not. Its name finds its
+ * ingredient when the list is read, so the catalog can change freely.
+ */
+export const extraItem = pgTable(
+  "extra_item",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** See ingredients/key.ts. */
+    key: text().notNull(),
+    name: text().notNull(),
+    quantity: numeric({ precision: 9, scale: 3, mode: "number" }),
+    unit: text({ enum: units }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("extra_item_name_not_blank", sql`btrim(${table.name}) <> ''`),
+    check("extra_item_quantity_positive", sql`${table.quantity} > 0`),
+  ]
+)
+
+/** How often each name was added by hand, to suggest it again. */
+export const extraHabit = pgTable("extra_habit", {
+  key: text().primaryKey(),
+  /** As last written. */
+  name: text().notNull(),
+  times: integer().notNull().default(1),
+  lastAddedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+})
+
 /** An AI service, online or local, that speaks the OpenAI protocol. */
 export const aiProvider = pgTable(
   "ai_provider",

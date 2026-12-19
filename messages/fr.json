@@ -421,9 +421,9 @@
   "week_recipe_gone": "Cette recette n’existe plus.",
   "week_failed": "L’action a échoué. Vérifiez votre connexion et réessayez.",
   "shopping_title": "Courses",
-  "shopping_description": "Pour les repas prévus à partir d’aujourd’hui et ceux sans date. La liste suit la semaine.",
+  "shopping_description": "Pour les repas prévus à partir d’aujourd’hui et ceux sans date, avec ce que vous ajoutez. La liste suit la semaine.",
   "shopping_empty_title": "Rien à acheter",
-  "shopping_empty_description": "Prévoyez des repas : leurs ingrédients s’additionneront ici.",
+  "shopping_empty_description": "Prévoyez des repas : leurs ingrédients s’additionneront ici. Ou ajoutez un article.",
   "shopping_at_least": "au moins {amount}",
   "shopping_no_amount": "sans quantité",
   "ingredient_staple_label": "Produit de base",
@@ -433,5 +433,13 @@
   "shopping_buy": "À acheter",
   "shopping_buy_named": "À acheter : {name}",
   "shopping_have": "J’en ai finalement",
-  "shopping_staple": "J’en ai d’habitude : me demander"
+  "shopping_staple": "J’en ai d’habitude : me demander",
+  "shopping_add_title": "Ajouter un article",
+  "shopping_add": "Ajouter",
+  "shopping_add_named": "Ajouter : {name}",
+  "shopping_add_name_missing": "Indiquez l’article.",
+  "shopping_often": "Souvent ajoutés",
+  "shopping_added": "Ajouté : {name}",
+  "shopping_removed": "Retiré : {name}",
+  "shopping_by_hand": "Ajouté à la main"
 }

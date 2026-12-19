@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest"
-import { byAisle, type Need, shoppingList } from "./list"
+import { byAisle, type Extra, type Need, shoppingList } from "./list"
 
-const need = (changes: Partial<Need> = {}): Need => ({
+const meal = {
+  mealId: "m1",
+  recipeId: "r1",
+  title: "Cake",
+  recipeServings: 4,
+  servings: 4,
+}
+type Changes = Partial<Omit<Need, "from"> & typeof meal>
+const need = ({
+  mealId = meal.mealId,
+  recipeId = meal.recipeId,
+  title = meal.title,
+  recipeServings = meal.recipeServings,
+  servings = meal.servings,
+  ...changes
+}: Changes = {}): Need => ({
   key: "flour",
   ingredientId: "flour",
   name: "Flour",
@@ -12,17 +27,54 @@ const need = (changes: Partial<Need> = {}): Need => ({
   unit: "g",
   pieceGrams: null,
   gramsPer100Ml: null,
-  mealId: "m1",
-  recipeId: "r1",
-  title: "Cake",
-  recipeServings: 4,
-  servings: 4,
   ...changes,
+  from: { mealId, recipeId, title, recipeServings, servings },
 })
-const amounts = (...needs: Partial<Need>[]) =>
+const byHand = (extra: Partial<Extra>, changes: Changes = {}): Need => {
+  const from = {
+    id: "e1",
+    name: "flour",
+    quantity: null,
+    unit: null,
+    ...extra,
+  }
+  const { quantity, unit } = from
+  return { ...need({ ...changes, quantity, unit }), confirmed: true, from }
+}
+const amounts = (...needs: Changes[]) =>
   shoppingList(needs.map(need), "en")[0]?.amounts
 
 describe("shoppingList", () => {
+  it("adds what was added by hand, and keeps where it comes from", () => {
+    const [item, ...others] = shoppingList(
+      [need(), byHand({ quantity: 1, unit: "kg" })],
+      "en"
+    )
+    expect(others).toEqual([])
+    expect(item).toMatchObject({
+      amounts: [{ quantity: 1.1, unit: "kg" }],
+      vague: false,
+      uses: [{ mealId: "m1", quantity: 100 }],
+      extras: [{ id: "e1", name: "flour", quantity: 1, unit: "kg" }],
+    })
+  })
+
+  it("says that more is needed when an addition has no quantity", () => {
+    expect(shoppingList([need(), byHand({})], "en")).toMatchObject([
+      { amounts: [{ quantity: 100, unit: "g" }], vague: true },
+    ])
+  })
+
+  it("buys a staple added by hand, without asking", () => {
+    const staple = { staple: true }
+    expect(
+      shoppingList([need(staple), byHand({}, staple)], "en")
+    ).toMatchObject([{ toCheck: false }])
+    expect(shoppingList([need(staple)], "en")).toMatchObject([
+      { toCheck: true },
+    ])
+  })
+
   it("adds up what the meals share, and says what it is for", () => {
     expect(
       shoppingList(
@@ -64,6 +116,7 @@ describe("shoppingList", () => {
             unit: null,
           },
         ],
+        extras: [],
       },
       {
         key: "flour",
@@ -90,6 +143,7 @@ describe("shoppingList", () => {
             unit: "kg",
           },
         ],
+        extras: [],
       },
     ])
   })
@@ -156,7 +210,7 @@ describe("shoppingList", () => {
   })
 
   it("holds back a staple until it is confirmed for one of its meals", () => {
-    const toCheck = (...needs: Partial<Need>[]) =>
+    const toCheck = (...needs: Changes[]) =>
       shoppingList(needs.map(need), "en")[0]?.toCheck
     expect(toCheck({ staple: true }, { staple: true })).toBe(true)
     expect(toCheck({ staple: true, confirmed: true }, { staple: true })).toBe(

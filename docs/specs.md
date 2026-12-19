@@ -160,6 +160,8 @@ A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Co
 - An ingredient that a recipe gives without a quantity stays on the list, as "no quantity" or "at least".
 - Items are grouped by aisle, in the order of a store. Those without an aisle come last.
 - A **staple** is an ingredient that the household usually has, such as salt. It waits in "To check", and is only bought once someone says so. That answer holds for the meals planned at that time: once they are past, the question comes back.
+- Anyone can add an item that no recipe needs, food or not. One with the name of a catalog ingredient joins its total and its aisle, and is bought even when it is a staple.
+- Items added by hand at least twice are suggested, the most frequent first.
 - Uncertain stock is only deducted after confirmation.
 - Manual additions and corrections are kept when the list is recalculated.
 - Items ordered but not yet picked up are not bought again.

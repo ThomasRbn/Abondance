@@ -5,13 +5,37 @@ import { getDb } from "@/db/index.server"
 import { setStaple } from "@/ingredients/ingredients.server"
 import { daySchema } from "@/meals/week"
 import { getLocale } from "@/paraglide/runtime"
-import { readShoppingList, setToBuy } from "./shopping.server"
+import { extraSchema } from "./shopping.schema"
+import {
+  addExtra,
+  readShoppingList,
+  readSuggestions,
+  removeExtra,
+  setToBuy,
+} from "./shopping.server"
 
 export const getShoppingList = createServerFn({ method: "GET" })
   .validator(z.object({ day: daySchema }))
   .handler(async ({ data: { day } }) => {
     await requireCurrentSession()
-    return { day, items: await readShoppingList(getDb(), day, getLocale()) }
+    const items = await readShoppingList(getDb(), day, getLocale())
+    return { day, items, suggestions: await readSuggestions(getDb(), items) }
+  })
+
+export const addExtraFn = createServerFn({ method: "POST" })
+  .validator(extraSchema)
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    await addExtra(getDb(), data)
+    return { ok: true }
+  })
+
+export const removeExtraFn = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.uuid() }))
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    await removeExtra(getDb(), data.id)
+    return { ok: true }
   })
 
 export const setToBuyFn = createServerFn({ method: "POST" })

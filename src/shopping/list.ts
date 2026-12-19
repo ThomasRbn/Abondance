@@ -78,6 +78,7 @@ export function shoppingList(needs: Need[], language: string): ShoppingItem[] {
         name: first.name,
         aisle: first.aisle,
         staple: first.staple,
+        // Out of it for one meal is out of it for all.
         toCheck: first.staple && !group.some(({ confirmed }) => confirmed),
         amounts: totals.map(roundUp),
         vague: group.some(

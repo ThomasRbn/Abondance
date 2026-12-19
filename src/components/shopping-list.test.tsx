@@ -193,6 +193,7 @@ it("removes what was added by hand, and puts it back", async () => {
   expect(screen.queryByText("I usually have some: ask me")).toBeNull()
   await user.click(screen.getByRole("button", { name: "Remove: Bin bags" }))
   expect(done.removeExtra).toHaveBeenCalledWith("e")
+  expect(document.activeElement).toBe(screen.getByRole("status"))
   await user.click(screen.getByRole("button", { name: "Undo" }))
   expect(done.addExtra).toHaveBeenCalledWith({
     name: "Bin bags",
@@ -200,4 +201,30 @@ it("removes what was added by hand, and puts it back", async () => {
     unit: null,
     isAgain: true,
   })
+})
+
+it("keeps the keyboard on the item that moves", async () => {
+  const user = userEvent.setup()
+  const salt = { name: "Salt", staple: true }
+  const list = (toCheck: boolean) => (
+    <ShoppingList
+      suggestions={[]}
+      format={format}
+      actions={done}
+      items={[item({ name: "Leek" }), item({ ...salt, toCheck })]}
+    />
+  )
+  const done = actions()
+  const { rerender } = render(list(true))
+  done.refresh.mockImplementationOnce(async () => rerender(list(false)))
+  await user.click(screen.getByRole("button", { name: "Buy: Salt" }))
+  const row = screen.getByText("Salt").closest("summary")
+  expect(document.activeElement).toBe(row)
+  await user.keyboard("{Enter}")
+  // The page can be drawn a little after the answer.
+  await user.click(screen.getByText("I have some after all"))
+  rerender(list(true))
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Buy: Salt" })
+  )
 })

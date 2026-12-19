@@ -1,6 +1,6 @@
 import { CaretDownIcon } from "@phosphor-icons/react"
 import { Link } from "@tanstack/react-router"
-import { useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { AddExtra } from "@/components/add-extra"
 import { Button } from "@/components/ui/button"
 import { aisleLabel } from "@/ingredients/format"
@@ -20,6 +20,9 @@ export type ShoppingActions = {
 
 type Notice = { text: string; removed?: Extra }
 
+/** Where an item goes after an action. */
+type Place = Pick<ShoppingItem, "key" | "toCheck">
+
 /** What to add by hand, the staples to check, then what to buy, aisle by aisle. */
 export function ShoppingList({
   items,
@@ -38,22 +41,47 @@ export function ShoppingList({
   const [failed, setFailed] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const top = useRef<HTMLDivElement>(null)
+  const status = useRef<HTMLDivElement>(null)
   const toCheck = items.filter((item) => item.toCheck)
+
+  // The item moves, with its button: the keyboard's place follows it.
+  const [place, setPlace] = useState<Place | null>(null)
+  const isThere = items.some(
+    ({ key, toCheck }) => key === place?.key && toCheck === place.toCheck
+  )
+  useEffect(() => {
+    if (!place) return
+    const moved = [
+      ...(top.current?.querySelectorAll<HTMLElement>("[data-item]") ?? []),
+    ].find((element) => element.dataset.item === place.key)
+    if (isThere && moved) {
+      moved.focus()
+      setPlace(null)
+    } else {
+      top.current?.focus({ preventScroll: true })
+    }
+  }, [place, isThere])
+
+  // What was pressed is gone: "Undo" comes next.
+  useEffect(() => {
+    if (notice?.removed) status.current?.focus()
+  }, [notice])
 
   async function run(
     action: () => Promise<unknown>,
-    done: Notice | null = null
+    done: { notice?: Notice; place?: Place }
   ): Promise<boolean> {
     if (busy) return false
     setBusy(true)
     setFailed(false)
     setNotice(null)
+    setPlace(null)
     try {
       await action()
       await actions.refresh()
-      setNotice(done)
-      // The item moved, with the button: keep the keyboard's place.
-      top.current?.focus({ preventScroll: true })
+      setNotice(done.notice ?? null)
+      if (done.place) setPlace(done.place)
+      else top.current?.focus({ preventScroll: true })
       return true
     } catch {
       setFailed(true)
@@ -65,7 +93,7 @@ export function ShoppingList({
 
   const add = (extra: ExtraInput) =>
     run(() => actions.addExtra(extra), {
-      text: m.shopping_added({ name: extra.name }),
+      notice: { text: m.shopping_added({ name: extra.name }) },
     })
   const removed = notice?.removed
 
@@ -75,7 +103,12 @@ export function ShoppingList({
         {failed && m.week_failed()}
       </p>
       <AddExtra suggestions={suggestions} busy={busy} onAdd={add} />
-      <div role="status" className="empty:hidden">
+      <div
+        ref={status}
+        role="status"
+        tabIndex={-1}
+        className="outline-none empty:hidden"
+      >
         {notice && (
           <div className="flex items-center gap-2 rounded-2xl bg-secondary px-4 py-1.5">
             <p className="flex min-h-11 min-w-0 flex-1 items-center wrap-anywhere">
@@ -121,12 +154,15 @@ export function ShoppingList({
                 <Button
                   variant="outline"
                   className="h-11 text-foreground"
+                  data-item={item.key}
                   aria-label={m.shopping_buy_named({ name: item.name })}
                   aria-disabled={busy}
                   onClick={() => {
                     const { ingredientId } = item
                     if (ingredientId) {
-                      void run(() => actions.setToBuy(ingredientId, true))
+                      void run(() => actions.setToBuy(ingredientId, true), {
+                        place: { key: item.key, toCheck: false },
+                      })
                     }
                   }}
                 >
@@ -149,16 +185,20 @@ export function ShoppingList({
               format={format}
               busy={busy}
               onAsk={(ingredientId) =>
-                void run(() =>
-                  item.staple
-                    ? actions.setToBuy(ingredientId, false)
-                    : actions.setStaple(ingredientId, true)
+                void run(
+                  () =>
+                    item.staple
+                      ? actions.setToBuy(ingredientId, false)
+                      : actions.setStaple(ingredientId, true),
+                  { place: { key: item.key, toCheck: true } }
                 )
               }
               onRemove={(extra) =>
                 void run(() => actions.removeExtra(extra.id), {
-                  text: m.shopping_removed({ name: extra.name }),
-                  removed: extra,
+                  notice: {
+                    text: m.shopping_removed({ name: extra.name }),
+                    removed: extra,
+                  },
                 })
               }
             />
@@ -210,7 +250,10 @@ function Item({
   return (
     <li>
       <details className="group">
-        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-lg py-2 text-[15px] outline-none focus-visible:ring-3 focus-visible:ring-ring/30 [&::-webkit-details-marker]:hidden">
+        <summary
+          data-item={item.key}
+          className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-lg py-2 text-[15px] outline-none focus-visible:ring-3 focus-visible:ring-ring/30 [&::-webkit-details-marker]:hidden"
+        >
           <span className="min-w-0 flex-1 font-medium wrap-anywhere">
             {item.name}
           </span>

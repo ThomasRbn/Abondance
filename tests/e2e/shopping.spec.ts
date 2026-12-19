@@ -102,3 +102,91 @@ test("adds items by hand, and suggests them again", async ({
   expect(overflow).toBeLessThanOrEqual(0)
   await remove()
 })
+
+test("corrects, checks off and ends the shopping", async ({
+  page,
+}, testInfo) => {
+  const suffix = testInfo.project.name
+  const [tea, soap, rice] = ["Thé", "Savon", "Riz"].map(
+    (name) => `${name} quartz ${suffix}`
+  ) as [string, string, string]
+  await signInAsDefault(page)
+  await page.goto("/recipes/new")
+  await page.waitForLoadState("networkidle")
+  await page.getByLabel("Titre", { exact: true }).fill(`Riz nature ${suffix}`)
+  await page.getByLabel("Nom", { exact: true }).fill(rice)
+  await page.getByLabel("Quantité", { exact: true }).fill("300")
+  await page.getByLabel("Unité", { exact: true }).selectOption("g")
+  await page.getByRole("button", { name: "Enregistrer" }).click()
+  await page.getByRole("button", { name: "Ajouter à la semaine" }).click()
+  await expect(page.getByText("Ajoutée", { exact: true })).toBeVisible()
+  const open = async () => {
+    await page.goto("/shopping")
+    await page.waitForLoadState("networkidle")
+  }
+  await open()
+  const form = page.getByRole("form", { name: "Ajouter un article" })
+  for (const name of [tea, soap]) {
+    await form.getByLabel("Ajouter un article").fill(name)
+    await form.getByLabel("Ajouter un article").press("Enter")
+    await expect(page.getByRole("status")).toContainText(name)
+  }
+  const row = (name: string) => page.locator("summary", { hasText: name })
+  const box = (name: string) =>
+    page.getByRole("checkbox", { name: `Pris : ${name}` })
+
+  await row(rice).click()
+  await page
+    .getByRole("button", { name: `Modifier la quantité : ${rice}` })
+    .click()
+  const correct = page.getByRole("form", {
+    name: `Modifier la quantité : ${rice}`,
+  })
+  await correct.getByLabel("Quantité").fill("1,5")
+  await correct.getByLabel("Unité").selectOption("kg")
+  await correct.getByRole("button", { name: "Enregistrer" }).click()
+  await expect(row(rice)).toHaveText(/1,5\skg$/)
+  await expect(page.getByText(/Calculé\s: 300\sg/)).toBeVisible()
+  await page
+    .getByRole("button", { name: `Retirer de la liste : ${rice}` })
+    .click()
+  await expect(row(rice)).toHaveCount(0)
+  await page.getByRole("button", { name: `Remettre : ${rice}` }).click()
+  await expect(row(rice)).toHaveText(/1,5\skg$/)
+
+  // Two quick taps, kept after a reload.
+  await box(rice).check()
+  await box(tea).check()
+  await expect(box(tea)).toBeChecked()
+  await page.waitForLoadState("networkidle")
+  await open()
+  await expect(box(rice)).toBeChecked()
+  await expect(box(tea)).toBeChecked()
+  await expect(box(soap)).not.toBeChecked()
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
+
+  await page.getByRole("button", { name: "Courses terminées" }).click()
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Terminer" })
+    .click()
+  await expect(page.getByRole("status")).toContainText("Courses terminées")
+  await expect(row(rice)).toHaveCount(0)
+  await expect(row(tea)).toHaveCount(0)
+  await row(soap).click()
+  await expect(page.getByText("Reste des dernières courses")).toBeVisible()
+  await page.getByRole("button", { name: `Retirer : ${soap}` }).click()
+  await expect(row(soap)).toHaveCount(0)
+  await page.getByRole("link", { name: "Semaine", exact: true }).click()
+  await page
+    .getByRole("button", { name: `Modifier le repas : Riz nature ${suffix}` })
+    .click()
+  await expect(
+    page.getByRole("link", { name: new RegExp(`Riz nature ${suffix}`) })
+  ).toContainText("courses faites")
+  await page.getByRole("button", { name: "Retirer" }).click()
+  await expect(page.getByRole("status")).toContainText("Repas retiré")
+})

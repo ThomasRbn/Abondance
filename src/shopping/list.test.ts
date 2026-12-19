@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest"
-import { byAisle, type Extra, type Need, shoppingList } from "./list"
+import {
+  amountKey,
+  byAisle,
+  type Edit,
+  type Extra,
+  leftovers,
+  type Need,
+  shoppingList,
+} from "./list"
 
 const meal = {
   mealId: "m1",
@@ -36,6 +44,7 @@ const byHand = (extra: Partial<Extra>, changes: Changes = {}): Need => {
     name: "flour",
     quantity: null,
     unit: null,
+    isLeftover: false,
     ...extra,
   }
   const { quantity, unit } = from
@@ -107,6 +116,9 @@ describe("shoppingList", () => {
         toCheck: false,
         amounts: [{ quantity: 3, unit: null }],
         vague: false,
+        calculated: null,
+        isRemoved: false,
+        isChecked: false,
         uses: [
           {
             mealId: "m1",
@@ -127,6 +139,9 @@ describe("shoppingList", () => {
         toCheck: false,
         amounts: [{ quantity: 1.2, unit: "kg" }],
         vague: false,
+        calculated: null,
+        isRemoved: false,
+        isChecked: false,
         uses: [
           {
             mealId: "m1",
@@ -243,5 +258,84 @@ describe("shoppingList", () => {
 
   it("is empty without meals", () => {
     expect(shoppingList([], "en")).toEqual([])
+  })
+})
+
+describe("what people change", () => {
+  const edit = (changes: Partial<Edit> = {}): Edit => ({
+    key: "flour",
+    isRemoved: false,
+    quantity: null,
+    unit: null,
+    checkedFor: null,
+    ...changes,
+  })
+  const listWith = (changes: Partial<Edit>, ...needs: Need[]) =>
+    shoppingList(needs.length > 0 ? needs : [need()], "en", [edit(changes)])
+  const hundred = { amounts: [{ quantity: 100, unit: "g" as const }] }
+
+  it("buys the corrected amount, and still says what was calculated", () => {
+    expect(listWith({ quantity: 1, unit: "kg" })).toMatchObject([
+      {
+        amounts: [{ quantity: 1, unit: "kg" }],
+        vague: false,
+        calculated: { ...hundred, vague: false },
+      },
+    ])
+    // Also for what has no quantity.
+    expect(
+      listWith({ quantity: 2 }, need({ quantity: null, unit: null }))
+    ).toMatchObject([{ amounts: [{ quantity: 2, unit: null }], vague: false }])
+  })
+
+  it("keeps a removed item aside, and leaves the others alone", () => {
+    const egg = need({ key: "egg", ingredientId: "egg", name: "Egg" })
+    expect(listWith({ isRemoved: true }, need(), egg)).toMatchObject([
+      { key: "egg", isRemoved: false },
+      { key: "flour", isRemoved: true, ...hundred },
+    ])
+  })
+
+  it("unchecks an item when the amount to buy changes", () => {
+    const checkedFor = amountKey({ ...hundred, vague: false })
+    const isChecked = (...needs: Need[]) =>
+      listWith({ checkedFor }, ...needs)[0]?.isChecked
+    expect(isChecked()).toBe(true)
+    expect(isChecked(need(), need({ mealId: "m2" }))).toBe(false)
+    expect(isChecked(need(), need({ quantity: null, unit: null }))).toBe(false)
+    expect(
+      listWith({ checkedFor, quantity: 2, unit: "kg" })[0]?.isChecked
+    ).toBe(false)
+  })
+
+  it("keeps what was not bought for the next time", () => {
+    const named = (name: string, changes: Changes = {}) =>
+      need({ key: name, ingredientId: name, name, ...changes })
+    const items = shoppingList(
+      [
+        named("Bought"),
+        named("Corrected"),
+        named("Left"),
+        named("Left", { quantity: 2, unit: null }),
+        named("Left", { quantity: null, unit: null }),
+        named("Removed"),
+        named("Unanswered", { staple: true }),
+      ],
+      "en",
+      [
+        edit({
+          key: "Bought",
+          checkedFor: amountKey({ ...hundred, vague: false }),
+        }),
+        edit({ key: "Corrected", quantity: 3, unit: "kg" }),
+        edit({ key: "Removed", isRemoved: true }),
+      ]
+    )
+    expect(leftovers(items)).toEqual([
+      { name: "Corrected", quantity: 3, unit: "kg" },
+      { name: "Left", quantity: 100, unit: "g" },
+      { name: "Left", quantity: 2, unit: null },
+      { name: "Left", quantity: null, unit: null },
+    ])
   })
 })

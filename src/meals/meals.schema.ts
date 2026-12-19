@@ -10,6 +10,8 @@ export const addMealSchema = z.object({
   date: daySchema.nullable(),
   /** The household's usual number when left out. */
   servings: servings.optional(),
+  /** Put back after a mistake, with its shopping already done. */
+  isShopped: z.boolean().optional(),
 })
 
 /** Only what changes. */
@@ -28,6 +30,8 @@ export type PlannedMeal = {
   recipeId: string
   date: Day | null
   servings: number
+  /** Whether its shopping is done. */
+  isShopped: boolean
   title: string
   photoId: string | null
 }

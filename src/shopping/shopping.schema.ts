@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { hasNumber, ingredientSchema } from "@/recipes/recipes.schema"
+import { hasNumber, ingredientSchema, text } from "@/recipes/recipes.schema"
 
 /** Something to buy that no recipe asked for. */
 export const extraSchema = ingredientSchema
@@ -9,4 +9,26 @@ export const extraSchema = ingredientSchema
   })
   .refine(hasNumber)
 
+const amount = ingredientSchema.pick({ quantity: true, unit: true })
+
+/** What someone does to an item, by the name that the list shows. */
+export const editSchema = z.object({
+  name: ingredientSchema.shape.name,
+  change: z.discriminatedUnion("type", [
+    z.object({ type: z.literal("remove") }),
+    z.object({ type: z.literal("restore") }),
+    /** Another amount, or the calculated one again. */
+    z.object({
+      type: z.literal("correct"),
+      amount: amount
+        .extend({ quantity: amount.shape.quantity.unwrap() })
+        .nullable(),
+    }),
+    /** For these amounts: they may have changed in the meantime. */
+    z.object({ type: z.literal("check"), checkedFor: text(1000) }),
+    z.object({ type: z.literal("uncheck") }),
+  ]),
+})
+
+export type EditInput = z.infer<typeof editSchema>
 export type ExtraInput = z.infer<typeof extraSchema>

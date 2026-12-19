@@ -7,16 +7,20 @@ import {
   ingredient,
   recipe,
   recipeIngredient,
+  shoppingEdit,
 } from "@/db/schema"
 import { mergeIngredients, setStaple } from "@/ingredients/ingredients.server"
-import { addMeal, removeMeal, updateMeal } from "@/meals/meals.server"
+import { addMeal, readWeek, removeMeal, updateMeal } from "@/meals/meals.server"
 import type { RecipeInput } from "@/recipes/recipes.schema"
 import { createRecipe, updateRecipe } from "@/recipes/recipes.server"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
 import { migrateDatabase } from "../../scripts/migrate"
-import { extraSchema } from "./shopping.schema"
+import { amountKey } from "./list"
+import { type EditInput, editSchema, extraSchema } from "./shopping.schema"
 import {
   addExtra,
+  editItem,
+  finishShopping,
   readShoppingList,
   readSuggestions,
   removeExtra,
@@ -62,6 +66,7 @@ describe.skipIf(!testDatabaseUrl)("readShoppingList", () => {
     await db.delete(ingredient)
     await db.delete(extraItem)
     await db.delete(extraHabit)
+    await db.delete(shoppingEdit)
     soup = await createRecipe(
       db,
       input("Soupe", [{ name: "Oignons", quantity: 2, unit: null }])
@@ -271,6 +276,156 @@ describe.skipIf(!testDatabaseUrl)("readShoppingList", () => {
       { name: "Café", times: 8 },
     ])
   })
+
+  const edit = (name: string, change: EditInput["change"]) =>
+    editItem(connection.db, { name, change })
+  const check = async (name: string) => {
+    const item = (await items()).find((item) => item.name === name)
+    if (!item) throw new Error(`${name} is not on the list`)
+    await edit(name, { type: "check", checkedFor: amountKey(item) })
+  }
+  const finish = (day = today) => finishShopping(connection.db, day, "fr")
+
+  it("keeps each change when the plan changes", async () => {
+    await plan(pie, null)
+    await edit("Oignons", {
+      type: "correct",
+      amount: { quantity: 2, unit: "kg" },
+    })
+    await edit("Farine", { type: "remove" })
+    await plan(soup, null)
+    expect(await items()).toMatchObject([
+      { name: "Farine", isRemoved: true },
+      {
+        name: "Oignons",
+        amounts: [{ quantity: 2, unit: "kg" }],
+        calculated: { amounts: [{ quantity: 3, unit: null }] },
+      },
+    ])
+    await edit("Farine", { type: "restore" })
+    await edit("Oignons", { type: "correct", amount: null })
+    expect(await items()).toMatchObject([
+      { name: "Farine", isRemoved: false },
+      { amounts: [{ quantity: 3, unit: null }], calculated: null },
+    ])
+  })
+
+  it("checks an item off until more of it is needed", async () => {
+    await plan(soup, null)
+    await check("Oignons")
+    expect(await items()).toMatchObject([{ isChecked: true }])
+    const more = await plan(pie, null)
+    expect(await items()).toMatchObject([
+      { name: "Farine" },
+      { name: "Oignons", isChecked: false },
+    ])
+    await removeMeal(connection.db, more)
+    expect(await items()).toMatchObject([{ isChecked: true }])
+    await edit("Oignons", { type: "uncheck" })
+    expect(await items()).toMatchObject([{ isChecked: false }])
+  })
+
+  it("follows an ingredient that is merged", async () => {
+    const { db } = connection
+    await plan(pie, null)
+    await edit("Oignons", {
+      type: "correct",
+      amount: { quantity: 4, unit: null },
+    })
+    const rows = await db.select().from(ingredient)
+    const idOf = (name: string) =>
+      rows.find((row) => row.name === name)?.id ?? ""
+    await mergeIngredients(db, idOf("Oignons"), idOf("Farine"))
+    expect(await items()).toMatchObject([{ amounts: [{ quantity: 4 }] }])
+    // Changed again under its new name, nothing of the old one comes back.
+    await edit("Farine", { type: "remove" })
+    expect(await items()).toMatchObject([
+      { amounts: [{ quantity: 4 }], isRemoved: true },
+    ])
+  })
+
+  it("lists again what is added by hand after it was removed", async () => {
+    await plan(soup, null)
+    await edit("Oignons", { type: "remove" })
+    await extra("oignon", 1)
+    expect(await items()).toMatchObject([
+      { name: "Oignons", isRemoved: false, amounts: [{ quantity: 3 }] },
+    ])
+  })
+
+  it("ends the shopping, and keeps what was not bought", async () => {
+    const { db } = connection
+    await plan(soup, "2026-12-15")
+    await plan(pie, today)
+    await plan(pie, null)
+    await extra("Sacs poubelle")
+    await extra("Café", 2)
+    await check("Farine")
+    await check("Café")
+    await finish()
+    expect(await items()).toMatchObject([
+      {
+        name: "Oignons",
+        amounts: [{ quantity: 2, unit: null }],
+        uses: [],
+        extras: [{ isLeftover: true }],
+      },
+      { name: "Sacs poubelle", amounts: [], vague: true },
+    ])
+    expect(await db.$count(shoppingEdit)).toBe(0)
+    // Yesterday's meal was not on the list.
+    const { meals } = await readWeek(db, today, "fr")
+    expect(meals.map(({ date, isShopped }) => [date, isShopped])).toEqual([
+      ["2026-12-15", false],
+      [today, true],
+      [null, true],
+    ])
+
+    // What comes next adds up with what was left.
+    await plan(soup, null)
+    expect(await list()).toEqual([
+      ["Oignons", "4 null", "Soupe"],
+      ["Sacs poubelle", "", ""],
+    ])
+  })
+
+  it("does not buy an unanswered staple later", async () => {
+    const { db } = connection
+    await plan(soup, null)
+    await db.update(ingredient).set({ staple: true })
+    expect(await items()).toMatchObject([{ toCheck: true }])
+    await finish()
+    expect(await items()).toEqual([])
+    await finish()
+    expect(await items()).toEqual([])
+  })
+
+  it("shops again for a meal whose recipe is replaced", async () => {
+    const { db } = connection
+    const id = await plan(soup, null)
+    await check("Oignons")
+    await finish()
+    await updateMeal(db, { id, servings: 8 })
+    expect(await items()).toEqual([])
+    await updateMeal(db, { id, recipeId: pie })
+    expect(await items()).toHaveLength(2)
+    // Removed by mistake, then put back: still done.
+    await removeMeal(db, id)
+    await addMeal(db, { recipeId: pie, date: null, isShopped: true })
+    expect(await items()).toEqual([])
+  })
+
+  it("loses nothing that is added while shopping is being done", async () => {
+    for (let round = 0; round < 5; round++) {
+      await connection.db.delete(extraItem)
+      await extra("Café", 1)
+      await check("Café")
+      await Promise.all([finish(), extra("Savon", 1), finish()])
+      expect(
+        (await items()).map(({ name, amounts }) => [name, amounts])
+      ).toEqual([["Savon", [{ quantity: 1, unit: null }]]])
+    }
+  })
 })
 
 describe("extraSchema", () => {
@@ -293,5 +448,36 @@ describe("extraSchema", () => {
     { unit: "bag" },
   ])("refuses %j", (changes) => {
     expect(extraSchema.safeParse({ ...extra, ...changes }).success).toBe(false)
+  })
+})
+
+describe("editSchema", () => {
+  const isValid = (change: object) =>
+    editSchema.safeParse({ name: "Lait", change }).success
+  it("takes what the list sends", () => {
+    for (const change of [
+      { type: "remove" },
+      { type: "restore" },
+      { type: "correct", amount: { quantity: 1, unit: "l" } },
+      { type: "correct", amount: { quantity: 1, unit: null } },
+      { type: "correct", amount: null },
+      { type: "check", checkedFor: "[]" },
+      { type: "uncheck" },
+    ]) {
+      expect(isValid(change)).toBe(true)
+    }
+  })
+  it.each([
+    { type: "delete" },
+    { type: "correct" },
+    { type: "correct", amount: { quantity: 0, unit: "l" } },
+    { type: "correct", amount: { quantity: null, unit: null } },
+    { type: "correct", amount: { quantity: 100_001, unit: null } },
+    { type: "correct", amount: { quantity: 1, unit: "bag" } },
+    { type: "check" },
+    { type: "check", checkedFor: "a".repeat(1001) },
+    { type: "check", checkedFor: "a\0" },
+  ])("refuses %j", (change) => {
+    expect(isValid(change)).toBe(false)
   })
 })

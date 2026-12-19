@@ -1,13 +1,14 @@
 import { useId, useRef, useState } from "react"
+import {
+  AmountFields,
+  emptyAmount,
+  parseAmount,
+} from "@/components/amount-fields"
 import { Button } from "@/components/ui/button"
 import { FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { m } from "@/paraglide/messages"
-import { parseQuantity } from "@/recipes/draft"
-import { unitLabel } from "@/recipes/format"
-import { hasNumber, limits } from "@/recipes/recipes.schema"
-import { type Unit, units } from "@/recipes/units"
+import { limits } from "@/recipes/recipes.schema"
 import type { ExtraInput } from "@/shopping/shopping.schema"
 
 type Problem = { field: "name" | "quantity"; text: string }
@@ -27,48 +28,30 @@ export function AddExtra({
   const nameInput = useRef<HTMLInputElement>(null)
   const quantityInput = useRef<HTMLInputElement>(null)
   const [name, setName] = useState("")
-  const [quantity, setQuantity] = useState("")
-  const [unit, setUnit] = useState<Unit | "">("")
+  const [amount, setAmount] = useState(emptyAmount)
   const [problem, setProblem] = useState<Problem | null>(null)
 
   async function submit() {
     if (busy) return
-    const amount = {
-      quantity: quantity.trim() ? parseQuantity(quantity) : null,
-      unit: unit || null,
-    }
     if (!name.trim()) {
       setProblem({ field: "name", text: m.shopping_add_name_missing() })
       nameInput.current?.focus()
       return
     }
-    if (quantity.trim() && amount.quantity === null) {
-      setProblem({ field: "quantity", text: m.recipe_edit_error_quantity() })
-      quantityInput.current?.focus()
-      return
-    }
-    if (!hasNumber(amount)) {
-      setProblem({
-        field: "quantity",
-        text: m.recipe_edit_error_quantity_missing(),
-      })
+    const parsed = parseAmount(amount)
+    if (!parsed.ok) {
+      setProblem({ field: "quantity", text: parsed.problem })
       quantityInput.current?.focus()
       return
     }
     setProblem(null)
-    if (!(await onAdd({ name: name.trim(), ...amount }))) return
+    if (!(await onAdd({ name: name.trim(), ...parsed.amount }))) return
     setName("")
-    setQuantity("")
-    setUnit("")
+    setAmount(emptyAmount)
     // Ready for the next one.
     nameInput.current?.focus()
   }
 
-  const invalid = (field: Problem["field"]) =>
-    problem?.field === field && {
-      "aria-invalid": true,
-      "aria-describedby": `${id}-problem`,
-    }
   return (
     <form
       noValidate
@@ -88,53 +71,23 @@ export function AddExtra({
           maxLength={limits.ingredientName}
           autoComplete="off"
           enterKeyHint="done"
-          {...invalid("name")}
+          aria-invalid={problem?.field === "name" ? true : undefined}
+          aria-describedby={
+            problem?.field === "name" ? `${id}-problem` : undefined
+          }
           onChange={(event) => setName(event.target.value)}
         />
       </div>
       <div className="flex items-end gap-2">
-        <div className="flex w-20 shrink-0 flex-col gap-1">
-          <FieldLabel
-            htmlFor={`${id}-quantity`}
-            className="text-xs text-muted-foreground"
-          >
-            {m.recipe_edit_quantity_label()}
-          </FieldLabel>
-          <Input
-            ref={quantityInput}
-            id={`${id}-quantity`}
-            value={quantity}
-            maxLength={20}
-            autoComplete="off"
-            {...invalid("quantity")}
-            onChange={(event) => setQuantity(event.target.value)}
-          />
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <FieldLabel
-            htmlFor={`${id}-unit`}
-            className="text-xs text-muted-foreground"
-          >
-            {m.recipe_edit_unit_label()}
-          </FieldLabel>
-          <NativeSelect
-            id={`${id}-unit`}
-            className="w-full"
-            value={unit}
-            onChange={(event) =>
-              setUnit(units.find((known) => known === event.target.value) ?? "")
-            }
-          >
-            <NativeSelectOption value="">
-              {m.recipe_edit_unit_none()}
-            </NativeSelectOption>
-            {units.map((known) => (
-              <NativeSelectOption key={known} value={known}>
-                {unitLabel(known)}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
+        <AmountFields
+          id={id}
+          ref={quantityInput}
+          draft={amount}
+          onChange={setAmount}
+          problemId={
+            problem?.field === "quantity" ? `${id}-problem` : undefined
+          }
+        />
         <Button type="submit" className="h-11 px-5" aria-disabled={busy}>
           {m.shopping_add()}
         </Button>

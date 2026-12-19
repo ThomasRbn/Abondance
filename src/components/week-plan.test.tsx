@@ -35,6 +35,7 @@ const meal = (changes: Partial<PlannedMeal> = {}): PlannedMeal => ({
   recipeId: "soup",
   date: "2026-12-15",
   servings: 2,
+  isShopped: false,
   title: "Soup",
   photoId: null,
   ...changes,
@@ -101,7 +102,7 @@ describe("WeekPlan", () => {
   })
 
   it("removes a meal, and puts it back", async () => {
-    const { user, remove, add } = show([meal({ servings: 5 })])
+    const { user, remove, add } = show([meal({ servings: 5, isShopped: true })])
     await user.click(button("Change the meal: Soup"))
     await user.click(button("Remove"))
     expect(remove).toHaveBeenCalledExactlyOnceWith("a")
@@ -110,6 +111,7 @@ describe("WeekPlan", () => {
       recipeId: "soup",
       date: "2026-12-15",
       servings: 5,
+      isShopped: true,
     })
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull()
   })

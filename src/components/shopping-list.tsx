@@ -1,24 +1,30 @@
-import { CaretDownIcon } from "@phosphor-icons/react"
-import { Link } from "@tanstack/react-router"
 import { useEffect, useId, useRef, useState } from "react"
 import { AddExtra } from "@/components/add-extra"
+import { FinishShopping } from "@/components/finish-shopping"
+import { ShoppingItemRow, totalLabel } from "@/components/shopping-item"
 import { Button } from "@/components/ui/button"
 import { aisleLabel } from "@/ingredients/format"
 import type { Formatter } from "@/lib/regional"
 import { m } from "@/paraglide/messages"
-import { formatQuantity } from "@/recipes/format"
-import { byAisle, type Extra, type ShoppingItem } from "@/shopping/list"
-import type { ExtraInput } from "@/shopping/shopping.schema"
+import {
+  amountKey,
+  byAisle,
+  leftovers,
+  type ShoppingItem,
+} from "@/shopping/list"
+import type { EditInput, ExtraInput } from "@/shopping/shopping.schema"
 
 export type ShoppingActions = {
   setToBuy: (ingredientId: string, toBuy: boolean) => Promise<unknown>
   setStaple: (ingredientId: string, staple: boolean) => Promise<unknown>
   addExtra: (extra: ExtraInput) => Promise<unknown>
   removeExtra: (id: string) => Promise<unknown>
+  edit: (edit: EditInput) => Promise<unknown>
+  finish: () => Promise<unknown>
   refresh: () => Promise<void>
 }
 
-type Notice = { text: string; removed?: Extra }
+type Notice = { text: string; undo?: () => void }
 
 /** Where an item goes after an action. */
 type Place = Pick<ShoppingItem, "key" | "toCheck">
@@ -42,7 +48,39 @@ export function ShoppingList({
   const [notice, setNotice] = useState<Notice | null>(null)
   const top = useRef<HTMLDivElement>(null)
   const status = useRef<HTMLDivElement>(null)
-  const toCheck = items.filter((item) => item.toCheck)
+  const listed = items.filter((item) => !item.isRemoved)
+  const removed = items.filter((item) => item.isRemoved)
+  const toCheck = listed.filter((item) => item.toCheck)
+
+  // People check off faster than the server answers: each tap shows at once,
+  // and they are sent one after the other.
+  const [ticks, setTicks] = useState<Record<string, boolean>>({})
+  const queue = useRef(Promise.resolve())
+  const isChecked = (item: ShoppingItem) => ticks[item.key] ?? item.isChecked
+  function check(item: ShoppingItem, next: boolean) {
+    const { key, name } = item
+    setTicks((all) => ({ ...all, [key]: next }))
+    setFailed(false)
+    queue.current = queue.current.then(async () => {
+      try {
+        await actions.edit({
+          name,
+          change: next
+            ? { type: "check", checkedFor: amountKey(item) }
+            : { type: "uncheck" },
+        })
+        await actions.refresh()
+      } catch {
+        setFailed(true)
+      }
+      // Unless it was pressed again in the meantime.
+      setTicks(({ [key]: last, ...others }) =>
+        last === next || last === undefined
+          ? others
+          : { ...others, [key]: last }
+      )
+    })
+  }
 
   // The item moves, with its button: the keyboard's place follows it.
   const [place, setPlace] = useState<Place | null>(null)
@@ -62,7 +100,7 @@ export function ShoppingList({
 
   // What was pressed is gone: "Undo" comes next.
   useEffect(() => {
-    if (notice?.removed && document.activeElement === top.current) {
+    if (notice?.undo && document.activeElement === top.current) {
       status.current?.focus()
     }
   }, [notice])
@@ -78,6 +116,7 @@ export function ShoppingList({
     setPlace(null)
     const pressed = document.activeElement
     try {
+      await queue.current
       await action()
       await actions.refresh()
       // Someone who went elsewhere in the meantime stays there.
@@ -99,7 +138,15 @@ export function ShoppingList({
     run(() => actions.addExtra(extra), {
       notice: { text: m.shopping_added({ name: extra.name }) },
     })
-  const removed = notice?.removed
+  const restore = (item: ShoppingItem) =>
+    run(() => actions.edit({ name: item.name, change: { type: "restore" } }), {
+      place: { key: item.key, toCheck: item.toCheck },
+    })
+  const left = new Set(
+    leftovers(
+      listed.map((item) => ({ ...item, isChecked: isChecked(item) }))
+    ).map(({ name }) => name)
+  ).size
 
   return (
     <div ref={top} tabIndex={-1} className="flex flex-col gap-6 outline-none">
@@ -118,15 +165,12 @@ export function ShoppingList({
             <p className="flex min-h-11 min-w-0 flex-1 items-center wrap-anywhere">
               {notice.text}
             </p>
-            {removed && (
+            {notice.undo && (
               <Button
                 variant="ghost"
                 className="h-11 font-semibold text-primary"
                 aria-disabled={busy}
-                onClick={() => {
-                  const { name, quantity, unit } = removed
-                  void add({ name, quantity, unit, isAgain: true })
-                }}
+                onClick={notice.undo}
               >
                 {m.week_undo()}
               </Button>
@@ -177,17 +221,19 @@ export function ShoppingList({
           </ul>
         </section>
       )}
-      {byAisle(items.filter((item) => !item.toCheck)).map((group) => (
+      {byAisle(listed.filter((item) => !item.toCheck)).map((group) => (
         <AisleSection
           key={group.aisle ?? ""}
           name={group.aisle ? aisleLabel(group.aisle) : m.ingredients_unfiled()}
         >
           {group.items.map((item) => (
-            <Item
+            <ShoppingItemRow
               key={item.key}
               item={item}
               format={format}
               busy={busy}
+              isChecked={isChecked(item)}
+              onCheck={(next) => check(item, next)}
               onAsk={(ingredientId) =>
                 void run(
                   () =>
@@ -197,18 +243,80 @@ export function ShoppingList({
                   { place: { key: item.key, toCheck: true } }
                 )
               }
-              onRemove={(extra) =>
-                void run(() => actions.removeExtra(extra.id), {
+              onRemoveExtra={({ id, name, quantity, unit }) =>
+                void run(() => actions.removeExtra(id), {
                   notice: {
-                    text: m.shopping_removed({ name: extra.name }),
-                    removed: extra,
+                    text: m.shopping_removed({ name }),
+                    undo: () =>
+                      void add({ name, quantity, unit, isAgain: true }),
                   },
                 })
+              }
+              onRemove={() =>
+                void run(
+                  () =>
+                    actions.edit({
+                      name: item.name,
+                      change: { type: "remove" },
+                    }),
+                  {
+                    notice: {
+                      text: m.shopping_removed({ name: item.name }),
+                      undo: () => void restore(item),
+                    },
+                  }
+                )
+              }
+              onCorrect={(amount) =>
+                run(
+                  () =>
+                    actions.edit({
+                      name: item.name,
+                      change: {
+                        type: "correct",
+                        amount:
+                          amount && amount.quantity !== null
+                            ? { quantity: amount.quantity, unit: amount.unit }
+                            : null,
+                      },
+                    }),
+                  { place: { key: item.key, toCheck: false } }
+                )
               }
             />
           ))}
         </AisleSection>
       ))}
+      {removed.length > 0 && (
+        <AisleSection name={m.shopping_removed_title()}>
+          {removed.map((item) => (
+            <li key={item.key} className="flex min-h-12 items-center gap-3">
+              <span className="min-w-0 flex-1 text-[15px] wrap-anywhere text-muted-foreground">
+                {item.name}
+              </span>
+              <Button
+                variant="ghost"
+                className="-mr-3 h-11 text-primary"
+                aria-label={m.shopping_restore_named({ name: item.name })}
+                aria-disabled={busy}
+                onClick={() => void restore(item)}
+              >
+                {m.shopping_restore()}
+              </Button>
+            </li>
+          ))}
+        </AisleSection>
+      )}
+      {items.length > 0 && (
+        <FinishShopping
+          left={left}
+          onFinish={() =>
+            run(() => actions.finish(), {
+              notice: { text: m.shopping_finished() },
+            })
+          }
+        />
+      )}
     </div>
   )
 }
@@ -234,98 +342,4 @@ function AisleSection({
       </ul>
     </section>
   )
-}
-
-/** Opens to show the meals that need it, and to leave it at home. */
-function Item({
-  item,
-  format,
-  busy,
-  onAsk,
-  onRemove,
-}: {
-  item: ShoppingItem
-  format: Formatter
-  busy: boolean
-  onAsk: (ingredientId: string) => void
-  onRemove: (extra: Extra) => void
-}) {
-  const { ingredientId } = item
-  return (
-    <li>
-      <details className="group">
-        <summary
-          data-item={item.key}
-          className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-lg py-2 text-[15px] outline-none focus-visible:ring-3 focus-visible:ring-ring/30 [&::-webkit-details-marker]:hidden"
-        >
-          <span className="min-w-0 flex-1 font-medium wrap-anywhere">
-            {item.name}
-          </span>
-          <span className="max-w-1/2 text-right font-semibold">
-            {totalLabel(item, format)}
-          </span>
-          <CaretDownIcon
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground group-open:rotate-180"
-          />
-        </summary>
-        <ul>
-          {item.uses.map((use, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a recipe can name an ingredient twice, and the list never changes in place
-            <li key={index}>
-              <Link
-                to="/recipes/$recipeId"
-                params={{ recipeId: use.recipeId }}
-                className="flex min-h-11 items-center justify-between gap-3 rounded-lg text-sm text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
-              >
-                <span className="min-w-0 wrap-anywhere underline underline-offset-4">
-                  {use.title}
-                </span>
-                <span className="shrink-0">{formatQuantity(use, format)}</span>
-              </Link>
-            </li>
-          ))}
-          {item.extras.map((extra) => (
-            <li
-              key={extra.id}
-              className="flex min-h-11 items-center gap-3 text-sm text-muted-foreground"
-            >
-              <span className="min-w-0 flex-1">{m.shopping_by_hand()}</span>
-              <span className="shrink-0">{formatQuantity(extra, format)}</span>
-              <Button
-                variant="ghost"
-                className="-mr-3 h-11 text-primary"
-                aria-label={m.recipe_edit_remove({ row: extra.name })}
-                aria-disabled={busy}
-                onClick={() => onRemove(extra)}
-              >
-                {m.week_remove()}
-              </Button>
-            </li>
-          ))}
-        </ul>
-        {/* Added by hand, it is bought whatever is left at home. */}
-        {ingredientId && item.extras.length === 0 && (
-          <Button
-            variant="ghost"
-            className="mb-2 -ml-3 h-11 text-primary"
-            aria-disabled={busy}
-            onClick={() => onAsk(ingredientId)}
-          >
-            {item.staple ? m.shopping_have() : m.shopping_staple()}
-          </Button>
-        )}
-      </details>
-    </li>
-  )
-}
-
-/** "350 g + 2", and whether more is needed without saying how much. */
-function totalLabel({ amounts, vague, uses }: ShoppingItem, format: Formatter) {
-  const known = amounts.map((amount) => formatQuantity(amount, format))
-  if (!vague) return known.join(" + ")
-  return known.length > 0
-    ? m.shopping_at_least({ amount: known.join(" + ") })
-    : // "Bin bags" says enough.
-      uses.length > 0 && m.shopping_no_amount()
 }

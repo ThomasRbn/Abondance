@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm"
-import type { Database } from "@/db/client"
+import type { Database, Transaction } from "@/db/client"
 import {
   extraHabit,
   extraItem,
@@ -8,16 +8,30 @@ import {
   plannedMeal,
   recipe,
   recipeIngredient,
+  shoppingEdit,
   stapleToBuy,
 } from "@/db/schema"
 import { ingredientKey } from "@/ingredients/key"
 import type { Day } from "@/meals/week"
-import { type Need, type ShoppingItem, shoppingList } from "./list"
-import type { ExtraInput } from "./shopping.schema"
+import {
+  type Edit,
+  leftovers,
+  type Need,
+  type ShoppingItem,
+  shoppingList,
+} from "./list"
+import type { EditInput, ExtraInput } from "./shopping.schema"
 
 /** Meals to shop for: without a date, or from a day on. */
 const isAhead = (from: Day) =>
-  or(isNull(plannedMeal.date), gte(plannedMeal.date, from))
+  and(
+    isNull(plannedMeal.shoppedAt),
+    or(isNull(plannedMeal.date), gte(plannedMeal.date, from))
+  )
+
+/** One change at a time, so that nothing slips in while shopping is done. */
+const lockList = (tx: Transaction) =>
+  tx.execute(sql`select pg_advisory_xact_lock(hashtext('abondance.shopping'))`)
 
 /**
  * What to buy for the meals without a date and those from a day on, and what
@@ -25,7 +39,7 @@ const isAhead = (from: Day) =>
  * buy: the list can never disagree with the plan.
  */
 export async function readShoppingList(
-  db: Database,
+  db: Database | Transaction,
   from: Day,
   language: string
 ): Promise<ShoppingItem[]> {
@@ -78,11 +92,31 @@ export async function readShoppingList(
       from: { mealId, recipeId, title, servings, recipeServings },
     }
   })
-  return shoppingList([...needs, ...(await readExtras(db))], language)
+  return shoppingList(
+    [...needs, ...(await readExtras(db))],
+    language,
+    await readEdits(db)
+  )
+}
+
+/** The last one wins when two ingredients were merged. */
+async function readEdits(db: Database | Transaction): Promise<Edit[]> {
+  const rows = await db
+    .select({
+      key: sql<string>`coalesce(${ingredientName.ingredientId}::text, ${shoppingEdit.key})`,
+      isRemoved: shoppingEdit.isRemoved,
+      quantity: shoppingEdit.quantity,
+      unit: shoppingEdit.unit,
+      checkedFor: shoppingEdit.checkedFor,
+    })
+    .from(shoppingEdit)
+    .leftJoin(ingredientName, eq(ingredientName.key, shoppingEdit.key))
+    .orderBy(asc(shoppingEdit.updatedAt), asc(shoppingEdit.key))
+  return rows
 }
 
 /** What was added by hand, filed like the ingredient that has its name. */
-async function readExtras(db: Database): Promise<Need[]> {
+async function readExtras(db: Database | Transaction): Promise<Need[]> {
   const rows = await db
     .select({
       id: extraItem.id,
@@ -90,6 +124,7 @@ async function readExtras(db: Database): Promise<Need[]> {
       written: extraItem.name,
       quantity: extraItem.quantity,
       unit: extraItem.unit,
+      isLeftover: extraItem.isLeftover,
       ingredientId: ingredient.id,
       known: ingredient.name,
       aisle: ingredient.aisle,
@@ -101,13 +136,19 @@ async function readExtras(db: Database): Promise<Need[]> {
     .leftJoin(ingredientName, eq(ingredientName.key, extraItem.key))
     .leftJoin(ingredient, eq(ingredient.id, ingredientName.ingredientId))
     .orderBy(asc(extraItem.createdAt), asc(extraItem.id))
-  return rows.map(({ id, key, written, known, ...row }) => ({
+  return rows.map(({ id, key, written, known, isLeftover, ...row }) => ({
     ...row,
     key: row.ingredientId ?? key,
     name: known ?? written,
     // Nobody adds a staple by hand without wanting to buy it.
     confirmed: true,
-    from: { id, name: written, quantity: row.quantity, unit: row.unit },
+    from: {
+      id,
+      name: written,
+      quantity: row.quantity,
+      unit: row.unit,
+      isLeftover,
+    },
   }))
 }
 
@@ -118,7 +159,12 @@ export async function addExtra(
 ): Promise<void> {
   const key = ingredientKey(input.name)
   await db.transaction(async (tx) => {
+    await lockList(tx)
     await tx.insert(extraItem).values({ ...input, key })
+    // Asked for again: what was changed before no longer holds.
+    await tx
+      .delete(shoppingEdit)
+      .where(inArray(shoppingEdit.key, await sameItem(tx, key)))
     if (isAgain) return
     await tx
       .insert(extraHabit)
@@ -131,6 +177,105 @@ export async function addExtra(
           lastAddedAt: sql`now()`,
         },
       })
+  })
+}
+
+/** Every name of the ingredient that has this one, or this one alone. */
+async function sameItem(tx: Transaction, key: string): Promise<string[]> {
+  const rows = await tx
+    .select({ key: ingredientName.key })
+    .from(ingredientName)
+    .where(
+      inArray(
+        ingredientName.ingredientId,
+        tx
+          .select({ id: ingredientName.ingredientId })
+          .from(ingredientName)
+          .where(eq(ingredientName.key, key))
+      )
+    )
+  return [key, ...rows.map((row) => row.key)]
+}
+
+/** Changes one item of the list, until shopping is done. */
+export async function editItem(
+  db: Database,
+  { name, change }: EditInput
+): Promise<void> {
+  const key = ingredientKey(name)
+  const changes = ((): Partial<typeof shoppingEdit.$inferInsert> => {
+    switch (change.type) {
+      case "remove":
+        return { isRemoved: true }
+      case "restore":
+        return { isRemoved: false }
+      case "correct":
+        return change.amount ?? { quantity: null, unit: null }
+      case "check":
+        return { checkedFor: change.checkedFor }
+      case "uncheck":
+        return { checkedFor: null }
+    }
+  })()
+  await db.transaction(async (tx) => {
+    await lockList(tx)
+    const [current] = await tx
+      .select()
+      .from(shoppingEdit)
+      .where(inArray(shoppingEdit.key, await sameItem(tx, key)))
+      .orderBy(desc(shoppingEdit.updatedAt), desc(shoppingEdit.key))
+      .limit(1)
+    const values = { ...current, ...changes, key, updatedAt: new Date() }
+    await tx
+      .insert(shoppingEdit)
+      .values(values)
+      .onConflictDoUpdate({ target: shoppingEdit.key, set: values })
+  })
+}
+
+/**
+ * Ends the shopping: its meals no longer count, and what was not checked off
+ * stays to buy.
+ */
+export async function finishShopping(
+  db: Database,
+  from: Day,
+  language: string
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockList(tx)
+    // Kept until the end: the list must be that of these meals.
+    const meals = await tx
+      .select({ id: plannedMeal.id })
+      .from(plannedMeal)
+      .where(isAhead(from))
+      .for("update")
+    const items = await readShoppingList(tx, from, language)
+    const seen = new Set(meals.map(({ id }) => id))
+    // Planned since: for the next time.
+    if (
+      items.some(({ uses }) => uses.some(({ mealId }) => !seen.has(mealId)))
+    ) {
+      throw new Error("The week changed while shopping was being done")
+    }
+    const left = leftovers(items)
+    await tx.delete(extraItem)
+    await tx.delete(shoppingEdit)
+    if (left.length > 0) {
+      await tx.insert(extraItem).values(
+        left.map((item) => ({
+          ...item,
+          key: ingredientKey(item.name),
+          isLeftover: true,
+        }))
+      )
+    }
+    if (seen.size > 0) {
+      await tx
+        .update(plannedMeal)
+        .set({ shoppedAt: sql`now()` })
+        .where(inArray(plannedMeal.id, [...seen]))
+    }
   })
 }
 

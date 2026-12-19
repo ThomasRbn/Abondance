@@ -12,17 +12,18 @@ import type {
   TestResult,
 } from "./ai.schema"
 import { type AiImage, type AiRequest, ask, type Endpoint } from "./chat.server"
+import { convertRecipe, type ReadRecipe } from "./convert"
 import { decryptKey, encryptKey } from "./key.server"
 import { type AiTask, aiTasks } from "./names"
 import { samplePage, sampleProducts } from "./sample"
 import {
+  type CopiedRecipe,
   chooseProductInstructions,
+  copiedRecipeSchema,
   type ProductChoice,
   type ProductChoiceInput,
   productChoiceSchema,
-  type ReadRecipe,
   readRecipeInstructions,
-  readRecipeSchema,
 } from "./tasks"
 
 /** The configuration, without the keys. */
@@ -165,12 +166,12 @@ async function run<T>(
   return result
 }
 
-const readRecipeRequest = (pages: AiImage[]): AiRequest<ReadRecipe> => ({
+const readRecipeRequest = (pages: AiImage[]): AiRequest<CopiedRecipe> => ({
   name: "recipe",
   instructions: readRecipeInstructions,
   text: `Copy this recipe. Number of photos: ${pages.length}.`,
   images: pages,
-  schema: readRecipeSchema,
+  schema: copiedRecipeSchema,
 })
 
 const chooseProductRequest = (
@@ -188,8 +189,13 @@ const chooseProductRequest = (
 })
 
 /** Reads a recipe on photos of its pages. */
-export const readRecipeFromPhotos = (db: Database, pages: AiImage[]) =>
-  run(db, "read_recipe", readRecipeRequest(pages))
+export async function readRecipeFromPhotos(
+  db: Database,
+  pages: AiImage[]
+): Promise<AiResult<ReadRecipe>> {
+  const result = await run(db, "read_recipe", readRecipeRequest(pages))
+  return result.ok ? { ...result, data: convertRecipe(result.data) } : result
+}
 
 /** Chooses the product that fits a need best. */
 export const chooseProduct = (db: Database, input: ProductChoiceInput) =>
@@ -225,7 +231,10 @@ export async function testTask(
     if (task === "read_recipe") {
       const request = readRecipeRequest([samplePage])
       const result = await ask(found.endpoint, model, request)
-      return { result, right: result.ok && readsSample(result.data) }
+      return {
+        result,
+        right: result.ok && readsSample(convertRecipe(result.data)),
+      }
     }
     const request = chooseProductRequest(sampleProducts)
     const result = await ask(found.endpoint, model, request)

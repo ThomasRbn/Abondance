@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { fakeAiKey, sampleRecipe, startFakeAi } from "@/test/ai"
 import type { AiError } from "./ai.schema"
 import { ask, type Endpoint } from "./chat.server"
-import { readRecipeSchema } from "./tasks"
+import { copiedRecipeSchema } from "./tasks"
 
 let ai: Awaited<ReturnType<typeof startFakeAi>>
 let endpoint: Endpoint
@@ -25,7 +25,7 @@ const request = {
     { type: "image/webp", data: new Uint8Array([1, 2, 3]) },
     { type: "image/jpeg", data: new Uint8Array([4]) },
   ],
-  schema: readRecipeSchema,
+  schema: copiedRecipeSchema,
 }
 
 describe("ask", () => {
@@ -54,7 +54,7 @@ describe("ask", () => {
     expect(body?.response_format.json_schema.schema).toMatchObject({
       type: "object",
       additionalProperties: false,
-      required: Object.keys(readRecipeSchema.shape),
+      required: Object.keys(copiedRecipeSchema.shape),
     })
   })
 
@@ -72,7 +72,7 @@ describe("ask", () => {
     ["html", "BAD_RESPONSE"],
     ["huge", "BAD_RESPONSE"],
     ["limited", "RATE_LIMITED"],
-    ["broken", "REFUSED"],
+    ["broken", "UNAVAILABLE"],
     ["gemini-bad-key", "INVALID_KEY"],
     ["does-not-exist", "UNKNOWN_MODEL"],
     ["redirect", "UNREACHABLE"],

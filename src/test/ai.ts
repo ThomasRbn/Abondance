@@ -1,20 +1,21 @@
 import { createServer } from "node:http"
 import { z } from "zod"
-import type { ReadRecipe } from "@/ai/tasks"
+import type { CopiedRecipe } from "@/ai/tasks"
 
 export const fakeAiKey = "fake-key-0123456789"
 
 /** What the fake AI reads on any photo: the sample page of the app. */
-export const sampleRecipe: ReadRecipe = {
+export const sampleRecipe: CopiedRecipe = {
+  handwriting: { crossedOut: [], added: [] },
   title: "Salade de lentilles",
   servings: 4,
   duration: 35,
   appliance: null,
   ingredients: [
-    { name: "lentilles", quantity: 250, unit: "g" },
-    { name: "carottes", quantity: 3, unit: null },
-    { name: "huile", quantity: 2, unit: "tbsp" },
-    { name: "sel", quantity: 1, unit: "pinch" },
+    { name: "lentilles", quantity: "250", unit: "g", handwritten: null },
+    { name: "carottes", quantity: "3", unit: null, handwritten: null },
+    { name: "huile", quantity: "2", unit: "c. à soupe", handwritten: null },
+    { name: "sel", quantity: "1", unit: "pincée", handwritten: null },
   ],
   steps: [
     {
@@ -22,7 +23,7 @@ export const sampleRecipe: ReadRecipe = {
       appliance: null,
       temperature: null,
       speed: null,
-      duration: 1500,
+      duration: 25,
       program: null,
     },
   ],
@@ -88,7 +89,7 @@ const models: Record<string, (task: string) => Reply | null> = {
       JSON.stringify({
         ...sampleRecipe,
         ingredients: sampleRecipe.ingredients.map((item) =>
-          item.unit === "tbsp" ? { ...item, unit: "cl" } : item
+          item.name === "huile" ? { ...item, unit: "cl" } : item
         ),
       })
     ),

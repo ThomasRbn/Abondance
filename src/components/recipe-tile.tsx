@@ -14,26 +14,37 @@ function tintOf(id: string): string | undefined {
   return tints[sum % tints.length]
 }
 
-/** Stands in for a photo: the recipe's first letter on a colored tile. */
+/** A recipe's photo, or its first letter on a colored tile. */
 export function RecipeTile({
   id,
   title,
+  photoId,
   className,
 }: {
   id: string
   title: string
+  photoId: string | null
   className?: string
 }) {
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "flex shrink-0 items-center justify-center font-bold uppercase",
+        "relative flex shrink-0 items-center justify-center font-bold uppercase",
         tintOf(id),
         className
       )}
     >
       {[...title][0]}
+      {/* Over the letter, which stays if the photo cannot be shown. */}
+      {photoId && (
+        <img
+          src={`/api/photos/${photoId}/small`}
+          alt=""
+          loading="lazy"
+          className="absolute inset-0 size-full object-cover"
+        />
+      )}
     </span>
   )
 }

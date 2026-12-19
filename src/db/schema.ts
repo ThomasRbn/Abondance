@@ -153,6 +153,12 @@ export const recipe = pgTable(
     appliance: text(),
     /** Where it comes from: a link, a book, a person. */
     source: text(),
+    /** What the household changed or liked. */
+    notes: text(),
+    /** For the whole household. */
+    favorite: boolean().notNull().default(false),
+    /** The dish. Its files are deleted with it: see recipe-photo.server.ts. */
+    photoId: uuid().references(() => photo.id, { onDelete: "set null" }),
     /** Goes up with each change, so that nobody overwrites someone else's. */
     version: integer().notNull().default(1),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -162,6 +168,7 @@ export const recipe = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
+    unique("recipe_photo").on(table.photoId),
     check("recipe_title_not_blank", sql`btrim(${table.title}) <> ''`),
     check("recipe_servings_positive", sql`${table.servings} > 0`),
     check("recipe_duration_positive", sql`${table.duration} > 0`),

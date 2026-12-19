@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { eq } from "drizzle-orm"
-import type { Database } from "@/db/client"
+import type { Database, Transaction } from "@/db/client"
 import { photo } from "@/db/schema"
 import { type ImageResult, processImage } from "./image.server"
 import { type PhotoKind, type PhotoSize, photoSizeNames } from "./sizes"
@@ -14,11 +14,15 @@ const keysOf = (id: string) => photoSizeNames.map((size) => keyOf(id, size))
 export type SavePhotoResult =
   { ok: true; id: string } | Extract<ImageResult, { ok: false }>
 
-/** Stores a photo sent by someone, without its metadata. */
+/**
+ * Stores a photo sent by someone, without its metadata. `attach` links it to
+ * what it shows, in the same transaction: if it throws, nothing is kept.
+ */
 export async function savePhoto(
   db: Database,
   storage: Storage,
-  upload: { kind: PhotoKind; data: Uint8Array }
+  upload: { kind: PhotoKind; data: Uint8Array },
+  attach?: (tx: Transaction, id: string) => Promise<void>
 ): Promise<SavePhotoResult> {
   const result = await processImage(upload.data)
   if (!result.ok) return result
@@ -29,9 +33,12 @@ export async function savePhoto(
     for (const size of photoSizeNames) {
       await storage.write(keyOf(id, size), files[size])
     }
-    await db.insert(photo).values({ id, kind: upload.kind, width, height })
+    await db.transaction(async (tx) => {
+      await tx.insert(photo).values({ id, kind: upload.kind, width, height })
+      await attach?.(tx, id)
+    })
   } catch (error) {
-    await deleteFiles(storage, id)
+    await deletePhotoFiles(storage, id)
     throw error
   }
   return { ok: true, id }
@@ -47,11 +54,17 @@ export async function deletePhoto(
     .delete(photo)
     .where(eq(photo.id, id))
     .returning({ id: photo.id })
-  if (deleted.length > 0) await deleteFiles(storage, id)
+  if (deleted.length > 0) await deletePhotoFiles(storage, id)
 }
 
-/** A file left behind shows nowhere, and is reported at the next start. */
-async function deleteFiles(storage: Storage, id: string): Promise<void> {
+/**
+ * Deletes the files of a photo that is no longer in the database. Never throws:
+ * a file left behind shows nowhere, and is reported at the next start.
+ */
+export async function deletePhotoFiles(
+  storage: Storage,
+  id: string
+): Promise<void> {
   try {
     await storage.delete(keysOf(id))
   } catch (error) {

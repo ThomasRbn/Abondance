@@ -20,6 +20,8 @@ const summary = (
   duration: null,
   appliance: null,
   source: null,
+  favorite: false,
+  photoId: null,
   ingredientNames: [],
   appliances: [],
   ...changes,
@@ -89,6 +91,34 @@ describe("RecipeList", () => {
     expect(titles()).toEqual(["Pizza"])
     rerender(<RecipeList recipes={recipes.filter((r) => !r.source)} />)
     expect(titles()).toEqual(["Flan", "Salade"])
+  })
+
+  it("shows favorites, and only them when asked", async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <RecipeList recipes={[...recipes, summary("Dal", { favorite: true })]} />
+    )
+    expect(screen.getAllByRole("img", { name: "Favori" })).toHaveLength(1)
+    const button = screen.getByRole("button", { name: "Favoris" })
+    await user.click(button)
+    expect(button.getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getAllByRole("link")).toHaveLength(1)
+    expect(screen.getByRole("link").textContent).toContain("Dal")
+
+    // Without any favorite left, the list must not stay empty.
+    rerender(<RecipeList recipes={recipes} />)
+    expect(titles()).toEqual(["Flan", "Pizza", "Salade"])
+    expect(screen.queryByRole("button")).toBeNull()
+  })
+
+  it("shows a small photo over the letter", () => {
+    const { container } = render(
+      <RecipeList recipes={[summary("Dal", { photoId: "abc" })]} />
+    )
+    expect(container.querySelector("img")?.getAttribute("src")).toBe(
+      "/api/photos/abc/small"
+    )
+    expect(screen.getByText("D")).toBeTruthy()
   })
 
   it("offers no filter that has nothing to choose from", () => {

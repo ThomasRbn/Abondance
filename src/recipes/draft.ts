@@ -32,6 +32,7 @@ export type RecipeDraft = {
   duration: string
   appliance: string
   source: string
+  notes: string
   ingredients: IngredientDraft[]
   steps: StepDraft[]
 }
@@ -82,6 +83,7 @@ export function emptyDraft(servings: number): RecipeDraft {
     duration: "",
     appliance: "",
     source: "",
+    notes: "",
     ingredients: [emptyIngredient(1)],
     steps: [emptyStep(1)],
   }
@@ -97,6 +99,7 @@ export function draftOf(recipe: Recipe, decimalSeparator: string): RecipeDraft {
     duration: asText(recipe.duration),
     appliance: asText(recipe.appliance),
     source: asText(recipe.source),
+    notes: asText(recipe.notes),
     ingredients: recipe.ingredients.map((item, index) => ({
       key: index + 1,
       quantity: asText(item.quantity).replace(".", decimalSeparator),
@@ -268,6 +271,7 @@ export function parseDraft(
       duration,
       appliance: optional(draft.appliance),
       source: optional(draft.source),
+      notes: optional(draft.notes),
       ingredients,
       steps,
     },

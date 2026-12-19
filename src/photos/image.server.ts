@@ -1,9 +1,8 @@
 import sharp from "sharp"
-import { type PhotoSize, photoSizes } from "./sizes"
+import { maxPhotoBytes, type PhotoSize, photoSizes } from "./sizes"
 
 export const imageLimits = {
-  /** What a phone's camera produces, with room to spare. */
-  bytes: 25 * 1024 * 1024,
+  bytes: maxPhotoBytes,
   /** A small file can unfold into a huge image that fills the memory. */
   pixels: 100_000_000,
 }

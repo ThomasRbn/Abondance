@@ -98,10 +98,15 @@ If the retailer has no connector, or it is broken, Abondance provides a prompt f
 
 A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Cookeo, oven...): temperature, speed, duration and program. For example: "100 °C, speed 2, 5 min".
 
+### Favorites, photos and notes
+
+- Favorites and notes belong to the whole household, like the recipe. Notes are edited with the recipe; a favorite or a photo can change while someone else is editing it.
+- A recipe has one photo of the dish. A new one replaces it, and deleting the recipe deletes it.
+
 ### Finding a recipe
 
 - The search looks at titles and ingredients, including the ingredients' other names in the catalog. It ignores accents and case, and every word typed must be found.
-- Filters narrow the list by time, appliance and source, and add up with the search. A recipe without a time is left out when filtering by time.
+- Filters narrow the list by time, appliance, source and favorites, and add up with the search. A recipe without a time is left out when filtering by time.
 - Sources are grouped by website, or by book whatever the page.
 
 ### Quantities and units

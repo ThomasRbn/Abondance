@@ -3,6 +3,8 @@ import { z } from "zod"
 import { requireCurrentSession } from "@/auth/session.server"
 import { getDb } from "@/db/index.server"
 import { getLocale } from "@/paraglide/runtime"
+import { getStorage } from "@/photos/storage.server"
+import { removeRecipePhoto } from "./recipe-photo.server"
 import {
   recipeInputSchema,
   type SaveRecipeResult,
@@ -14,6 +16,7 @@ import {
   listAppliances,
   listRecipes,
   readRecipe,
+  setFavorite,
   updateRecipe,
 } from "./recipes.server"
 
@@ -58,6 +61,21 @@ export const deleteRecipeFn = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.uuid() }))
   .handler(async ({ data }) => {
     await requireCurrentSession()
-    await deleteRecipe(getDb(), data.id)
+    await deleteRecipe(getDb(), getStorage(), data.id)
+    return { ok: true }
+  })
+
+export const setFavoriteFn = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.uuid(), favorite: z.boolean() }))
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    return { ok: await setFavorite(getDb(), data.id, data.favorite) }
+  })
+
+export const removeRecipePhotoFn = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.uuid() }))
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    await removeRecipePhoto(getDb(), getStorage(), data.id)
     return { ok: true }
   })

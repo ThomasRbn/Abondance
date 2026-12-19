@@ -9,6 +9,8 @@ export type RecipeFilters = {
   maxDuration: number | null
   appliance: string | null
   source: string | null
+  /** Only favorites. */
+  favorite: boolean
 }
 
 export const noFilters: RecipeFilters = {
@@ -16,6 +18,7 @@ export const noFilters: RecipeFilters = {
   maxDuration: null,
   appliance: null,
   source: null,
+  favorite: false,
 }
 
 /** The times to choose from, in minutes. */
@@ -25,7 +28,8 @@ export const isFiltering = (filters: RecipeFilters): boolean =>
   filters.search.trim() !== "" ||
   filters.maxDuration !== null ||
   filters.appliance !== null ||
-  filters.source !== null
+  filters.source !== null ||
+  filters.favorite
 
 /** The site or the book: what many recipes share, without the page. */
 export function sourceName(source: string): string {
@@ -38,8 +42,9 @@ export function sourceName(source: string): string {
 /** Whether a recipe passes every filter. */
 export function matchesFilters(
   recipe: RecipeSummary,
-  { search, maxDuration, appliance, source }: RecipeFilters
+  { search, maxDuration, appliance, source, favorite }: RecipeFilters
 ): boolean {
+  if (favorite && !recipe.favorite) return false
   // A recipe without a time may be long: do not promise that it is quick.
   if (
     maxDuration !== null &&

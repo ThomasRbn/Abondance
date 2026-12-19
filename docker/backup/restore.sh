@@ -1,6 +1,6 @@
 #!/bin/sh
 # Replaces the database and the app files with those of an archive.
-# Stop the web app first: docker compose stop web
+# Stop the app first: docker compose stop web worker
 #
 # Everything is read and restored aside first: the live database and files
 # are only replaced once the archive has proved complete.
@@ -42,7 +42,7 @@ for _ in 1 2 3 4 5; do
   others="$(count_others)"
 done
 if [ "$others" -gt 0 ]; then
-  echo "The database is in use ($others connections). Stop the web app first: docker compose stop web" >&2
+  echo "The database is in use ($others connections). Stop the app first: docker compose stop web worker" >&2
   exit 1
 fi
 
@@ -109,4 +109,4 @@ rm -rf "$files_previous"
 admin -c "drop database \"$previous\""
 
 echo "Restored: $(psql -tAc "select count(*) from information_schema.tables where table_schema = 'public'") tables, $(find /data -type f ! -path "$lock_file" | wc -l | tr -d ' ') files."
-echo "Start the web app again: docker compose start web"
+echo "Start the app again: docker compose up -d --wait"

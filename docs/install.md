@@ -1,12 +1,13 @@
 # Installing Abondance
 
-Abondance runs on any server with Docker: a home server, a virtual machine or a rented one. It takes three containers:
+Abondance runs on any server with Docker: a home server, a virtual machine or a rented one. It takes four containers:
 
-| Container | Role                                                |
-| --------- | --------------------------------------------------- |
-| `web`     | The app                                             |
-| `db`      | PostgreSQL                                          |
-| `backup`  | Backs up the database and the app files every night |
+| Container | Role                                                 |
+| --------- | ---------------------------------------------------- |
+| `web`     | The app                                              |
+| `worker`  | Long tasks in the background, such as reading photos |
+| `db`      | PostgreSQL                                           |
+| `backup`  | Backs up the database and the app files every night  |
 
 Sign-in is built in: on the first visit, Abondance prompts you to create the first household account, and you can add more members afterwards in Settings. Keep it behind HTTPS (and a private network or VPN if you prefer).
 
@@ -88,12 +89,12 @@ Household settings, such as the country and currency, are changed in the app, in
 AI is optional, and is set up in the app: **Settings → Artificial intelligence**. Add a service, choose a model for each task, then use "Test": it sends a sample and checks the answer.
 
 - **Google Gemini**: create a key in [Google AI Studio](https://aistudio.google.com/apikey). Some projects have no free tier: Google then asks you to set up billing. Recipe photos and the products to compare are sent to Google, under its terms.
-- **A local model**, with [Ollama](https://ollama.com) for example: nothing leaves your network. The address is the one the `web` container can reach, such as `http://192.168.1.10:11434/v1`, not `localhost`. Reading recipes needs a model that accepts images.
+- **A local model**, with [Ollama](https://ollama.com) for example: nothing leaves your network. The address is the one the `web` and `worker` containers can reach, such as `http://192.168.1.10:11434/v1`, not `localhost`. Reading recipes needs a model that accepts images.
 - **Any other service** with an OpenAI-compatible interface that supports images and structured output (`json_schema`).
 
 A recipe can also be imported from a PDF. The browser turns its pages into images, so any model that reads photos can read it.
 
-Reading a recipe takes a few seconds with Gemini, and can take minutes with a local model or a busy service. If your reverse proxy gives up too early, raise its timeout for responses.
+Reading a recipe takes a few seconds with Gemini, and can take minutes with a local model or a busy service. The `worker` does it in the background, one recipe at a time. Its log says what went wrong: `docker compose logs worker`.
 
 The key is encrypted in the database with the server's secret (`AUTH_SECRET`, or `/data/.auth-secret`). If that secret changes, enter the key again. A backup archive holds both the database and `/data`, so anyone who has one can read the key.
 
@@ -126,6 +127,19 @@ To check that an image was built from this repository:
 gh attestation verify oci://ghcr.io/thomasrbn/abondance:main --repo ThomasRbn/Abondance
 ```
 
+### Adding the worker to an older installation
+
+Installations from before the `worker` container keep working as they are: `web` then does its tasks too. To add it, download the new Compose file, then start it:
+
+```bash
+cp compose.yaml compose.yaml.old
+curl -fsSLO https://raw.githubusercontent.com/ThomasRbn/Abondance/master/deploy/compose.yaml
+docker compose pull
+docker compose up -d --wait
+```
+
+With [automatic deployment](deploy.md), update the agent first.
+
 ## Backups
 
 The `backup` container writes one archive per run to `BACKUP_DIR`, named `abondance-<date>-<time>.tar`, in UTC. Each archive contains:
@@ -151,9 +165,9 @@ Logs: `docker compose logs backup`.
 A restore replaces the database and the app files with those of an archive. To restore on a new server, install Abondance first, then copy the archive into its `BACKUP_DIR`.
 
 ```bash
-docker compose stop web
+docker compose stop web worker
 docker compose exec backup restore /backups/abondance-20261218-033000.tar
-docker compose start web
+docker compose up -d --wait
 ```
 
 The restore refuses to run while the app is connected to the database. It reads the whole archive and restores the database aside first, so a damaged archive changes nothing. When the app starts again, it applies any migrations that are newer than the backup.

@@ -5,8 +5,8 @@ Abondance can be updated by hand (`docker compose pull && docker compose up -d -
 The server accepts no inbound connection from GitHub. Instead:
 
 1. CI publishes immutable `sha-<commit>` images to GHCR with Sigstore/GitHub attestations.
-2. The [`Deploy`](../.github/workflows/deploy.yml) workflow moves the `production` tag on `abondance` and `abondance-backup` to that version (automatically after CI succeeds on `master`, or manually for a specific version or rollback) and sends a wake-up ping to `ntfy`.
-3. The update agent on the server wakes up (or checks every 15 minutes), verifies both image attestations by digest, backs up the database and files, starts the verified digests, checks `/api/health` and the running commit, reports the result to GitHub's `production` environment, and sends a notification. If anything fails, it rolls back to the previous images and restores the backup.
+2. The [`Deploy`](../.github/workflows/deploy.yml) workflow moves the `production` tag on `abondance`, `abondance-worker` and `abondance-backup` to that version (automatically after CI succeeds on `master`, or manually for a specific version or rollback) and sends a wake-up ping to `ntfy`.
+3. The update agent on the server wakes up (or checks every 15 minutes), verifies the image attestations by digest, backs up the database and files, starts the verified digests, checks `/api/health` and the running commit, reports the result to GitHub's `production` environment, and sends a notification. If anything fails, it rolls back to the previous images and restores the backup.
 
 See [ADR 0002](decisions/0002-deployment.md) for the rationale.
 
@@ -87,11 +87,34 @@ Logs:
 journalctl -u abondance-deploy -u abondance-deploy-watch -f
 ```
 
+## Updating the agent
+
+The agent does not update itself. Download it again when a release needs it:
+
+```bash
+curl -fsSL -o /usr/local/bin/abondance-deploy.new \
+  https://raw.githubusercontent.com/ThomasRbn/Abondance/master/deploy/agent/abondance-deploy
+chmod 0755 /usr/local/bin/abondance-deploy.new
+mv /usr/local/bin/abondance-deploy.new /usr/local/bin/abondance-deploy
+systemctl try-restart abondance-deploy-watch.service
+```
+
+To add the `worker` container to an older installation, update the agent **first**: an older one does not know its image. Then download the new Compose file and let the agent deploy:
+
+```bash
+cd /opt/abondance
+cp compose.yaml compose.yaml.old
+curl -fsSLO https://raw.githubusercontent.com/ThomasRbn/Abondance/master/deploy/compose.yaml
+abondance-deploy check
+```
+
+The agent leaves the worker alone as long as `compose.yaml` has none.
+
 ## Deploying or rolling back to a specific version
 
 1. Open **Actions → Deploy → Run workflow** on GitHub.
 2. Enter the target tag (for example `sha-59d7099`) or commit SHA, and run.
-3. The workflow moves the `production` tag on both `abondance` and `abondance-backup` and wakes the agent up.
+3. The workflow moves the `production` tag on every image and wakes the agent up.
 
 The agent detects that the `production` digests changed, verifies the older version's attestations, takes a safety backup, and switches to it.
 
@@ -104,7 +127,7 @@ If the agent itself is unavailable or a rollback needs manual intervention:
 ```bash
 cd /opt/abondance
 cp /var/lib/abondance-deploy/compose.override.prev.yaml compose.override.yaml
-docker compose stop web
+docker compose stop web worker
 docker compose up -d --wait --pull never db backup
 # Pick the pre-update archive from /opt/abondance/backups/
 ls -lt backups/

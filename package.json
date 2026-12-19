@@ -20,7 +20,7 @@
     "test:watch": "vitest --project unit",
     "test:server": "vitest run --project server",
     "test:e2e": "playwright test",
-    "test:images": "docker build --target web -t abondance:test . && docker build --target backup -t abondance-backup:test .",
+    "test:images": "docker build --target web -t abondance:test . && docker build --target worker -t abondance-worker:test . && docker build --target backup -t abondance-backup:test .",
     "test:docker": "bun run test:images && vitest run --project docker",
     "test:all": "bun run test && bun run build && bun run test:server && bun run test:e2e && bun run test:docker",
     "db:up": "docker compose up -d --wait db",

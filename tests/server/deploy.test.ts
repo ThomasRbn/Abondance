@@ -593,6 +593,8 @@ function createAgentSandbox(
     failAttestation?: boolean
     failBackup?: boolean
     failUp?: boolean
+    /** The Compose file has a worker. */
+    worker?: boolean
     slowPullSeconds?: number
     onComposeUp?: (overrideContent: string) => void
   } = {}
@@ -640,6 +642,10 @@ exit 0
     dockerBin,
     `#!/usr/bin/env bash
 set -euo pipefail
+if [ "$*" = "compose config --services" ]; then
+  printf '%s\\n' db web backup ${opts.worker ? "worker" : ""}
+  exit 0
+fi
 echo "docker $*" >> "${logFile}"
 case "$1" in
   pull)
@@ -708,6 +714,7 @@ exit 0
     REGISTRY_URL: mock.baseUrl,
     REGISTRY_HOST: new URL(mock.baseUrl).host,
     WEB_REPO: "thomasrbn/abondance",
+    WORKER_REPO: "thomasrbn/abondance-worker",
     BACKUP_REPO: "thomasrbn/abondance-backup",
     DEPLOY_TAG: "production",
     HEALTH_URL: `${mock.baseUrl}/api/health`,
@@ -1061,6 +1068,149 @@ describe("abondance-deploy agent", () => {
     expect(rollbackDeploy.code, rollbackDeploy.stderr).toBe(0)
     expect(box.deployed()?.version).toBe("sha-3333333")
     expect(box.failed()).toBeNull()
+  })
+
+  describe("with a worker", () => {
+    const images = ["abondance", "abondance-backup", "abondance-worker"]
+    type Mock = Awaited<ReturnType<typeof createMockServices>>
+
+    /** Promotes a version of every image, or of those named. */
+    function promote(mock: Mock, digit: string, names = images) {
+      const commit = digit.repeat(40)
+      const version = `sha-${digit.repeat(7)}`
+      const digests = names.map((name) =>
+        mock.publishRelease({
+          repo: `thomasrbn/${name}`,
+          tags: ["production"],
+          version,
+          commit,
+        })
+      )
+      return { commit, version, digests }
+    }
+    const run = (mock: Mock, release: { commit: string; version: string }) =>
+      mock.setHealth(200, {
+        status: "ok",
+        database: "ok",
+        version: release.version,
+        commit: release.commit,
+      })
+    async function setup(opts: Parameters<typeof createAgentSandbox>[1] = {}) {
+      const mock = await createMockServices()
+      cleanups.push(() => mock.close())
+      return { mock, box: createAgentSandbox(mock, { worker: true, ...opts }) }
+    }
+
+    it("verifies and pins its image too, then is up to date", async () => {
+      const { mock, box } = await setup()
+      const release = promote(mock, "a")
+      run(mock, release)
+      const res = await runScript(agentScript, ["check"], box.env)
+      expect(res.code, res.stderr).toBe(0)
+      const worker = `thomasrbn/abondance-worker@${release.digests[2]}`
+      expect(box.override()).toMatch(
+        new RegExp(`\\n  worker:\\n    image: \\S+${worker}\\n$`)
+      )
+      expect(box.deployed()?.worker_digest).toBe(release.digests[2])
+      const calls = box.calls()
+      const at = (start: string) =>
+        calls.findIndex(
+          (call) => call.startsWith(start) && call.includes(worker)
+        )
+      expect(at("gh attestation verify")).toBeGreaterThanOrEqual(0)
+      expect(at("docker pull")).toBeGreaterThan(at("gh attestation verify"))
+
+      const again = await runScript(agentScript, ["check"], box.env)
+      expect(again.stdout).toMatch(/Already up to date/)
+    })
+
+    it("deploys it once it is added to the Compose file", async () => {
+      const { mock, box } = await setup()
+      const release = promote(mock, "a")
+      run(mock, release)
+      writeFileSync(
+        join(box.stateDir, "deployed.json"),
+        JSON.stringify({
+          web_digest: release.digests[0],
+          backup_digest: release.digests[1],
+          version: release.version,
+          commit: release.commit,
+        })
+      )
+      const res = await runScript(agentScript, ["check"], box.env)
+      expect(res.code, res.stderr).toBe(0)
+      expect(box.deployed()?.worker_digest).toBe(release.digests[2])
+    })
+
+    it("is ignored when the Compose file has none", async () => {
+      const { mock, box } = await setup({ worker: false })
+      run(mock, promote(mock, "a"))
+      const res = await runScript(agentScript, ["check"], box.env)
+      expect(res.code, res.stderr).toBe(0)
+      expect(box.override()).not.toContain("worker")
+      expect(box.calls().join("\n")).not.toContain("worker")
+    })
+
+    it("waits until its image has the same version", async () => {
+      const { mock, box } = await setup()
+      promote(mock, "b", images.slice(0, 2))
+      const missing = await runScript(agentScript, ["check"], box.env)
+      expect(missing.code).toBe(0)
+      expect(missing.stdout).toMatch(
+        /abondance-worker:production does not exist/
+      )
+      promote(mock, "a", ["abondance-worker"])
+      const older = await runScript(agentScript, ["check"], box.env)
+      expect(older.code).toBe(0)
+      expect(older.stdout).toMatch(
+        /mid-promotion \(web=bbbbbbb, worker=aaaaaaa/
+      )
+      expect(box.calls()).toEqual([])
+    })
+
+    /** Deploys a version that never becomes healthy, after a good one. */
+    async function failAfter(previous: string) {
+      const { mock, box } = await setup()
+      const good = { commit: "1".repeat(40), version: "sha-1111111" }
+      run(mock, good)
+      writeFileSync(
+        join(box.stateDir, "deployed.json"),
+        JSON.stringify({ web_digest: "x", backup_digest: "x", ...good })
+      )
+      writeFileSync(join(box.appDir, "compose.override.yaml"), previous)
+      promote(mock, "2")
+      const res = await runScript(agentScript, ["check"], box.env)
+      expect(res.code).not.toBe(0)
+      expect(box.override()).toBe(previous)
+      expect(mock.notifications[0]?.body).toMatch(/rolled back to sha-1111111/)
+      const calls = box.calls()
+      const restore = calls.findIndex((call) => call.includes("backup restore"))
+      // It would keep the database in use.
+      expect(calls.indexOf("docker compose stop web worker")).toBeLessThan(
+        restore
+      )
+      expect(calls).toContain("docker compose stop web worker")
+      const retry = await runScript(agentScript, ["check"], box.env)
+      expect(retry.stdout).toMatch(/Skipping previously failed release/)
+      return { last: calls.at(-1), stderr: res.stderr }
+    }
+    const withoutWorker =
+      "services:\n  web:\n    image: good/web\n  backup:\n    image: good/backup\n"
+
+    it("goes back with the others when a release fails", async () => {
+      const { last } = await failAfter(
+        `${withoutWorker}  worker:\n    image: good/worker\n`
+      )
+      expect(last).toBe("docker compose up -d --wait --pull never")
+    })
+
+    it("stays stopped when the version before had none", async () => {
+      const { last, stderr } = await failAfter(withoutWorker)
+      expect(last).toBe(
+        "docker compose up -d --wait --pull never db web backup"
+      )
+      expect(stderr).toMatch(/No worker image to go back to/)
+    })
   })
 
   it("serializes concurrent checks with a lock", async () => {

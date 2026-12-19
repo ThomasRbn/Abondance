@@ -1,13 +1,16 @@
 // Starts the production server: node scripts/start.ts
 // Checks the configuration, applies migrations, then serves the built app
 // and its static files. Runs with plain Node, after `bun run build`.
+// With APP_ROLE=worker, does the background work instead.
 import { serve } from "srvx"
 import { staticMiddleware } from "srvx/static"
 import { readEnv, readVersion } from "../src/env.ts"
 import { migrateDatabase } from "./migrate.ts"
 
 const env = readEnv()
-await migrateDatabase(env.DATABASE_URL)
+const isWorker = env.APP_ROLE === "worker"
+// Only one process migrates: the worker starts after the web app.
+if (!isWorker) await migrateDatabase(env.DATABASE_URL)
 
 type App = {
   fetch(request: Request): Response | Promise<Response>
@@ -24,6 +27,8 @@ const files = staticMiddleware({ dir })
 
 const server = serve({
   port: Number(process.env.PORT ?? 3000),
+  // The worker only answers the health check of its own container.
+  hostname: isWorker ? "127.0.0.1" : undefined,
   silent: true,
   gracefulShutdown: false,
   middleware: [
@@ -56,4 +61,6 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
 
 await server.ready()
 const { version } = readVersion()
-console.log(`Abondance ${version} listening on ${server.url}`)
+console.log(
+  `Abondance ${version}${isWorker ? " worker" : ""} listening on ${server.url}`
+)

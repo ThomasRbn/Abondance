@@ -21,7 +21,7 @@ describe.skipIf(!imagesBuilt)("production setup", () => {
 
   describe("a fresh install", () => {
     it("starts every service with a restart policy", async () => {
-      for (const service of ["db", "web", "backup"]) {
+      for (const service of ["db", "web", "worker", "backup"]) {
         expect(await stack.inspect(service, "{{.State.Status}}")).toBe(
           "running"
         )
@@ -29,9 +29,33 @@ describe.skipIf(!imagesBuilt)("production setup", () => {
           await stack.inspect(service, "{{.HostConfig.RestartPolicy.Name}}")
         ).toBe("unless-stopped")
       }
-      expect(await stack.inspect("web", "{{.State.Health.Status}}")).toBe(
-        "healthy"
+      for (const service of ["web", "worker"]) {
+        expect(await stack.inspect(service, "{{.State.Health.Status}}")).toBe(
+          "healthy"
+        )
+      }
+    })
+
+    it("leaves the long tasks to the worker, which nothing can reach", async () => {
+      const role = async (service: string) =>
+        ok(await stack.sh(service, 'printf "$APP_ROLE"'))
+      expect(await role("web")).toBe("web")
+      expect(await role("worker")).toBe("worker")
+      const address = await stack.inspect(
+        "worker",
+        "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}"
       )
+      const reach = (host: string) =>
+        stack.sh(
+          host === "127.0.0.1" ? "worker" : "web",
+          `node -e "fetch('http://${host}:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(7))"`
+        )
+      expect((await reach("127.0.0.1")).code).toBe(0)
+      expect((await reach(address)).code).toBe(7)
+      // Both sign and decrypt with the same secret.
+      const secret = async (service: string) =>
+        ok(await stack.exec(service, ["sha256sum", "/data/.auth-secret"]))
+      expect(await secret("worker")).toBe(await secret("web"))
     })
 
     it("only listens on the address it is given", async () => {
@@ -128,10 +152,12 @@ describe.skipIf(!imagesBuilt)("production setup", () => {
 
     it("stops quickly and cleanly", async () => {
       const started = Date.now()
-      ok(await stack.compose(["stop", "web"]))
+      ok(await stack.compose(["stop", "web", "worker"]))
       expect(Date.now() - started).toBeLessThan(8000)
-      expect(await stack.inspect("web", "{{.State.ExitCode}}")).toBe("0")
-      await stack.up("web")
+      for (const service of ["web", "worker"]) {
+        expect(await stack.inspect(service, "{{.State.ExitCode}}")).toBe("0")
+      }
+      await stack.up("web", "worker")
     })
 
     it("keeps running while the database restarts, then recovers", async () => {
@@ -146,12 +172,19 @@ describe.skipIf(!imagesBuilt)("production setup", () => {
 
     it("keeps running while the database is stopped for a while", async () => {
       const startedAt = await stack.inspect("web", "{{.State.StartedAt}}")
+      const workerStartedAt = await stack.inspect(
+        "worker",
+        "{{.State.StartedAt}}"
+      )
       ok(await stack.compose(["stop", "db"]))
       await waitFor(async () => expect(await stack.health()).toBe(503))
       await new Promise((resolve) => setTimeout(resolve, 5000))
       ok(await stack.compose(["start", "db"]))
       await healthy(stack)
       expect(await stack.inspect("web", "{{.State.StartedAt}}")).toBe(startedAt)
+      expect(await stack.inspect("worker", "{{.State.StartedAt}}")).toBe(
+        workerStartedAt
+      )
     })
 
     it("comes back on its own when the app crashes", async () => {

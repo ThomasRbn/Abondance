@@ -32,7 +32,7 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
   let ai: Awaited<ReturnType<typeof startFakeAi>>
   let cookie = ""
   let cleanup = async () => {}
-  let start: () => Promise<RunningServer>
+  let start: (role?: "web" | "worker") => Promise<RunningServer>
 
   beforeAll(async () => {
     vi.stubEnv("AUTH_SECRET", AUTH_SECRET)
@@ -52,8 +52,9 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
     ai = await startFakeAi()
     const folder = await localSettings()
     cleanup = folder.cleanup
-    start = () =>
+    start = (role) =>
       startServer({
+        APP_ROLE: role ?? "",
         DATABASE_URL: database.url,
         AUTH_SECRET,
         ...folder.settings,
@@ -212,6 +213,33 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
     },
     120_000
   )
+
+  it("leaves the reading to the worker when there is one", async () => {
+    await choose("good", null)
+    await server.stop()
+    server = await start("web")
+    const id = await sendOne()
+    // Longer than it takes to look for work.
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+    expect(ai.requests).toEqual([])
+    expect(await readImport(connection.db, id)).toMatchObject({
+      status: "waiting",
+    })
+
+    const worker = await start("worker")
+    try {
+      await reach(id, { status: "done" })
+      // For the health check of its container.
+      expect((await fetch(`${worker.url}/api/health`)).status).toBe(200)
+      // Woken up by the web app.
+      await reach(await sendOne(), { status: "done" })
+      expect(ai.requests).toHaveLength(2)
+    } finally {
+      expect(await worker.stop()).toBe(0)
+      await server.stop()
+      server = await start()
+    }
+  }, 60_000)
 
   it("pauses the whole queue at a limit", async () => {
     await choose("limited", null)

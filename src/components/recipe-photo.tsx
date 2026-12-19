@@ -6,7 +6,7 @@ import { maxPhotoBytes, photoTypes } from "@/photos/sizes"
 import type { Recipe } from "@/recipes/recipes.schema"
 
 /** Sends the photo of a recipe's dish. Returns the HTTP status. */
-export async function sendRecipePhoto(id: string, file: File): Promise<number> {
+export async function sendRecipePhoto(id: string, file: Blob): Promise<number> {
   const response = await fetch(`/api/recipes/${id}/photo`, {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },

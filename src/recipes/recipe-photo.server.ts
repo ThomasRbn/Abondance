@@ -74,11 +74,3 @@ export async function removeRecipePhoto(
     if (!(error instanceof RecipeGone)) throw error
   }
 }
-
-export async function recipeExists(db: Database, id: string) {
-  const found = await db
-    .select({ id: recipe.id })
-    .from(recipe)
-    .where(eq(recipe.id, id))
-  return found.length > 0
-}

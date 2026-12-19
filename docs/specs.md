@@ -44,7 +44,7 @@ This is the tiebreaker for every design decision.
 
 ### Portability
 
-- Recipes can be exported and imported as JSON, so nobody is locked in.
+- Recipes can be exported and imported as JSON, so nobody is locked in. The [format](recipe-format.md) is documented.
 - Importing from Mealie comes later (M6).
 
 ### Data

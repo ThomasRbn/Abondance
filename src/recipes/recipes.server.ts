@@ -21,6 +21,7 @@ import type {
   RecipeSummary,
   SaveRecipeResult,
 } from "./recipes.schema"
+import type { ImportRequest } from "./transfer"
 
 /** Each recipe's names, without repeating any. */
 function namesByRecipe(rows: { recipeId: string; name: string | null }[]) {
@@ -44,6 +45,7 @@ export function listRecipes(
       const rows = await tx
         .select({
           id: recipe.id,
+          version: recipe.version,
           title: recipe.title,
           servings: recipe.servings,
           duration: recipe.duration,
@@ -171,13 +173,15 @@ async function insertContent(
 
 export function createRecipe(
   db: Database,
-  { ingredients, steps, ...fields }: RecipeInput
+  { ingredients, steps, ...fields }: RecipeInput,
+  /** What an imported recipe already has. */
+  known: { id?: string; favorite?: boolean } = {}
 ): Promise<string> {
   return db.transaction(async (tx) => {
     await lockCatalog(tx)
     const [row] = await tx
       .insert(recipe)
-      .values(fields)
+      .values({ ...fields, ...known })
       .returning({ id: recipe.id })
     if (!row) throw new Error("The recipe was not created")
     await insertContent(tx, row.id, { ingredients, steps })
@@ -190,13 +194,14 @@ export function updateRecipe(
   db: Database,
   id: string,
   version: number,
-  { ingredients, steps, ...fields }: RecipeInput
+  { ingredients, steps, ...fields }: RecipeInput,
+  extras: { favorite?: boolean } = {}
 ): Promise<SaveRecipeResult> {
   return db.transaction(async (tx): Promise<SaveRecipeResult> => {
     await lockCatalog(tx)
     const [updated] = await tx
       .update(recipe)
-      .set({ ...fields, version: sql`${recipe.version} + 1` })
+      .set({ ...fields, ...extras, version: sql`${recipe.version} + 1` })
       .where(and(eq(recipe.id, id), eq(recipe.version, version)))
       .returning({ id: recipe.id })
     if (!updated) {
@@ -213,6 +218,33 @@ export function updateRecipe(
     await pruneIngredients(tx, former)
     return { ok: true, id }
   })
+}
+
+/**
+ * Saves a recipe from an exported file. Only replaces the one it is told to,
+ * and only if it has not changed since.
+ */
+export async function importRecipe(
+  db: Database,
+  { id, favorite, recipe: input, replace }: ImportRequest
+): Promise<SaveRecipeResult> {
+  if (replace) {
+    return updateRecipe(db, replace.id, replace.version, input, { favorite })
+  }
+  // It has been imported in the meantime, by someone else or in another tab.
+  if (id && (await recipeExists(db, id))) return { ok: false, error: "CHANGED" }
+  return {
+    ok: true,
+    id: await createRecipe(db, input, { favorite, ...(id && { id }) }),
+  }
+}
+
+export async function recipeExists(db: Database, id: string): Promise<boolean> {
+  const found = await db
+    .select({ id: recipe.id })
+    .from(recipe)
+    .where(eq(recipe.id, id))
+  return found.length > 0
 }
 
 /** Deletes a recipe and its photo. Does nothing if it is already gone. */

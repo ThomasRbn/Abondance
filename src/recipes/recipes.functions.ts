@@ -6,6 +6,7 @@ import { getLocale } from "@/paraglide/runtime"
 import { getStorage } from "@/photos/storage.server"
 import { removeRecipePhoto } from "./recipe-photo.server"
 import {
+  importRecipeSchema,
   recipeInputSchema,
   type SaveRecipeResult,
   updateRecipeSchema,
@@ -13,6 +14,7 @@ import {
 import {
   createRecipe,
   deleteRecipe,
+  importRecipe,
   listAppliances,
   listRecipes,
   readRecipe,
@@ -55,6 +57,13 @@ export const updateRecipeFn = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<SaveRecipeResult> => {
     await requireCurrentSession()
     return updateRecipe(getDb(), data.id, data.version, data.recipe)
+  })
+
+export const importRecipeFn = createServerFn({ method: "POST" })
+  .validator(importRecipeSchema)
+  .handler(async ({ data }): Promise<SaveRecipeResult> => {
+    await requireCurrentSession()
+    return importRecipe(getDb(), data)
   })
 
 export const deleteRecipeFn = createServerFn({ method: "POST" })

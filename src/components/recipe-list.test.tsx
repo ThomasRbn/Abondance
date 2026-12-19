@@ -15,6 +15,7 @@ const summary = (
   changes: Partial<RecipeSummary> = {}
 ): RecipeSummary => ({
   id: title,
+  version: 1,
   title,
   servings: 4,
   duration: null,

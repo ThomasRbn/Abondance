@@ -9,6 +9,7 @@ import { useServerFn } from "@tanstack/react-start"
 import { cn } from "cn"
 import { useState } from "react"
 import { BackLabel, backLinkClass } from "@/components/edit-page"
+import { RecipeIngredients } from "@/components/recipe-ingredients"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -24,7 +25,6 @@ import { useFormatter } from "@/lib/use-formatter"
 import { m } from "@/paraglide/messages"
 import {
   formatDuration,
-  formatQuantity,
   formatServings,
   sourceLink,
   stepSettings,
@@ -79,34 +79,12 @@ function RecipePage() {
       </div>
 
       <div className="grid gap-8 md:grid-cols-[300px_1fr]">
-        <section
-          aria-labelledby="ingredients-title"
-          className="flex min-w-0 flex-col gap-3"
-        >
-          <h2 id="ingredients-title" className="text-lg font-semibold">
-            {m.recipe_ingredients_title()}
-          </h2>
-          {recipe.ingredients.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {m.recipe_ingredients_empty()}
-            </p>
-          ) : (
-            <ul className="divide-y divide-border-soft rounded-2xl border border-border-soft bg-card px-4">
-              {recipe.ingredients.map((item, index) => (
-                <li
-                  // biome-ignore lint/suspicious/noArrayIndexKey: the list never changes in place
-                  key={index}
-                  className="flex justify-between gap-4 py-3 text-[15px]"
-                >
-                  <span className="min-w-0 wrap-anywhere">{item.name}</span>
-                  <span className="shrink-0 font-semibold">
-                    {formatQuantity(item, format)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <RecipeIngredients
+          // Another recipe, or a new version, starts from its own servings.
+          key={`${recipe.id}:${recipe.version}`}
+          recipe={recipe}
+          format={format}
+        />
 
         <section
           aria-labelledby="steps-title"

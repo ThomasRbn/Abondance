@@ -44,9 +44,9 @@ test("enters, edits and deletes a complete recipe", async ({
 
   await page.getByRole("link", { name: "Ajouter une recette" }).click()
   await expect(heading(page)).toHaveText("Nouvelle recette")
-  await expect(page.getByLabel("Personnes")).toHaveValue("2")
+  await expect(page.getByLabel("Personnes", { exact: true })).toHaveValue("2")
   await page.getByLabel("Titre").fill(title)
-  await page.getByLabel("Personnes").fill("4")
+  await page.getByLabel("Personnes", { exact: true }).fill("4")
   await page.getByLabel("Temps total (min)").fill("75")
   await page.getByLabel("Appareil", { exact: true }).fill("Robot cuiseur")
   await page.getByLabel("Source").fill("https://www.example.com/soupe")
@@ -90,28 +90,41 @@ test("enters, edits and deletes a complete recipe", async ({
       .getByRole("listitem")
   ).toHaveText([/100.°C/, "vitesse 2", /5.min/])
 
+  // Cooking for fewer people changes what is shown, not the recipe.
+  const less = page.getByRole("button", { name: "Une personne de moins" })
+  await less.click()
+  await less.click()
+  await expect(ingredients.getByText("2 personnes")).toBeVisible()
+  await expect(ingredients.getByRole("listitem")).toHaveText([
+    /Courge750.g/,
+    /Selpincée/,
+  ])
+
   // Rendered by the server, the page is the same.
   await page.reload()
   await page.waitForLoadState("networkidle")
-  await expect(ingredients.getByRole("listitem")).toHaveCount(2)
+  await expect(ingredients.getByRole("listitem")).toHaveText([
+    /Courge1,5.kg/,
+    /Selpincée/,
+  ])
 
   await page.getByRole("link", { name: "Modifier" }).click()
   await expect(heading(page)).toHaveText("Modifier la recette")
   await page.waitForLoadState("networkidle")
   await expect(page.getByLabel("Quantité").first()).toHaveValue("1,5")
-  await page.getByLabel("Personnes").fill("6")
+  await page.getByLabel("Personnes", { exact: true }).fill("6")
   await page.getByRole("button", { name: "Retirer : Ingrédient 2" }).click()
   await save(page)
   await expect(heading(page)).toHaveText(title)
-  await expect(page.getByText(/6 personnes/)).toBeVisible()
+  await expect(ingredients.getByText("6 personnes")).toBeVisible()
   await expect(ingredients.getByRole("listitem")).toHaveCount(1)
 
   // Editing right away starts from what was just saved.
   await page.getByRole("link", { name: "Modifier" }).click()
-  await expect(page.getByLabel("Personnes")).toHaveValue("6")
-  await page.getByLabel("Personnes").fill("8")
+  await expect(page.getByLabel("Personnes", { exact: true })).toHaveValue("6")
+  await page.getByLabel("Personnes", { exact: true }).fill("8")
   await save(page)
-  await expect(page.getByText(/8 personnes/)).toBeVisible()
+  await expect(ingredients.getByText("8 personnes")).toBeVisible()
 
   await page.getByRole("button", { name: "Supprimer la recette" }).click()
   const dialog = page.getByRole("alertdialog")
@@ -208,7 +221,7 @@ test("requires an account to read or change recipes", async ({
   const sent = page.waitForRequest(
     (r) => r.url().includes("/_serverFn/") && r.method() === "POST"
   )
-  await page.getByLabel("Personnes").fill("9")
+  await page.getByLabel("Personnes", { exact: true }).fill("9")
   await save(page)
   const request = await sent
 

@@ -406,12 +406,15 @@ function moved<T>(rows: T[], index: number, offset: number): T[] {
 /** Types in or edits a recipe. Nothing typed is ever lost by a failed save. */
 export function RecipeForm({
   initial,
+  unsaved = false,
   appliances,
   ingredients,
   save,
   onSaved,
 }: {
   initial: RecipeDraft
+  /** Whether leaving loses something even when nothing was typed. */
+  unsaved?: boolean
   appliances: string[]
   /** Names already used, to suggest the same spelling. */
   ingredients: { name: string }[]
@@ -432,10 +435,10 @@ export function RecipeForm({
   const parsed = showErrors ? parseDraft(draft) : null
   const errors = parsed && !parsed.ok ? parsed.errors : {}
 
+  const hasChanges = () => unsaved || !sameContent(saved, draft)
   useBlocker({
-    shouldBlockFn: () =>
-      !sameContent(saved, draft) && !window.confirm(m.recipe_edit_leave()),
-    enableBeforeUnload: () => !sameContent(saved, draft),
+    shouldBlockFn: () => hasChanges() && !window.confirm(m.recipe_edit_leave()),
+    enableBeforeUnload: hasChanges,
   })
 
   const focusNext = useRef<string | null>(null)

@@ -5,7 +5,6 @@ import {
   type ReadRecipe,
   readAmount,
 } from "@/ai/convert"
-import { plainText } from "@/lib/plain-text"
 
 type Data = { [key: string]: unknown }
 
@@ -216,7 +215,7 @@ export function readLinkedRecipe(html: string): ReadRecipe | null {
         step.replace(new RegExp(`^${index + 1}\\s*[.)]\\s+`), "").trim()
       )
       // Some sites only give the heading of a section.
-      .filter((step) => plainText(step).replace(/[^a-z0-9]/g, ""))
+      .filter((step) => /[\p{L}\p{N}]/u.test(step))
       .map((step) => ({
         text: step,
         appliance: null,

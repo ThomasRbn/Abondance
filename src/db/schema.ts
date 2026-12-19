@@ -8,6 +8,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -196,6 +197,8 @@ export const ingredient = pgTable(
     name: text().notNull(),
     /** Null until someone files it. */
     aisle: text({ enum: aisles }),
+    /** Usually at home, such as salt: only bought when someone says so. */
+    staple: boolean().notNull().default(false),
     /** What one piece weighs, in grams. */
     pieceGrams: numeric({ precision: 9, scale: 3, mode: "number" }),
     /** What 100 ml weigh, in grams. */
@@ -373,6 +376,26 @@ export const plannedMeal = pgTable(
     index("planned_meal_date").on(table.date),
     index("planned_meal_recipe").on(table.recipeId),
     check("planned_meal_servings_positive", sql`${table.servings} > 0`),
+  ]
+)
+
+/**
+ * A staple that someone said to buy, for the meals that needed it then. Once
+ * they are past, the question comes back by itself.
+ */
+export const stapleToBuy = pgTable(
+  "staple_to_buy",
+  {
+    mealId: uuid()
+      .notNull()
+      .references(() => plannedMeal.id, { onDelete: "cascade" }),
+    ingredientId: uuid()
+      .notNull()
+      .references(() => ingredient.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.mealId, table.ingredientId] }),
+    index("staple_to_buy_ingredient").on(table.ingredientId),
   ]
 )
 

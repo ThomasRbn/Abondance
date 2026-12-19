@@ -43,6 +43,7 @@ const input = (
 ): IngredientInput => ({
   name,
   aisle: null,
+  staple: false,
   synonyms: [],
   pieceGrams: null,
   gramsPer100Ml: null,

@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router"
+import { useServerFn } from "@tanstack/react-start"
 import { cn } from "cn"
 import { useEffect } from "react"
 import { MainPage } from "@/components/main-page"
@@ -8,7 +9,11 @@ import { useFormatter } from "@/lib/use-formatter"
 import { useToday } from "@/meals/use-today"
 import { today } from "@/meals/week"
 import { m } from "@/paraglide/messages"
-import { getShoppingList } from "@/shopping/shopping.functions"
+import {
+  getShoppingList,
+  setStapleFn,
+  setToBuyFn,
+} from "@/shopping/shopping.functions"
 
 export const Route = createFileRoute("/_authed/shopping")({
   // It changes with every meal, recipe and ingredient.
@@ -22,6 +27,8 @@ function ShoppingPage() {
   const { day, items } = Route.useLoaderData()
   const router = useRouter()
   const format = useFormatter()
+  const setToBuy = useServerFn(setToBuyFn)
+  const setStaple = useServerFn(setStapleFn)
   const now = useToday(day)
   useEffect(() => {
     if (now !== day) void router.invalidate()
@@ -33,7 +40,17 @@ function ShoppingPage() {
           <p className="text-sm text-muted-foreground">
             {m.shopping_description()}
           </p>
-          <ShoppingList items={items} format={format} />
+          <ShoppingList
+            items={items}
+            format={format}
+            actions={{
+              setToBuy: (ingredientId, toBuy) =>
+                setToBuy({ data: { ingredientId, toBuy, day } }),
+              setStaple: (ingredientId, staple) =>
+                setStaple({ data: { ingredientId, staple } }),
+              refresh: () => router.invalidate(),
+            }}
+          />
         </div>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">

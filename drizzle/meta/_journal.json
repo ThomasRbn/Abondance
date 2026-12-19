@@ -85,6 +85,13 @@
       "when": 1797709464320,
       "tag": "0011_planned_meals",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797711016036,
+      "tag": "0012_staples",
+      "breakpoints": true
     }
   ]
 }

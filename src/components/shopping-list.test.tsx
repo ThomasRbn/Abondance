@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createFormatter } from "@/lib/regional"
 import { overwriteGetLocale } from "@/paraglide/runtime"
@@ -22,7 +23,11 @@ afterEach(cleanup)
 const format = createFormatter("en", { region: "FR", currency: "EUR" })
 const item = (changes: Partial<ShoppingItem>): ShoppingItem => ({
   key: changes.name ?? "a",
+  ingredientId: changes.name ?? "flour",
   name: "Flour",
+  aisle: null,
+  staple: false,
+  toCheck: false,
   amounts: [{ quantity: 1.2, unit: "kg" }],
   vague: false,
   uses: [
@@ -31,10 +36,17 @@ const item = (changes: Partial<ShoppingItem>): ShoppingItem => ({
   ...changes,
 })
 
+const actions = () => ({
+  setToBuy: vi.fn(async (_: string, __: boolean) => {}),
+  setStaple: vi.fn(async (_: string, __: boolean) => {}),
+  refresh: vi.fn(async () => {}),
+})
+
 it("says how much to buy, and for which recipes", () => {
   render(
     <ShoppingList
       format={format}
+      actions={actions()}
       items={[
         item({}),
         item({
@@ -61,4 +73,78 @@ it("says how much to buy, and for which recipes", () => {
   const links = screen.getAllByRole("link", { hidden: true })
   expect(links[0]?.getAttribute("href")).toBe("/recipes/pie")
   expect(links[0]?.textContent).toContain("Pie")
+})
+
+it("asks before buying a staple", async () => {
+  const user = userEvent.setup()
+  const done = actions()
+  render(
+    <ShoppingList
+      format={format}
+      actions={done}
+      items={[
+        item({ name: "Salt", aisle: "spices", staple: true, toCheck: true }),
+        item({ name: "Leek", aisle: "produce" }),
+        item({ name: "Oil", aisle: "spices", staple: true }),
+      ]}
+    />
+  )
+  expect(
+    screen.getAllByRole("heading").map((heading) => heading.textContent)
+  ).toEqual(["To check", "Fruit and vegetables", "Spices and condiments"])
+  await user.click(screen.getByRole("button", { name: "Buy: Salt" }))
+  expect(done.setToBuy).toHaveBeenLastCalledWith("Salt", true)
+  await user.click(screen.getByText("Leek"))
+  await user.click(screen.getByText("I usually have some: ask me"))
+  expect(done.setStaple).toHaveBeenLastCalledWith("Leek", true)
+  await user.click(screen.getByText("Oil"))
+  await user.click(screen.getByText("I have some after all"))
+  expect(done.setToBuy).toHaveBeenLastCalledWith("Oil", false)
+  expect(done.refresh).toHaveBeenCalledTimes(3)
+  done.setToBuy.mockRejectedValueOnce(new Error("offline"))
+  await user.click(screen.getByRole("button", { name: "Buy: Salt" }))
+  expect(screen.getByRole("alert").textContent).toContain("failed")
+})
+
+it("keeps the keyboard on the item that moves", async () => {
+  const user = userEvent.setup()
+  const salt = { name: "Salt", staple: true }
+  const list = (toCheck: boolean) => (
+    <ShoppingList
+      format={format}
+      actions={done}
+      items={[item({ name: "Leek" }), item({ ...salt, toCheck })]}
+    />
+  )
+  const done = actions()
+  const { rerender } = render(list(true))
+  done.refresh.mockImplementationOnce(async () => rerender(list(false)))
+  await user.click(screen.getByRole("button", { name: "Buy: Salt" }))
+  const row = screen.getByText("Salt").closest("summary")
+  expect(document.activeElement).toBe(row)
+  await user.keyboard("{Enter}")
+  // The page can be drawn a little after the answer.
+  await user.click(screen.getByText("I have some after all"))
+  rerender(list(true))
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Buy: Salt" })
+  )
+})
+
+it("leaves the keyboard alone once someone went elsewhere", async () => {
+  const user = userEvent.setup()
+  const done = actions()
+  const salt = item({ name: "Salt", staple: true, toCheck: true })
+  const leek = item({ name: "Leek" })
+  const list = (items: ShoppingItem[]) => (
+    <ShoppingList format={format} actions={done} items={items} />
+  )
+  const { rerender } = render(list([salt, leek]))
+  await user.click(screen.getByRole("button", { name: "Buy: Salt" }))
+  // Its meal was removed by someone else.
+  rerender(list([leek]))
+  const row = screen.getByText("Leek").closest("summary")
+  row?.focus()
+  rerender(list([{ ...salt, toCheck: false }, leek]))
+  expect(document.activeElement).toBe(row)
 })

@@ -33,6 +33,17 @@ test("lists what the planned meals need", async ({ page }, testInfo) => {
   await item.locator("summary").click()
   await expect(item.getByRole("link")).toHaveText([/^Poêlée/, /^Purée/])
 
+  // A staple is only bought once confirmed.
+  await item.getByRole("button", { name: /^J’en ai d’habitude/ }).click()
+  const toCheck = page.getByRole("region", { name: "À vérifier" })
+  await expect(toCheck.getByText(ingredient)).toBeVisible()
+  await expect(page.locator("summary", { hasText: ingredient })).toHaveCount(0)
+  await toCheck
+    .getByRole("button", { name: `À acheter : ${ingredient}` })
+    .click()
+  await expect(item.locator("summary")).toHaveText(/750\sg$/)
+  await expect(toCheck.getByText(ingredient)).toHaveCount(0)
+
   // Without one of the meals.
   await page.getByRole("link", { name: "Semaine", exact: true }).click()
   for (const [title, left] of [

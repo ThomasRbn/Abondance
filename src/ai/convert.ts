@@ -209,7 +209,12 @@ function gather(tasks: Task[]): Task[] {
       gathered.push(task)
       continue
     }
-    const hasSettings = last.appliance || last.temperature || last.duration
+    const hasSettings =
+      last.appliance ||
+      last.temperature ||
+      last.duration ||
+      last.speed ||
+      last.program
     const longest =
       (task.duration ?? 0) > (last.duration ?? 0) || !hasSettings ? task : last
     gathered[gathered.length - 1] = {

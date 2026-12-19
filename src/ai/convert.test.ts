@@ -215,6 +215,25 @@ describe("convertRecipe", () => {
     ])
   })
 
+  it.each([{ speed: "2" }, { program: "Vapeur" }])(
+    "keeps %j when the next task about the same food has no settings",
+    (setting) => {
+      const { steps } = convertRecipe({
+        ...sampleRecipe,
+        steps: [
+          {
+            text: "Mixer. Réserver.",
+            tasks: [
+              { ...none, ...setting, about: "soupe", text: "Mixer." },
+              { ...none, about: "soupe", text: "Réserver." },
+            ],
+          },
+        ],
+      })
+      expect(steps).toEqual([{ ...none, ...setting, text: "Mixer. Réserver." }])
+    }
+  )
+
   it("puts together neighbors about the same food, across steps", () => {
     const task = (about: string | null, text: string, settings = none) => ({
       ...settings,

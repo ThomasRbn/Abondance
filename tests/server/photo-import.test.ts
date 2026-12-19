@@ -158,6 +158,8 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
     const reader = response.body?.getReader()
     const { value } = (await reader?.read()) ?? {}
     expect(new TextDecoder().decode(value)).toBe('{"step":"read"}\n')
+    // Sent after the step: it would otherwise arrive during the next test.
+    await vi.waitFor(() => expect(ai.requests).toHaveLength(1), 5000)
     await reader?.cancel()
   })
 

@@ -3,6 +3,20 @@ import { z } from "zod"
 // The formats have no length limits or patterns: not every service supports
 // them. Whoever uses an answer checks it like anything else typed in the app.
 
+/** Something to do, with the settings of the appliance. */
+const taskSchema = z.object({
+  /** The food it is about: neighbors about the same one are put together. */
+  about: z.string().nullable(),
+  text: z.string(),
+  appliance: z.string().nullable(),
+  /** In degrees Celsius. */
+  temperature: z.number().nullable(),
+  speed: z.string().nullable(),
+  /** In minutes, like the total time: models mix up two units. */
+  duration: z.number().nullable(),
+  program: z.string().nullable(),
+})
+
 /**
  * A recipe as copied from photos. Null means that the page does not say.
  * Quantities and units are copied as written, then converted by Abondance:
@@ -31,14 +45,9 @@ export const copiedRecipeSchema = z.object({
   ),
   steps: z.array(
     z.object({
+      // First, and whole: asked only for the tasks, models forget sentences.
       text: z.string(),
-      appliance: z.string().nullable(),
-      /** In degrees Celsius. */
-      temperature: z.number().nullable(),
-      speed: z.string().nullable(),
-      /** In minutes, like the total time: models mix up two units. */
-      duration: z.number().nullable(),
-      program: z.string().nullable(),
+      tasks: z.array(taskSchema),
     })
   ),
   /** What could not be read for sure, in a few words each. */
@@ -61,7 +70,11 @@ export const readRecipeInstructions = `You copy recipes from photos of cookbooks
   - "quantity": the number exactly as written, such as "500", "1/2", "⅔" or "2½".
   - "unit": the word or abbreviation exactly as written, such as "g", "cs", "cc", "sachet(s)", "pièce(s)" or "pincée". Null when there is none.
   - "handwritten": on a printed page, the quantity someone wrote by hand on this line, such as "250 g". Then "quantity" and "unit" stay the printed ones, even crossed out. Null when there is none, and when the whole ingredient or recipe is handwritten.
-- steps: one entry per step of the page, in order, with its whole text. When steps are numbered, give one entry per number, with all its paragraphs. Also fill in the appliance settings when the step gives them: temperature in °C (the conventional one if there are two), speed, duration in minutes of the main cooking, program.`
+- steps: one entry per step of the page, in order, with its whole text. When steps are numbered, give one entry per number, with all its paragraphs.
+  - "text": the whole text of the step, word for word, without its number and its title.
+  - "tasks": the same text again, divided so that things that have nothing to do with each other are apart. Every sentence of "text" is in exactly one task, unchanged and in the same order. A task is all that is done in a row for one part of the dish: preparing a food, cooking it, seasoning it and setting it aside are a single task. Start a new task only when the step turns to another part of the dish, or to the oven. Most steps have one to three tasks. Mixing, seasoning, draining, checking or adding to the same pan is never a task by itself: it goes with the sentence before. Cutting several foods in a row is a single task, and so is serving. For example, "Preheat the oven. Peel and slice the carrots. Fry them for 5 min, then add salt. Meanwhile, whip the cream with the sugar." has three tasks: "Preheat the oven.", "Peel and slice the carrots. Fry them for 5 min, then add salt." and "Meanwhile, whip the cream with the sugar."
+  - "about": the main food of the task, or the part of the dish it makes, in one to three words, such as "carrots" or "whipped cream". Use exactly the same words for every task about the same food, in all the steps: boiling the water for the beans, trimming the beans and cooking them are all about "beans". Use "oven" for preheating, "serving" for serving, and null for several unrelated foods.
+  - Also fill in the appliance settings of each task when it gives them: temperature in °C (the conventional one if there are two: "220°C (200°C fan)" is 220), speed, duration in minutes of the main cooking, program.`
 
 /** What to buy, and the products a store offers for it. */
 export type ProductChoiceInput = {

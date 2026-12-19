@@ -6,7 +6,7 @@ import { getDb } from "@/db/index.server"
 import { readBody } from "@/lib/read-body.server"
 import { processImage } from "@/photos/image.server"
 import { maxPhotoBytes } from "@/photos/sizes"
-import { maxPages, type ReadAnswer, readHeader } from "@/recipes/photo-import"
+import { maxPages, type ReadLine, readHeader } from "@/recipes/photo-import"
 
 const headers = { "Cache-Control": "no-store" }
 const answer = (status: number) => new Response(null, { status, headers })
@@ -25,6 +25,41 @@ async function readFiles(
   } catch {
     return null
   }
+}
+
+/** Says what it is doing while it reads, then answers: one JSON a line. */
+function readAloud(pages: AiImage[]): Response {
+  const encoder = new TextEncoder()
+  let left = false
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (line: ReadLine) => {
+        if (!left)
+          controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`))
+      }
+      try {
+        const answer = await readRecipeFromPhotos(getDb(), pages, (attempt) =>
+          send({ step: attempt === "first" ? "read" : "retry" })
+        )
+        send({ answer })
+      } catch (error) {
+        // Without an answer, the page says that the reading failed.
+        console.error("A recipe was not read:", error)
+      }
+      if (!left) controller.close()
+    },
+    cancel() {
+      left = true
+    },
+  })
+  return new Response(body, {
+    headers: {
+      ...headers,
+      "Content-Type": "application/x-ndjson",
+      // nginx would otherwise hold the steps back until the answer.
+      "X-Accel-Buffering": "no",
+    },
+  })
 }
 
 /**
@@ -61,8 +96,7 @@ export const Route = createFileRoute("/api/recipes/read")({
             }
             pages.push({ type: "image/webp", data: result.image.files.large })
           }
-          const result: ReadAnswer = await readRecipeFromPhotos(getDb(), pages)
-          return Response.json(result, { headers })
+          return readAloud(pages)
         } catch (error) {
           console.error("A recipe was not read:", error)
           return answer(503)

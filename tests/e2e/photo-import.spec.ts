@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test"
 import sharp from "sharp"
 import { fakeAiKey, startFakeAi } from "../../src/test/ai"
+import { samplePdf } from "../../src/test/pdf"
 import { phonePhoto } from "../../src/test/photo"
 import { signInAsDefault } from "./auth-helper"
 
@@ -27,6 +28,28 @@ async function removeAi(page: Page) {
   await expect(none).toBeVisible()
 }
 
+/** Adds the fake AI, from the settings page. */
+async function addAi(page: Page) {
+  await page.getByRole("button", { name: "Ajouter un service" }).click()
+  await page.getByLabel("Adresse").fill(ai.url)
+  await page.getByLabel("Clé API").fill(fakeAiKey)
+  await page.getByRole("button", { name: "Enregistrer le service" }).click()
+  const task = page.getByRole("form", { name: "Lire une recette en photo" })
+  await task.getByLabel("Service").selectOption({ label: "Google Gemini" })
+  await task.getByLabel("Modèle", { exact: true }).fill("good")
+  await task.getByLabel("Modèle de secours (facultatif)").fill("")
+  await task.getByRole("button", { name: "Enregistrer" }).click()
+  await expect(task.getByText("Enregistré", { exact: true })).toBeVisible()
+}
+
+/** The images the AI was last asked to read. */
+function lastSent(): Buffer[] {
+  const messages = JSON.stringify(ai.requests.at(-1)?.body.messages)
+  return [...messages.matchAll(/data:image\/webp;base64,([^"]+)/g)].map(
+    ([, data = ""]) => Buffer.from(data, "base64")
+  )
+}
+
 test("imports a recipe from two photos", async ({ page }) => {
   const errors: string[] = []
   page.on("console", (message) => {
@@ -43,16 +66,7 @@ test("imports a recipe from two photos", async ({ page }) => {
   await page.getByRole("link", { name: "Importer depuis des photos" }).click()
   await page.getByRole("link", { name: "Configurer l’IA" }).click()
   await expect(page).toHaveURL(/\/settings\/ai$/)
-  await page.getByRole("button", { name: "Ajouter un service" }).click()
-  await page.getByLabel("Adresse").fill(ai.url)
-  await page.getByLabel("Clé API").fill(fakeAiKey)
-  await page.getByRole("button", { name: "Enregistrer le service" }).click()
-  const task = page.getByRole("form", { name: "Lire une recette en photo" })
-  await task.getByLabel("Service").selectOption({ label: "Google Gemini" })
-  await task.getByLabel("Modèle", { exact: true }).fill("good")
-  await task.getByLabel("Modèle de secours (facultatif)").fill("")
-  await task.getByRole("button", { name: "Enregistrer" }).click()
-  await expect(task.getByText("Enregistré", { exact: true })).toBeVisible()
+  await addAi(page)
 
   await page.goto("/recipes/import")
   await page.waitForLoadState("networkidle")
@@ -81,11 +95,7 @@ test("imports a recipe from two photos", async ({ page }) => {
   await expect
     .poll(async () => (await firstPage.boundingBox())?.width)
     .toBeGreaterThan(width * 2.5)
-  const sent = [
-    ...JSON.stringify(ai.requests[0]?.body.messages).matchAll(
-      /data:image\/webp;base64,([^"]+)/g
-    ),
-  ].map(([, data = ""]) => Buffer.from(data, "base64"))
+  const sent = lastSent()
   const sizes = []
   for (const data of sent) {
     const { width, height } = await sharp(data).metadata()
@@ -123,6 +133,75 @@ test("imports a recipe from two photos", async ({ page }) => {
   )
   await expect(page.getByText("lentilles", { exact: true })).toBeVisible()
 
+  await removeAi(page)
+  expect(errors).toEqual([])
+})
+
+test("reads the pages of a PDF", async ({ page }) => {
+  const errors: string[] = []
+  page.on("console", (message) => {
+    if (message.type() !== "log") errors.push(message.text())
+  })
+  page.on("pageerror", (error) => errors.push(error.message))
+  await signInAsDefault(page)
+  await removeAi(page)
+  await addAi(page)
+
+  await page.goto("/recipes/import")
+  await page.waitForLoadState("networkidle")
+  const choosePdf = (buffer: Buffer) =>
+    page
+      .getByLabel("Choisir le PDF de la recette")
+      .setInputFiles({ name: "a.pdf", mimeType: "application/pdf", buffer })
+  const turn = page.getByRole("button", { name: /^Tourner la page/ })
+  await choosePdf(Buffer.from("not a PDF"))
+  await expect(page.getByText("Ce PDF n’a pas pu être ouvert.")).toBeVisible()
+  // pdf.js warns about that one. From here on, a warning is a missing file.
+  errors.length = 0
+  const dropped = await page.evaluateHandle(
+    (base64) => {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+      const data = new DataTransfer()
+      data.items.add(new File([bytes], "b.pdf", { type: "application/pdf" }))
+      return data
+    },
+    samplePdf(["Tarte", ""]).toString("base64")
+  )
+  const main = page.getByRole("heading", { level: 1 })
+  await main.dispatchEvent("dragover", { dataTransfer: dropped })
+  await expect(page.getByText("Déposez les pages ici")).toBeVisible()
+  await main.dispatchEvent("drop", { dataTransfer: dropped })
+  await expect(turn).toHaveCount(2)
+  await page.getByRole("button", { name: "Lire la recette" }).click()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Vérifier la recette"
+  )
+
+  const sent = lastSent()
+  expect(sent).toHaveLength(2)
+  const darkest = async (image: Buffer | undefined) => {
+    const top = { left: 100, top: 100, width: 1400, height: 900 }
+    const { channels } = await sharp(
+      await sharp(image).extract(top).toBuffer()
+    ).stats()
+    return Math.max(...channels.map(({ min }) => min))
+  }
+  // The title, in a font that is not in the PDF: only on the first page.
+  expect(await darkest(sent[0])).toBeLessThan(60)
+  expect(await darkest(sent[1])).toBeGreaterThan(240)
+  for (const image of sent) {
+    const { width, height } = await sharp(image).metadata()
+    expect([width, height]).toEqual([1696, 2400])
+    // The scanned picture.
+    const [red = 0, green = 255] = await sharp(image)
+      .extract({ left: 800, top: 1800, width: 1, height: 1 })
+      .raw()
+      .toBuffer()
+    expect(red).toBeGreaterThan(180)
+    expect(green).toBeLessThan(80)
+  }
+
+  page.once("dialog", (dialog) => void dialog.accept())
   await removeAi(page)
   expect(errors).toEqual([])
 })

@@ -57,7 +57,7 @@ This is the tiebreaker for every design decision.
 
 ### Import a recipe
 
-1. The user takes one or more photos, pastes a link or types the recipe.
+1. The user takes one or more photos, picks a PDF, pastes a link or types the recipe.
 2. The extracted recipe lands in "To review", photo next to the text, with suspicious values highlighted.
 3. They correct it, then approve it. Until then, the recipe cannot be planned.
 

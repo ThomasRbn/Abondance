@@ -4,7 +4,7 @@ import {
   Link,
   useRouter,
 } from "@tanstack/react-router"
-import { useServerFn } from "@tanstack/react-start"
+import { createClientOnlyFn, useServerFn } from "@tanstack/react-start"
 import { cn } from "cn"
 import { useEffect, useRef, useState } from "react"
 import { getAiSettings } from "@/ai/ai.functions"
@@ -37,6 +37,12 @@ export const Route = createFileRoute("/_authed/recipes/import")({
   }),
   component: ImportPage,
 })
+
+/** pdf.js is heavy: it is only loaded once a PDF is chosen. */
+const openPdf = createClientOnlyFn(
+  async (file: File, max: number, signal: AbortSignal) =>
+    (await import("@/recipes/pdf")).drawPdf(file, max, signal)
+)
 
 const authedRoute = getRouteApi("/_authed")
 
@@ -169,6 +175,7 @@ function ImportPage() {
         <RecipePhotoImport
           pages={pages}
           setPages={setPages}
+          openPdf={openPdf}
           prepare={preparePage}
           read={readPages}
           onRead={handleRead}

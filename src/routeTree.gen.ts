@@ -20,6 +20,7 @@ import { Route as AuthedIngredientsIngredientIdRouteImport } from './routes/_aut
 import { Route as AuthedIngredientsNewRouteImport } from './routes/_authed/ingredients/new'
 import { Route as AuthedRecipesNewRouteImport } from './routes/_authed/recipes/new'
 import { Route as AuthedRecipesTransferRouteImport } from './routes/_authed/recipes/transfer'
+import { Route as AuthedSettingsAiRouteImport } from './routes/_authed/settings_.ai'
 import { Route as ApiRecipesExportRouteImport } from './routes/api/recipes.export'
 import { Route as AuthedRecipesRecipeIdIndexRouteImport } from './routes/_authed/recipes/$recipeId/index'
 import { Route as AuthedRecipesRecipeIdEditRouteImport } from './routes/_authed/recipes/$recipeId/edit'
@@ -81,6 +82,11 @@ const AuthedRecipesTransferRoute = AuthedRecipesTransferRouteImport.update({
   path: '/recipes/transfer',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedSettingsAiRoute = AuthedSettingsAiRouteImport.update({
+  id: '/settings_/ai',
+  path: '/settings/ai',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const ApiRecipesExportRoute = ApiRecipesExportRouteImport.update({
   id: '/api/recipes/export',
   path: '/api/recipes/export',
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/ingredients/new': typeof AuthedIngredientsNewRoute
   '/recipes/new': typeof AuthedRecipesNewRoute
   '/recipes/transfer': typeof AuthedRecipesTransferRoute
+  '/settings/ai': typeof AuthedSettingsAiRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/ingredients/': typeof AuthedIngredientsIndexRoute
   '/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/ingredients/new': typeof AuthedIngredientsNewRoute
   '/recipes/new': typeof AuthedRecipesNewRoute
   '/recipes/transfer': typeof AuthedRecipesTransferRoute
+  '/settings/ai': typeof AuthedSettingsAiRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/ingredients': typeof AuthedIngredientsIndexRoute
   '/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
@@ -155,6 +163,7 @@ export interface FileRoutesById {
   '/_authed/ingredients/new': typeof AuthedIngredientsNewRoute
   '/_authed/recipes/new': typeof AuthedRecipesNewRoute
   '/_authed/recipes/transfer': typeof AuthedRecipesTransferRoute
+  '/_authed/settings_/ai': typeof AuthedSettingsAiRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/_authed/ingredients/': typeof AuthedIngredientsIndexRoute
   '/_authed/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
@@ -174,6 +183,7 @@ export interface FileRouteTypes {
     | '/ingredients/new'
     | '/recipes/new'
     | '/recipes/transfer'
+    | '/settings/ai'
     | '/api/recipes/export'
     | '/ingredients/'
     | '/recipes/$recipeId/edit'
@@ -191,6 +201,7 @@ export interface FileRouteTypes {
     | '/ingredients/new'
     | '/recipes/new'
     | '/recipes/transfer'
+    | '/settings/ai'
     | '/api/recipes/export'
     | '/ingredients'
     | '/recipes/$recipeId/edit'
@@ -209,6 +220,7 @@ export interface FileRouteTypes {
     | '/_authed/ingredients/new'
     | '/_authed/recipes/new'
     | '/_authed/recipes/transfer'
+    | '/_authed/settings_/ai'
     | '/api/recipes/export'
     | '/_authed/ingredients/'
     | '/_authed/recipes/$recipeId/edit'
@@ -306,6 +318,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedRecipesTransferRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/settings_/ai': {
+      id: '/_authed/settings_/ai'
+      path: '/settings/ai'
+      fullPath: '/settings/ai'
+      preLoaderRoute: typeof AuthedSettingsAiRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/api/recipes/export': {
       id: '/api/recipes/export'
       path: '/api/recipes/export'
@@ -351,6 +370,7 @@ interface AuthedRouteChildren {
   AuthedIngredientsNewRoute: typeof AuthedIngredientsNewRoute
   AuthedRecipesNewRoute: typeof AuthedRecipesNewRoute
   AuthedRecipesTransferRoute: typeof AuthedRecipesTransferRoute
+  AuthedSettingsAiRoute: typeof AuthedSettingsAiRoute
   AuthedIngredientsIndexRoute: typeof AuthedIngredientsIndexRoute
   AuthedRecipesRecipeIdEditRoute: typeof AuthedRecipesRecipeIdEditRoute
   AuthedRecipesRecipeIdIndexRoute: typeof AuthedRecipesRecipeIdIndexRoute
@@ -363,6 +383,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedIngredientsNewRoute: AuthedIngredientsNewRoute,
   AuthedRecipesNewRoute: AuthedRecipesNewRoute,
   AuthedRecipesTransferRoute: AuthedRecipesTransferRoute,
+  AuthedSettingsAiRoute: AuthedSettingsAiRoute,
   AuthedIngredientsIndexRoute: AuthedIngredientsIndexRoute,
   AuthedRecipesRecipeIdEditRoute: AuthedRecipesRecipeIdEditRoute,
   AuthedRecipesRecipeIdIndexRoute: AuthedRecipesRecipeIdIndexRoute,

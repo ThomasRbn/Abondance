@@ -83,6 +83,16 @@ Photos are kept in the `files` volume, which the backups cover. To keep them in 
 
 Household settings, such as the country and currency, are changed in the app, in Settings.
 
+### AI
+
+AI is optional, and is set up in the app: **Settings → Artificial intelligence**. Add a service, choose a model for each task, then use "Test": it sends a sample and checks the answer.
+
+- **Google Gemini**: create a key in [Google AI Studio](https://aistudio.google.com/apikey). Some projects have no free tier: Google then asks you to set up billing. Recipe photos and the products to compare are sent to Google, under its terms.
+- **A local model**, with [Ollama](https://ollama.com) for example: nothing leaves your network. The address is the one the `web` container can reach, such as `http://192.168.1.10:11434/v1`, not `localhost`. Reading recipes needs a model that accepts images.
+- **Any other service** with an OpenAI-compatible interface that supports images and structured output (`json_schema`).
+
+The key is encrypted in the database with the server's secret (`AUTH_SECRET`, or `/data/.auth-secret`). If that secret changes, enter the key again. A backup archive holds both the database and `/data`, so anyone who has one can read the key.
+
 ## Reverse proxy and HTTPS
 
 Put Abondance behind the reverse proxy you already use. With [Caddy](https://caddyserver.com) on the same server:

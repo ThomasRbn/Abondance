@@ -11,6 +11,7 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core"
+import { aiTasks } from "../ai/names"
 import { aisles } from "../ingredients/aisles"
 import { photoKinds } from "../photos/sizes"
 import { units } from "../recipes/units"
@@ -276,6 +277,38 @@ export const recipeStep = pgTable(
 )
 
 /** A photo. Its files are in the storage, under its id. */
+/** An AI service, online or local, that speaks the OpenAI protocol. */
+export const aiProvider = pgTable(
+  "ai_provider",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: text().notNull(),
+    /** What comes before "/chat/completions". */
+    url: text().notNull(),
+    /** Encrypted: see ai/key.server.ts. Null when the service needs none. */
+    encryptedKey: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    check("ai_provider_name_not_blank", sql`btrim(${table.name}) <> ''`),
+  ]
+)
+
+/** Which AI does what. A task without a row is not done by an AI. */
+export const aiTask = pgTable("ai_task", {
+  task: text({ enum: aiTasks }).primaryKey(),
+  providerId: uuid()
+    .notNull()
+    .references(() => aiProvider.id, { onDelete: "cascade" }),
+  model: text().notNull(),
+  /** Tried when the first one fails. */
+  fallbackModel: text(),
+})
+
 export const photo = pgTable(
   "photo",
   {

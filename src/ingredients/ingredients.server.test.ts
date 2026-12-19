@@ -375,25 +375,53 @@ describe.skipIf(!testDatabaseUrl)("ingredient catalog", () => {
       await expectConsistent()
     })
 
-    it("stays consistent while merging, renaming, saving and deleting", async () => {
-      const recipeId = await createRecipe(
-        db(),
-        using("Soupe", "Ail", "Ail rose")
-      )
-      const id = await idOf("Ail")
-      const duplicate = await idOf("Ail rose")
-      const results = await Promise.allSettled([
-        mergeIngredients(db(), id, duplicate),
-        mergeIngredients(db(), duplicate, id),
-        updateRecipe(db(), recipeId, 1, using("Soupe", "Ail rose", "Thym")),
-        createRecipe(db(), using("Pain", "Ails", "Ails roses")),
-        updateIngredient(db(), id, 1, input("Ail blanc")),
-        setAisle(db(), duplicate, "produce"),
-        deleteIngredient(db(), id),
-        deleteRecipe(db(), recipeId),
+    it("gives each change its own outcome, whatever the order", async () => {
+      // Keeps every ingredient in use, so that none is cleaned up on the way.
+      await createRecipe(db(), using("Base", "Ail", "Ail rose", "Sel"))
+      const soup = await createRecipe(db(), using("Soupe", "Ail", "Thym"))
+      const pie = await createRecipe(db(), using("Tarte", "Ail rose"))
+      const cumin = await created(input("Cumin"))
+      const garlic = await idOf("Ail")
+      const pink = await idOf("Ail rose")
+      const salt = await idOf("Sel")
+
+      const [merged, reversed, ...others] = await Promise.all([
+        mergeIngredients(db(), garlic, pink),
+        mergeIngredients(db(), pink, garlic),
+        updateRecipe(db(), soup, 1, using("Soupe", "Ail rose", "Laurier")),
+        updateIngredient(db(), salt, 1, input("Gros sel")),
+        deleteIngredient(db(), cumin),
+        deleteIngredient(db(), salt),
+        createRecipe(db(), using("Pain", "Ails", "Ails roses", "Sel")),
+        deleteRecipe(db(), pie),
         linkUnlinkedLines(db()),
       ])
-      expect(results.filter((r) => r.status === "rejected")).toEqual([])
+
+      // Whichever merge comes first leaves nothing for the other.
+      expect([merged, reversed]).toContainEqual({ ok: true })
+      expect([merged, reversed]).toContainEqual({
+        ok: false,
+        error: "DELETED",
+      })
+      expect(others).toEqual([
+        { ok: true, id: soup },
+        { ok: true, id: salt },
+        { ok: true },
+        { ok: false, error: "USED" },
+        expect.any(String),
+        undefined,
+        undefined,
+      ])
+      expect(await catalog()).toEqual([
+        merged.ok ? "Ail = Ail rose" : "Ail rose = Ail",
+        "Gros sel = Sel",
+        "Laurier",
+      ])
+      expect((await read("Ail")).recipes.map((r) => r.title)).toEqual([
+        "Base",
+        "Pain",
+        "Soupe",
+      ])
       await expectConsistent()
     })
   })

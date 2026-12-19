@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest"
+import { type Need, shoppingList } from "./list"
+
+const need = (changes: Partial<Need> = {}): Need => ({
+  key: "flour",
+  name: "Flour",
+  quantity: 100,
+  unit: "g",
+  pieceGrams: null,
+  gramsPer100Ml: null,
+  mealId: "m1",
+  recipeId: "r1",
+  title: "Cake",
+  recipeServings: 4,
+  servings: 4,
+  ...changes,
+})
+const amounts = (...needs: Partial<Need>[]) =>
+  shoppingList(needs.map(need), "en")[0]?.amounts
+
+describe("shoppingList", () => {
+  it("adds up what the meals share, and says what it is for", () => {
+    expect(
+      shoppingList(
+        [
+          need({ servings: 8 }),
+          need({
+            mealId: "m2",
+            recipeId: "r2",
+            title: "Pie",
+            unit: "kg",
+            quantity: 1,
+          }),
+          need({ key: "egg", name: "Egg", quantity: 3, unit: null }),
+        ],
+        "en"
+      )
+    ).toEqual([
+      {
+        key: "egg",
+        name: "Egg",
+        amounts: [{ quantity: 3, unit: null }],
+        vague: false,
+        uses: [
+          {
+            mealId: "m1",
+            recipeId: "r1",
+            title: "Cake",
+            quantity: 3,
+            unit: null,
+          },
+        ],
+      },
+      {
+        key: "flour",
+        name: "Flour",
+        amounts: [{ quantity: 1.2, unit: "kg" }],
+        vague: false,
+        uses: [
+          {
+            mealId: "m1",
+            recipeId: "r1",
+            title: "Cake",
+            quantity: 200,
+            unit: "g",
+          },
+          {
+            mealId: "m2",
+            recipeId: "r2",
+            title: "Pie",
+            quantity: 1,
+            unit: "kg",
+          },
+        ],
+      },
+    ])
+  })
+
+  it("rounds once, after adding up", () => {
+    // Three times a third of an egg is one egg, not three halves.
+    const third = { quantity: 1, unit: null, recipeServings: 3, servings: 1 }
+    expect(amounts(third, third, third)).toEqual([{ quantity: 1, unit: null }])
+    expect(
+      amounts(
+        ...Array(3).fill({ quantity: 100, recipeServings: 3, servings: 1 })
+      )
+    ).toEqual([{ quantity: 100, unit: "g" }])
+  })
+
+  it("never buys less than needed", () => {
+    expect(amounts({ quantity: 1, unit: null, servings: 5 })).toEqual([
+      { quantity: 2, unit: null },
+    ])
+    expect(amounts({ quantity: 101 })).toEqual([{ quantity: 105, unit: "g" }])
+    expect(amounts({ quantity: 1001 })).toEqual([
+      { quantity: 1.01, unit: "kg" },
+    ])
+    expect(amounts({ quantity: 0.001, servings: 1 })).toEqual([
+      { quantity: 1, unit: "g" },
+    ])
+    expect(amounts({ quantity: 25, unit: "cl" })).toEqual([
+      { quantity: 250, unit: "ml" },
+    ])
+    expect(amounts({ quantity: 2, unit: "l" })).toEqual([
+      { quantity: 2, unit: "l" },
+    ])
+  })
+
+  it("brings families together only when the ingredient says how", () => {
+    const grams = { quantity: 200 }
+    const pieces = { quantity: 2, unit: null }
+    expect(amounts(grams, pieces)).toEqual([
+      { quantity: 200, unit: "g" },
+      { quantity: 2, unit: null },
+    ])
+    expect(
+      amounts({ ...grams, pieceGrams: 100 }, { ...pieces, pieceGrams: 100 })
+    ).toEqual([{ quantity: 400, unit: "g" }])
+  })
+
+  it("keeps what has no quantity", () => {
+    const [salt] = shoppingList(
+      [
+        need({ quantity: null, unit: null }),
+        need({ quantity: 2, unit: "pinch" }),
+      ],
+      "en"
+    )
+    expect(salt).toMatchObject({ amounts: [], vague: true })
+    const [both] = shoppingList(
+      [need({ quantity: null, unit: null }), need()],
+      "en"
+    )
+    expect(both).toMatchObject({
+      amounts: [{ quantity: 100, unit: "g" }],
+      vague: true,
+    })
+  })
+
+  it("is empty without meals", () => {
+    expect(shoppingList([], "en")).toEqual([])
+  })
+})

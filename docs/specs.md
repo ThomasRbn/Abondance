@@ -154,6 +154,10 @@ A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Co
 
 - The calculation covers all planned meals together: the same stock is never used twice.
 - Cooked or removed meals no longer count.
+- Meals count from today on, and those without a date always do. Past ones no longer do, cooked or not.
+- The list is calculated each time it is opened, from the plan, the recipes and the catalog. It shows which recipes need each item, and how much.
+- Exact needs are added up first, then rounded up once: whole pieces, 5 g from 100 g up.
+- An ingredient that a recipe gives without a quantity stays on the list, as "no quantity" or "at least".
 - Uncertain stock is only deducted after confirmation.
 - Manual additions and corrections are kept when the list is recalculated.
 - Items ordered but not yet picked up are not bought again.

@@ -419,5 +419,11 @@
   "week_restored": "Meal put back: {title}",
   "week_meal_gone": "This meal or its recipe no longer exists.",
   "week_recipe_gone": "This recipe no longer exists.",
-  "week_failed": "The action failed. Check your connection and try again."
+  "week_failed": "The action failed. Check your connection and try again.",
+  "shopping_title": "Shopping",
+  "shopping_description": "For the meals planned from today on and those without a date. The list follows the week.",
+  "shopping_empty_title": "Nothing to buy",
+  "shopping_empty_description": "Plan some meals: their ingredients will add up here.",
+  "shopping_at_least": "at least {amount}",
+  "shopping_no_amount": "no quantity"
 }

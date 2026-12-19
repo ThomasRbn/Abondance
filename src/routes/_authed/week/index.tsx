@@ -2,7 +2,7 @@ import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react"
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { cn } from "cn"
-import { useCallback, useEffect, useSyncExternalStore } from "react"
+import { useCallback, useEffect } from "react"
 import { MainPage } from "@/components/main-page"
 import { buttonVariants } from "@/components/ui/button"
 import { WeekPlan } from "@/components/week-plan"
@@ -12,6 +12,7 @@ import {
   removeMealFn,
   updateMealFn,
 } from "@/meals/meals.functions"
+import { useToday } from "@/meals/use-today"
 import { addDays, type Day, daySchema, today } from "@/meals/week"
 import { m } from "@/paraglide/messages"
 
@@ -29,8 +30,6 @@ export const Route = createFileRoute("/_authed/week/")({
   component: WeekPage,
 })
 
-const never = () => () => {}
-
 function WeekPage() {
   const week = Route.useLoaderData()
   const { week: asked } = Route.useSearch()
@@ -39,12 +38,7 @@ function WeekPage() {
   const update = useServerFn(updateMealFn)
   const remove = useServerFn(removeMealFn)
   const refresh = useCallback(() => router.invalidate(), [router])
-  // The server may live in another time zone: the device knows what day it is.
-  const now = useSyncExternalStore(
-    never,
-    () => today(),
-    () => (asked ? "" : week.day)
-  )
+  const now = useToday(asked ? "" : week.day)
   useEffect(() => {
     if (!asked && now !== week.day) void refresh()
   }, [asked, now, week.day, refresh])

@@ -1,6 +1,6 @@
 import { CaretDownIcon } from "@phosphor-icons/react"
 import { Link } from "@tanstack/react-router"
-import { useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { aisleLabel } from "@/ingredients/format"
 import type { Formatter } from "@/lib/regional"
@@ -13,6 +13,9 @@ export type ShoppingActions = {
   setStaple: (ingredientId: string, staple: boolean) => Promise<unknown>
   refresh: () => Promise<void>
 }
+
+/** Where an item goes after an action. */
+type Place = Pick<ShoppingItem, "key" | "toCheck">
 
 /** The staples to check, then what to buy, aisle by aisle. */
 export function ShoppingList({
@@ -30,15 +33,32 @@ export function ShoppingList({
   const top = useRef<HTMLDivElement>(null)
   const toCheck = items.filter((item) => item.toCheck)
 
-  async function run(action: () => Promise<unknown>) {
+  // The item moves, with its button: the keyboard's place follows it.
+  const [place, setPlace] = useState<Place | null>(null)
+  const isThere = items.some(
+    ({ key, toCheck }) => key === place?.key && toCheck === place.toCheck
+  )
+  useEffect(() => {
+    if (!place) return
+    const moved = [
+      ...(top.current?.querySelectorAll<HTMLElement>("[data-item]") ?? []),
+    ].find((element) => element.dataset.item === place.key)
+    if (isThere && moved) {
+      moved.focus()
+      setPlace(null)
+    } else {
+      top.current?.focus({ preventScroll: true })
+    }
+  }, [place, isThere])
+
+  async function run(action: () => Promise<unknown>, next: Place) {
     if (busy) return
     setBusy(true)
     setFailed(false)
     try {
       await action()
       await actions.refresh()
-      // The item moved, with the button: keep the keyboard's place.
-      top.current?.focus({ preventScroll: true })
+      setPlace(next)
     } catch {
       setFailed(true)
     }
@@ -74,12 +94,16 @@ export function ShoppingList({
                 <Button
                   variant="outline"
                   className="h-11 text-foreground"
+                  data-item={item.key}
                   aria-label={m.shopping_buy_named({ name: item.name })}
                   aria-disabled={busy}
                   onClick={() => {
                     const { ingredientId } = item
                     if (ingredientId) {
-                      void run(() => actions.setToBuy(ingredientId, true))
+                      void run(() => actions.setToBuy(ingredientId, true), {
+                        key: item.key,
+                        toCheck: false,
+                      })
                     }
                   }}
                 >
@@ -102,10 +126,12 @@ export function ShoppingList({
               format={format}
               busy={busy}
               onAsk={(ingredientId) =>
-                void run(() =>
-                  item.staple
-                    ? actions.setToBuy(ingredientId, false)
-                    : actions.setStaple(ingredientId, true)
+                void run(
+                  () =>
+                    item.staple
+                      ? actions.setToBuy(ingredientId, false)
+                      : actions.setStaple(ingredientId, true),
+                  { key: item.key, toCheck: true }
                 )
               }
             />
@@ -155,7 +181,10 @@ function Item({
   return (
     <li>
       <details className="group">
-        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-lg py-2 text-[15px] outline-none focus-visible:ring-3 focus-visible:ring-ring/30 [&::-webkit-details-marker]:hidden">
+        <summary
+          data-item={item.key}
+          className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-lg py-2 text-[15px] outline-none focus-visible:ring-3 focus-visible:ring-ring/30 [&::-webkit-details-marker]:hidden"
+        >
           <span className="min-w-0 flex-1 font-medium wrap-anywhere">
             {item.name}
           </span>

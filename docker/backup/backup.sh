@@ -27,7 +27,8 @@ printf 'created=%s\npostgres=%s\n' "$(date -u +%FT%TZ)" \
   "$(psql -tAc 'show server_version')" > "$work/info.txt"
 
 tar -C "$work" -cf "$partial" database.dump files.tar info.txt
-chmod 644 "$partial"
+# Password hashes and the session secret are in there: for root only, as
+# mktemp made it.
 mv "$partial" "/backups/$name.tar"
 echo "Backup written: /backups/$name.tar ($(du -h "/backups/$name.tar" | cut -f1))"
 

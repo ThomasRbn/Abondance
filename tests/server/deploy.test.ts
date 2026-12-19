@@ -613,14 +613,16 @@ function createAgentSandbox(
   )
   writeFileSync(join(appDir, ".env"), "POSTGRES_PASSWORD=test\n")
 
-  // Fake `gh` CLI
+  // Fake `gh` CLI, which fails as long as this file exists.
+  const attestationFailure = join(dir, "attestation-failure")
+  if (opts.failAttestation) writeFileSync(attestationFailure, "")
   const ghBin = join(binDir, "gh")
   writeFileSync(
     ghBin,
     `#!/usr/bin/env bash
 set -euo pipefail
 echo "gh $*" >> "${logFile}"
-if [ "${opts.failAttestation ? "1" : "0"}" = "1" ]; then
+if [ -e "${attestationFailure}" ]; then
   echo "no matching attestation" >&2
   exit 1
 fi
@@ -722,6 +724,7 @@ exit 0
     appDir,
     stateDir,
     env,
+    fixAttestation: () => rmSync(attestationFailure),
     calls: () =>
       existsSync(logFile)
         ? readFileSync(logFile, "utf8").trim().split("\n")
@@ -877,7 +880,7 @@ describe("abondance-deploy agent", () => {
     )
   })
 
-  it("refuses an unverified image without backing up or restarting", async () => {
+  it("refuses an unverified image, reports it once, and deploys it once verified", async () => {
     const mock = await createMockServices()
     cleanups.push(() => mock.close())
     const box = createAgentSandbox(mock, { failAttestation: true })
@@ -905,10 +908,30 @@ describe("abondance-deploy agent", () => {
     expect(mock.deployments[0]?.statuses.at(-1)?.state).toBe("failure")
     expect(mock.notifications[0]?.priority).toBe("high")
 
-    // Next scheduled check skips the same failed release instead of looping.
+    // The next scheduled check tries again, still refuses, and stays quiet.
+    const verifications = () =>
+      box.calls().filter((c) => c.startsWith("gh attestation")).length
+    const before = verifications()
     const res2 = await runScript(agentScript, ["check"], box.env)
-    expect(res2.code).toBe(0)
-    expect(res2.stdout).toMatch(/Skipping previously failed release/)
+    expect(res2.code).not.toBe(0)
+    expect(verifications()).toBeGreaterThan(before)
+    expect(box.override()).toBe("")
+    expect(mock.deployments).toHaveLength(1)
+    expect(mock.notifications).toHaveLength(1)
+
+    // GitHub is reachable again: the release goes out without --force.
+    box.fixAttestation()
+    mock.setHealth(200, {
+      status: "ok",
+      database: "ok",
+      version: "sha-ccccccc",
+      commit,
+    })
+    const res3 = await runScript(agentScript, ["check"], box.env)
+    expect(res3.code, res3.stderr).toBe(0)
+    expect(box.deployed()?.version).toBe("sha-ccccccc")
+    expect(box.failed()).toBeNull()
+    expect(mock.deployments.at(-1)?.statuses.at(-1)?.state).toBe("success")
   })
 
   it("aborts cleanly when pre-update backup fails, without touching running containers", async () => {

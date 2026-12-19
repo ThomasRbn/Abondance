@@ -452,6 +452,7 @@ record_failed() {
   local version="$3"
   local commit="$4"
   local reason="$5"
+  local stage="$6"
   local json
   json="$(jq -nc \
     --arg web_digest "$web_digest" \
@@ -459,8 +460,9 @@ record_failed() {
     --arg version "$version" \
     --arg commit "$commit" \
     --arg reason "$reason" \
+    --arg stage "$stage" \
     --arg failed_at "$(date -u +%FT%TZ)" \
-    '{web_digest: $web_digest, backup_digest: $backup_digest, version: $version, commit: $commit, reason: $reason, failed_at: $failed_at}')"
+    '{web_digest: $web_digest, backup_digest: $backup_digest, version: $version, commit: $commit, reason: $reason, stage: $stage, failed_at: $failed_at}')"
   write_json_atomic "${STATE_DIR}/failed.json" "$json"
 }
 
@@ -578,13 +580,20 @@ cmd_check() {
     return 0
   fi
 
+  # An attestation check can fail because GitHub is unreachable, and changes
+  # nothing on the server: try it again, but only report the first failure.
+  local attestation_reported=0
   if [ "$force" -eq 0 ] && [ -f "$failed_file" ]; then
-    local failed_web_digest failed_backup_digest
+    local failed_web_digest failed_backup_digest failed_stage
     failed_web_digest="$(jq -r '.web_digest // empty' "$failed_file")"
     failed_backup_digest="$(jq -r '.backup_digest // empty' "$failed_file")"
+    failed_stage="$(jq -r '.stage // empty' "$failed_file")"
     if [ "$web_digest" = "$failed_web_digest" ] && [ "$backup_digest" = "$failed_backup_digest" ]; then
-      log "Skipping previously failed release ${web_version} (${web_commit:0:7}). Run with --force or promote another version."
-      return 0
+      if [ "$failed_stage" != "attestation" ]; then
+        log "Skipping previously failed release ${web_version} (${web_commit:0:7}). Run with --force or promote another version."
+        return 0
+      fi
+      attestation_reported=1
     fi
   fi
 
@@ -598,14 +607,17 @@ cmd_check() {
   # 1. Verify attestations before touching anything on the server.
   if ! verify_attestation "$web_ref" || ! verify_attestation "$backup_ref"; then
     local reason="Attestation verification failed for ${web_version}"
-    warn "$reason"
-    record_failed "$web_digest" "$backup_digest" "$web_version" "$web_commit" "$reason"
+    warn "${reason}; it will be checked again."
+    if [ "$attestation_reported" -eq 1 ]; then
+      return 1
+    fi
+    record_failed "$web_digest" "$backup_digest" "$web_version" "$web_commit" "$reason" "attestation"
     local dep_id
     dep_id="$(create_deployment "$web_commit" "Deploying ${web_version}" "$work")"
     set_deployment_status "$dep_id" "failure" "$reason" "$work"
     send_notification \
       "Abondance deploy failed: ${web_version}" \
-      "${reason}. Nothing was changed." \
+      "${reason}. Nothing was changed. The agent will check again." \
       "high" "warning" "$link" "$work"
     return 1
   fi
@@ -711,7 +723,7 @@ cmd_check() {
       warn "$fail_reason"
     fi
 
-    record_failed "$web_digest" "$backup_digest" "$web_version" "$web_commit" "$fail_reason"
+    record_failed "$web_digest" "$backup_digest" "$web_version" "$web_commit" "$fail_reason" "health"
     set_deployment_status "$deployment_id" "failure" "$fail_reason" "$work"
     send_notification \
       "Abondance deploy failed: ${web_version}" \

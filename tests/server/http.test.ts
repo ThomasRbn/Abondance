@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createAuth } from "@/auth/auth.server"
 import { setupFirstAccount } from "@/auth/auth.service"
 import { createDb } from "@/db/client"
+import { session } from "@/db/schema"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
 import { type RunningServer, startServer } from "./harness"
 
@@ -150,6 +151,36 @@ describe.skipIf(!testDatabaseUrl)("production server", () => {
         expect(body).not.toContain("Pays ou région")
         expect(body).not.toContain("sha-test123")
       }
+    })
+
+    it("sends a renewed cookie when the session is extended", async () => {
+      const unchanged = await get("/", { headers: authedHeaders() })
+      expect(unchanged.headers.getSetCookie()).toEqual([])
+
+      const { db, pool } = createDb(database.url)
+      try {
+        await db
+          .update(session)
+          .set({ expiresAt: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000) })
+      } finally {
+        await pool.end()
+      }
+      const response = await get("/", {
+        headers: authedHeaders({ "X-Forwarded-Proto": "https" }),
+      })
+      expect(response.status).toBe(200)
+      const cookies = response.headers
+        .getSetCookie()
+        .filter((cookie) => cookie.startsWith("abondance.session_token="))
+      expect(cookies).toHaveLength(1)
+      expect(cookies[0]).toMatch(/Max-Age=2592000/)
+      expect(cookies[0]).toMatch(/HttpOnly/)
+      expect(cookies[0]).toMatch(/Secure/)
+
+      const renewed = await get("/", {
+        headers: { Cookie: cookies[0]?.split(";")[0] ?? "" },
+      })
+      expect(renewed.status).toBe(200)
     })
 
     it("rejects forged session cookies on protected routes", async () => {

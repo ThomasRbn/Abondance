@@ -69,6 +69,13 @@ describe("PendingImports", () => {
     expect(failed.refresh).not.toHaveBeenCalled()
   })
 
+  it("goes on following after a refresh that fails", async () => {
+    const { refresh } = show([item({})])
+    // Vitest fails on a rejection that nobody handles.
+    refresh.mockRejectedValueOnce(new Error("offline"))
+    await waitFor(() => expect(refresh.mock.calls.length).toBeGreaterThan(2))
+  })
+
   it("tries again, and says when that does not work", async () => {
     const { user, retry, refresh } = show([item({ status: "failed" })])
     const button = screen.getByRole("button", { name: /^Try again/ })

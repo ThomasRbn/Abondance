@@ -34,18 +34,23 @@ import {
 export const Route = createFileRoute("/_authed/recipes/$recipeId/review")({
   // Always start from the latest version, never from one seen earlier.
   gcTime: 0,
+  // The page keeps what it follows: never from one recipe to another.
+  remountDeps: ({ params }) => params,
   loader: async ({ params }) => {
-    const [recipe, appliances, ingredients, models] = await Promise.all([
-      getRecipe({ data: { id: params.recipeId } }),
-      getAppliances(),
-      getIngredients(),
-      getReadingModels(),
-    ])
+    const data = { id: params.recipeId }
+    const [recipe, second, appliances, ingredients, models] = await Promise.all(
+      [
+        getRecipe({ data }),
+        getSecondReading({ data }),
+        getAppliances(),
+        getIngredients(),
+        getReadingModels(),
+      ]
+    )
     if (!recipe) throw notFound()
     if (recipe.status === "approved") {
       throw redirect({ to: "/recipes/$recipeId", params, replace: true })
     }
-    const second = await getSecondReading({ data: { id: recipe.id } })
     return { recipe, appliances, ingredients, models, second }
   },
   head: () => ({

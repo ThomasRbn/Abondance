@@ -296,6 +296,8 @@ describe("RecipeForm", () => {
     expect(screen.getByLabelText("Quantité").getAttribute("aria-invalid")).toBe(
       "true"
     )
+    // Nor does it count: there would be nothing to go to.
+    expect(screen.queryByRole("button", { name: /à vérifier/ })).toBeNull()
   })
 
   it("highlights nothing outside a review", () => {

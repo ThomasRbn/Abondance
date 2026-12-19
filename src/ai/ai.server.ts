@@ -152,12 +152,14 @@ const sameForAll = new Set(["INVALID_KEY", "UNREACHABLE"])
 async function run<T>(
   db: Database,
   task: AiTask,
-  request: AiRequest<T>
+  request: AiRequest<T>,
+  onAttempt?: (attempt: "first" | "fallback") => void
 ): Promise<AiResult<T>> {
   const found = await findEndpoint(db, task)
   if (!found.ok) return found
   let result: AiResult<T> = unusable("NOT_CONFIGURED")
-  for (const model of found.models) {
+  for (const [index, model] of found.models.entries()) {
+    onAttempt?.(index === 0 ? "first" : "fallback")
     result = await ask(found.endpoint, model, request)
     if (result.ok) return result
     console.warn(`AI task ${task} failed with ${model}: ${result.error}`)
@@ -191,9 +193,11 @@ const chooseProductRequest = (
 /** Reads a recipe on photos of its pages. */
 export async function readRecipeFromPhotos(
   db: Database,
-  pages: AiImage[]
+  pages: AiImage[],
+  onAttempt?: (attempt: "first" | "fallback") => void
 ): Promise<AiResult<ReadRecipe>> {
-  const result = await run(db, "read_recipe", readRecipeRequest(pages))
+  const request = readRecipeRequest(pages)
+  const result = await run(db, "read_recipe", request, onAttempt)
   return result.ok ? { ...result, data: convertRecipe(result.data) } : result
 }
 

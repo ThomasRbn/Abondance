@@ -16,6 +16,7 @@ import {
   type PdfPages,
   type ReadAnswer,
   ReadFailed,
+  type ServerStep,
 } from "@/recipes/photo-import"
 import { sampleRecipe } from "@/test/ai"
 import { type Page, RecipePhotoImport } from "./recipe-photo-import"
@@ -43,10 +44,12 @@ function show(answer: () => Promise<ReadAnswer>) {
     async (file: File, turns: number) => new Blob([`${file.name}/${turns}`])
   )
   const signals: AbortSignal[] = []
-  const read = vi.fn((_: Blob[], signal: AbortSignal) => {
-    signals.push(signal)
-    return answer()
-  })
+  const read = vi.fn(
+    (_: Blob[], _onStep: (step: ServerStep) => void, signal: AbortSignal) => {
+      signals.push(signal)
+      return answer()
+    }
+  )
   const onRead = vi.fn()
   const openPdf = vi.fn(
     async (
@@ -231,7 +234,7 @@ describe("RecipePhotoImport", () => {
     fireEvent.dragOver(document.body, drag([photo("b")]))
     expect(screen.queryByText("Drop the pages here")).toBeNull()
     expect(fireEvent.drop(document.body, drag([photo("b")]))).toBe(false)
-    expect(screen.getAllByRole("listitem")).toHaveLength(1)
+    expect(screen.getAllByRole("img")).toHaveLength(1)
   })
 
   it("waits for the PDF, and gives up on it when leaving", async () => {
@@ -239,7 +242,7 @@ describe("RecipePhotoImport", () => {
     openPdf.mockImplementationOnce(() => new Promise(() => {}))
     await choose("a")
     await choosePdf(1)
-    expect(screen.getByText("Opening the PDF…")).toBeTruthy()
+    expect(screen.getAllByText("Opening the PDF…")).not.toEqual([])
     for (const name of ["Read the recipe", "Remove: Page 1", "Add a page"]) {
       expect(button(name).hasAttribute("disabled")).toBe(true)
     }
@@ -309,6 +312,41 @@ describe("RecipePhotoImport", () => {
     expect(prepare).toHaveBeenCalledOnce()
     expect(read).not.toHaveBeenCalled()
     expect(alertText()?.textContent).toBe("")
+  })
+
+  it("shows each step of the reading", async () => {
+    const { user, choose, prepare, read } = show(() => new Promise(() => {}))
+    const finish: (() => void)[] = []
+    prepare.mockImplementation(
+      () => new Promise((resolve) => finish.push(() => resolve(new Blob())))
+    )
+    const current = (text: string) =>
+      waitFor(() =>
+        expect(
+          document.querySelector("[aria-current=step]")?.textContent
+        ).toContain(text)
+      )
+    await choose("a", "b")
+    await user.click(button("Read the recipe"))
+    await current("Preparing page 1 of 2")
+    finish[0]?.()
+    await current("Preparing page 2 of 2")
+    finish[1]?.()
+    await current("Sending the pages")
+    const onStep = read.mock.calls[0]?.[1]
+    onStep?.("read")
+    await current("Reading by the AI")
+    onStep?.("retry")
+    await current("The first model failed")
+    expect(document.querySelector("[aria-live=polite]")?.textContent).toMatch(
+      /^The first model failed/
+    )
+    await user.click(button("Cancel the reading"))
+    // A step that was on its way does not bring the reading back.
+    onStep?.("read")
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(document.querySelector("[aria-current=step]")).toBeNull()
+    expect(button("Read the recipe")).toBeTruthy()
   })
 
   it("ignores an answer that comes after a cancellation", async () => {

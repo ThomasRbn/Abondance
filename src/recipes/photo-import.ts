@@ -13,6 +13,12 @@ export const readHeader = "X-Abondance"
 
 export type ReadAnswer = AiResult<ReadRecipe>
 
+/** What the server is doing: "retry" is with the fallback model. */
+export type ServerStep = "read" | "retry"
+
+/** What the server sends, one per line: steps as they start, then the answer. */
+export type ReadLine = { step: ServerStep } | { answer: ReadAnswer }
+
 /** The server answered something else than a reading, such as "too large". */
 export class ReadFailed extends Error {
   readonly status: number
@@ -31,6 +37,7 @@ export type PdfPages = { pages: File[]; total: number }
 /** Sends the pages of a recipe, in order, to be read by the configured AI. */
 export async function readPages(
   pages: Blob[],
+  onStep: (step: ServerStep) => void,
   signal: AbortSignal
 ): Promise<ReadAnswer> {
   const body = new FormData()
@@ -41,8 +48,22 @@ export async function readPages(
     body,
     signal,
   })
-  if (!response.ok) throw new ReadFailed(response.status)
-  return response.json()
+  if (!response.ok || !response.body) throw new ReadFailed(response.status)
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let text = ""
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) throw new Error("The answer was cut off")
+    text += decoder.decode(value, { stream: true })
+    const lines = text.split("\n")
+    text = lines.pop() ?? ""
+    for (const json of lines) {
+      const line: ReadLine = JSON.parse(json)
+      if ("answer" in line) return line.answer
+      onStep(line.step)
+    }
+  }
 }
 
 /**

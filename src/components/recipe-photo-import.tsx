@@ -3,9 +3,13 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   CameraIcon,
+  CheckCircleIcon,
+  CircleIcon,
   FilePdfIcon,
+  SpinnerGapIcon,
   TrashIcon,
 } from "@phosphor-icons/react"
+import { cn } from "cn"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import type { ReadRecipe } from "@/ai/convert"
 import { aiErrorMessage } from "@/components/ai-error"
@@ -18,10 +22,14 @@ import {
   type PdfPages,
   type ReadAnswer,
   ReadFailed,
+  type ServerStep,
 } from "@/recipes/photo-import"
 
 /** A photo chosen, and how many quarters it was turned. */
 export type Page = { key: number; file: File; url: string; turns: number }
+
+/** What a reading is doing. */
+type Step = { name: "prepare"; page: number } | { name: "send" | ServerStep }
 
 class BadPhoto extends Error {}
 
@@ -102,7 +110,11 @@ export function RecipePhotoImport({
   setPages: React.Dispatch<React.SetStateAction<Page[]>>
   openPdf: (file: File, max: number, signal: AbortSignal) => Promise<PdfPages>
   prepare: (file: File, turns: number) => Promise<Blob>
-  read: (pages: Blob[], signal: AbortSignal) => Promise<ReadAnswer>
+  read: (
+    pages: Blob[],
+    onStep: (step: ServerStep) => void,
+    signal: AbortSignal
+  ) => Promise<ReadAnswer>
   /** Gets the photos as they were sent: turned the right way up. */
   onRead: (recipe: ReadRecipe, sent: Blob[]) => void
 }) {
@@ -110,7 +122,8 @@ export function RecipePhotoImport({
   const pdfPicker = useRef<HTMLInputElement>(null)
   const request = useRef<AbortController | null>(null)
   const lastKey = useRef(Math.max(0, ...pages.map(({ key }) => key)))
-  const [reading, setReading] = useState(false)
+  const [step, setStep] = useState<Step | null>(null)
+  const reading = step !== null
   const [opening, setOpening] = useState(false)
   const busy = reading || opening
   const [failure, setFailure] = useState<string | null>(null)
@@ -182,11 +195,11 @@ export function RecipePhotoImport({
     const controller = new AbortController()
     request.current = controller
     setFailure(null)
-    setReading(true)
     try {
       const sent: Blob[] = []
       // One at a time: several large photos could use up a phone's memory.
-      for (const { file, turns } of pages) {
+      for (const [index, { file, turns }] of pages.entries()) {
+        setStep({ name: "prepare", page: index + 1 })
         try {
           sent.push(await prepare(file, turns))
         } catch {
@@ -194,7 +207,14 @@ export function RecipePhotoImport({
         }
         controller.signal.throwIfAborted()
       }
-      const answer = await read(sent, controller.signal)
+      setStep({ name: "send" })
+      const answer = await read(
+        sent,
+        (name) => {
+          if (!controller.signal.aborted) setStep({ name })
+        },
+        controller.signal
+      )
       if (controller.signal.aborted) return
       if (!answer.ok) setFailure(aiErrorMessage(answer.error))
       else if (isEmpty(answer.data)) setFailure(m.photo_import_error_empty())
@@ -202,7 +222,7 @@ export function RecipePhotoImport({
     } catch (error) {
       if (!controller.signal.aborted) setFailure(failureMessage(error))
     } finally {
-      if (request.current === controller) setReading(false)
+      if (request.current === controller) setStep(null)
     }
   }
 
@@ -363,10 +383,20 @@ export function RecipePhotoImport({
         <div aria-live="assertive" className="text-sm text-destructive">
           {failure}
         </div>
-        <div aria-live="polite" className="text-sm text-muted-foreground">
-          {reading && m.photo_import_reading_hint()}
+        <div aria-live="polite" className="sr-only">
+          {step && stepLabel(step, pages.length)}
           {opening && m.photo_import_opening_pdf()}
         </div>
+        {opening && (
+          <p
+            aria-hidden="true"
+            className="flex items-center gap-2 text-sm text-muted-foreground"
+          >
+            <Spinner />
+            {m.photo_import_opening_pdf()}
+          </p>
+        )}
+        {step && <Steps step={step} total={pages.length} />}
         {reading ? (
           <Button
             type="button"
@@ -374,7 +404,7 @@ export function RecipePhotoImport({
             className="h-13 w-full text-base font-semibold"
             onClick={() => {
               request.current?.abort()
-              setReading(false)
+              setStep(null)
             }}
           >
             {m.photo_import_cancel()}
@@ -391,6 +421,75 @@ export function RecipePhotoImport({
         )}
       </div>
     </div>
+  )
+}
+
+function stepLabel(step: Step, total: number): string {
+  switch (step.name) {
+    case "prepare":
+      return m.photo_import_step_prepare_page({ page: step.page, total })
+    case "send":
+      return m.photo_import_step_send()
+    case "read":
+      return m.photo_import_step_read()
+    case "retry":
+      return m.photo_import_step_retry()
+  }
+}
+
+const Spinner = () => (
+  <SpinnerGapIcon
+    aria-hidden="true"
+    className="size-5 shrink-0 animate-spin text-primary motion-reduce:animate-none"
+  />
+)
+
+/** The steps of a reading: those done, the current one, and those to come. */
+function Steps({ step, total }: { step: Step; total: number }) {
+  const current = { prepare: 0, send: 1, read: 2, retry: 2 }[step.name]
+  const labels = [
+    m.photo_import_step_prepare(),
+    m.photo_import_step_send(),
+    m.photo_import_step_read(),
+  ]
+  return (
+    <ol
+      aria-label={m.photo_import_steps()}
+      className="flex flex-col gap-1.5 pb-1 text-sm"
+    >
+      {labels.map((label, index) => (
+        <li
+          key={label}
+          aria-current={index === current ? "step" : undefined}
+          className={cn(
+            "flex items-start gap-2",
+            index !== current && "text-muted-foreground"
+          )}
+        >
+          {index < current ? (
+            <CheckCircleIcon
+              weight="fill"
+              aria-hidden="true"
+              className="size-5 shrink-0 text-primary"
+            />
+          ) : index === current ? (
+            <Spinner />
+          ) : (
+            <CircleIcon aria-hidden="true" className="size-5 shrink-0" />
+          )}
+          <span>
+            <span className={cn(index === current && "font-semibold")}>
+              {index === current ? stepLabel(step, total) : label}
+            </span>
+            {index === 2 && (
+              <span className="block text-muted-foreground">
+                {m.photo_import_reading_hint()}
+              </span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ol>
   )
 }
 

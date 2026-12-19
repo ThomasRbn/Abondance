@@ -76,16 +76,13 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
     })
   }
 
-  it("says so when no AI is chosen", async () => {
-    const response = await send([await phonePhoto()])
-    expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({
-      ok: false,
-      error: "NOT_CONFIGURED",
-    })
-  })
+  const readLines = async (response: Response) =>
+    (await response.text())
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line))
 
-  it("makes one recipe of two pages, without their location", async () => {
+  async function choose(model: string, fallbackModel: string | null) {
     const { db } = connection
     const provider = await saveProvider(db, {
       id: null,
@@ -96,20 +93,34 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
     if (!provider.ok) throw new Error(provider.error)
     await saveTask(db, {
       task: "read_recipe",
-      choice: { providerId: provider.id, model: "good", fallbackModel: null },
+      choice: { providerId: provider.id, model, fallbackModel },
     })
+  }
+
+  it("says so when no AI is chosen", async () => {
+    const response = await send([await phonePhoto()])
+    expect(response.status).toBe(200)
+    expect(await readLines(response)).toEqual([
+      { answer: { ok: false, error: "NOT_CONFIGURED", detail: null } },
+    ])
+  })
+
+  it("makes one recipe of two pages, without their location", async () => {
+    const { db } = connection
+    await choose("good", null)
     const response = await send([
       await phonePhoto(),
       await phonePhoto({ width: 300, height: 500 }),
     ])
     expect(response.headers.get("cache-control")).toBe("no-store")
-    const text = await response.text()
-    expect(JSON.parse(text)).toEqual({
-      ok: true,
-      model: "good",
-      data: convertRecipe(sampleRecipe),
-    })
-    expect(text).not.toContain(fakeAiKey)
+    const lines = await readLines(response)
+    expect(lines).toEqual([
+      { step: "read" },
+      {
+        answer: { ok: true, model: "good", data: convertRecipe(sampleRecipe) },
+      },
+    ])
+    expect(JSON.stringify(lines)).not.toContain(fakeAiKey)
 
     expect(ai.requests).toHaveLength(1)
     const sent = [
@@ -130,6 +141,24 @@ describe.skipIf(!testDatabaseUrl)("reading a recipe on photos", () => {
     // Nothing is kept before the user has checked the recipe.
     expect(await db.select().from(recipe)).toEqual([])
     expect(await db.select().from(photo)).toEqual([])
+  })
+
+  it("says when it tries the fallback model", async () => {
+    await choose("broken", "good")
+    expect(await readLines(await send([await phonePhoto()]))).toMatchObject([
+      { step: "read" },
+      { step: "retry" },
+      { answer: { ok: true, model: "good" } },
+    ])
+  })
+
+  it("sends the step without waiting for the answer", async () => {
+    await choose("silent", null)
+    const response = await send([await phonePhoto()])
+    const reader = response.body?.getReader()
+    const { value } = (await reader?.read()) ?? {}
+    expect(new TextDecoder().decode(value)).toBe('{"step":"read"}\n')
+    await reader?.cancel()
   })
 
   it("refuses anything but one to six photos", async () => {

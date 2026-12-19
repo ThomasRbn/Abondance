@@ -108,6 +108,7 @@ A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Co
 - A recipe read by an AI is saved as soon as it is read, with the photos of its pages, and waits in "To review". Nothing is lost by leaving the page. A cancelled reading saves nothing.
 - Until someone approves it, it cannot be planned or exported, and its ingredients do not enter the catalog: a misread name must not stay there.
 - An ingredient that the catalog does not know is marked as new, with up to three known ones that it could be. The user chooses: nothing is replaced on its own.
+- Values that look misread are highlighted with a short reason, until they change: a missing quantity (except for salt and pepper), a measure that Abondance does not have, a word that cannot be read, and implausible values. Examples: more than 1 kg of one ingredient per person, more than 15 g of salt or spice per person, an oven at 6 °C. They never prevent approval: the page can be right.
 - Approving is final. The pages stay with the recipe, and are deleted with it.
 
 ### Finding a recipe

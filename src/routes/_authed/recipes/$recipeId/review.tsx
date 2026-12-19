@@ -89,7 +89,7 @@ function ReviewPage() {
           </section>
           <RecipeForm
             key={`${id}-${version}`}
-            review
+            review={{ toCheck }}
             initial={draftOf(recipe, decimalSeparator)}
             appliances={appliances}
             ingredients={ingredients}

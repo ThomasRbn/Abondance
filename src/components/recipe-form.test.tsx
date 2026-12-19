@@ -18,7 +18,10 @@ vi.mock("@tanstack/react-router", () => ({
   },
 }))
 
-function setup(changes: Partial<RecipeDraft> = {}, review = false) {
+function setup(
+  changes: Partial<RecipeDraft> = {},
+  review: { toCheck: string[] } | null = null
+) {
   render(
     <RecipeForm
       initial={{ ...emptyDraft(4), ...changes }}
@@ -213,12 +216,12 @@ describe("RecipeForm", () => {
   })
 
   it("approves a recipe, or saves it for later", async () => {
-    const user = setup({ title: "Flan" }, true)
+    const user = setup({ title: "Flan" }, { toCheck: [] })
     await user.click(screen.getByRole("button", { name: "Finir plus tard" }))
     expect(save.mock.lastCall?.[1]).toBe(false)
     expect(onSaved).toHaveBeenLastCalledWith("new-id", false)
     cleanup()
-    const again = setup({ title: "Flan" }, true)
+    const again = setup({ title: "Flan" }, { toCheck: [] })
     await again.click(screen.getByRole("button", { name: "Approuver" }))
     expect(save.mock.lastCall?.[1]).toBe(true)
     expect(onSaved).toHaveBeenLastCalledWith("new-id", true)
@@ -226,7 +229,7 @@ describe("RecipeForm", () => {
 
   it("suggests the known ingredient that a name could be", async () => {
     const rows = ingredients("Farines", "ails frais", "Curry", "gousse d'ail")
-    const user = setup({ ingredients: rows }, true)
+    const user = setup({ ingredients: rows }, { toCheck: [] })
     expect(screen.getAllByText("Nouvel ingrédient.")).toHaveLength(2)
     await user.click(screen.getByRole("button", { name: /^Utiliser/ }))
     expect(names()).toEqual(["Farines", "Ail", "Curry", "gousse d'ail"])
@@ -236,5 +239,69 @@ describe("RecipeForm", () => {
   it("says nothing of new ingredients outside a review", () => {
     setup({ ingredients: ingredients("Curry") })
     expect(screen.queryByText("Nouvel ingrédient.")).toBeNull()
+  })
+
+  it("highlights suspicious values until they are corrected", async () => {
+    const rows = ingredients("Sel", "Curry").map((row) => ({
+      ...row,
+      quantity: row.name === "Sel" ? "5" : "1",
+      unit: row.name === "Sel" ? ("kg" as const) : ("" as const),
+    }))
+    const user = setup(
+      { title: "Flan", ingredients: rows },
+      { toCheck: ["Curry : 1 sachet"] }
+    )
+    const [salt] = screen.getAllByLabelText<HTMLInputElement>("Quantité")
+    const unit = screen.getAllByLabelText<HTMLSelectElement>("Unité")[1]
+    if (!salt || !unit) throw new Error("no row")
+    const reasonOf = (field: HTMLElement) =>
+      document.getElementById(field.getAttribute("aria-describedby") ?? "")
+        ?.textContent
+    expect(reasonOf(salt)).toBe("Valeur inhabituelle.")
+    expect(reasonOf(unit)).toContain("1 sachet")
+
+    // Goes round the fields, as some may be right.
+    const next = screen.getByRole("button", { name: "2 valeurs à vérifier" })
+    for (const field of [salt, unit, salt]) {
+      await user.click(next)
+      expect(document.activeElement).toBe(field)
+    }
+    await user.clear(salt)
+    await user.type(salt, "0,01")
+    expect(salt.dataset.suspicious).toBeUndefined()
+    await user.selectOptions(unit, "g")
+    expect(screen.queryByRole("button", { name: /à vérifier/ })).toBeNull()
+  })
+
+  it("approves a recipe with suspicious values", async () => {
+    const rows = ingredients("Sel").map((row) => ({
+      ...row,
+      quantity: "5",
+      unit: "kg" as const,
+    }))
+    const user = setup({ title: "Flan", ingredients: rows }, { toCheck: [] })
+    await user.click(screen.getByRole("button", { name: "Approuver" }))
+    expect(save).toHaveBeenCalledOnce()
+  })
+
+  it("shows an error rather than a doubt about the same field", async () => {
+    const rows = ingredients("Farine").map((row) => ({
+      ...row,
+      unit: "g" as const,
+    }))
+    const user = setup({ title: "Flan", ingredients: rows }, { toCheck: [] })
+    expect(screen.getByText("Quantité absente.")).toBeTruthy()
+    await user.click(screen.getByRole("button", { name: "Approuver" }))
+    expect(screen.queryByText("Quantité absente.")).toBeNull()
+    expect(screen.getByLabelText("Quantité").getAttribute("aria-invalid")).toBe(
+      "true"
+    )
+    // Nor does it count: there would be nothing to go to.
+    expect(screen.queryByRole("button", { name: /à vérifier/ })).toBeNull()
+  })
+
+  it("highlights nothing outside a review", () => {
+    setup({ ingredients: ingredients("Farine") })
+    expect(document.querySelector("[data-suspicious]")).toBeNull()
   })
 })

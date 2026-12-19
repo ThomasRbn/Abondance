@@ -155,6 +155,14 @@ test("imports a recipe from two photos", async ({ page }, testInfo) => {
     .getByRole("button", { name: `Utiliser « ${knownIngredient} »` })
     .click()
   await expect(name).toHaveValue(knownIngredient)
+
+  // "5 kg of salt".
+  const salt = page.getByRole("group", { name: "Ingrédient 4" })
+  await salt.getByLabel("Quantité").fill("5")
+  await salt.getByLabel("Unité").selectOption("kg")
+  await expect(salt.getByText("Valeur inhabituelle.")).toBeVisible()
+  await salt.getByLabel("Quantité").fill("0,005")
+  await expect(salt.getByText("Valeur inhabituelle.")).toHaveCount(0)
   await page.getByRole("button", { name: "Approuver" }).click()
   await expect(page).toHaveURL(/\/recipes\/[0-9a-f-]{36}$/)
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(imported)
@@ -163,7 +171,8 @@ test("imports a recipe from two photos", async ({ page }, testInfo) => {
   await page.goto(reviewUrl)
   await expect(page).toHaveURL(reviewUrl.replace("/review", ""))
   await page.goto("/")
-  await expect(toReview).toHaveCount(0)
+  await expect(page.getByRole("link", { name: imported })).toHaveCount(1)
+  await expect(link).toHaveCount(0)
 
   await removeAi(page)
   expect(errors).toEqual([])

@@ -4,6 +4,7 @@ import {
   CaretDownIcon,
   PlusIcon,
   TrashIcon,
+  WarningIcon,
 } from "@phosphor-icons/react"
 import { useBlocker } from "@tanstack/react-router"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
@@ -36,6 +37,11 @@ import {
   type RecipeInput,
   type SaveRecipeResult,
 } from "@/recipes/recipes.schema"
+import {
+  findSuspicious,
+  type Suspicion,
+  type Suspicions,
+} from "@/recipes/suspicious"
 import { units } from "@/recipes/units"
 
 function errorMessage(error: DraftError): string {
@@ -64,18 +70,56 @@ function errorMessage(error: DraftError): string {
 const fieldId = (name: string) => `recipe-${name}`
 const errorId = (name: string) => `recipe-${name}-error`
 
-/** What links a control to its label and its error. */
-function control(name: string, errors: DraftErrors) {
-  const invalid = name in errors
-  return {
-    id: fieldId(name),
-    "aria-invalid": invalid || undefined,
-    "aria-describedby": invalid ? errorId(name) : undefined,
+function suspicionMessage(suspicion: Suspicion): string {
+  switch (suspicion.reason) {
+    case "title_missing":
+      return m.review_title_missing()
+    case "quantity_missing":
+      return m.review_quantity_missing()
+    case "unreadable":
+      return m.review_unreadable()
+    case "unusual":
+      return m.review_unusual()
+    case "on_page":
+      return m.review_on_page({ text: suspicion.text })
   }
 }
 
-function ErrorText({ name, errors }: { name: string; errors: DraftErrors }) {
+/** By field: what refuses the recipe, and what deserves a second look. */
+type Problems = { errors: DraftErrors; suspicions: Suspicions }
+
+/** What links a control to its label and its error. */
+function control(name: string, { errors, suspicions }: Problems) {
+  const invalid = name in errors
+  const suspicious = !invalid && name in suspicions
+  return {
+    id: fieldId(name),
+    "aria-invalid": invalid || undefined,
+    "aria-describedby": invalid || suspicious ? errorId(name) : undefined,
+    "data-suspicious": suspicious || undefined,
+  }
+}
+
+function ProblemText({
+  name,
+  errors,
+  suspicions,
+}: Problems & { name: string }) {
   const error = errors[name]
+  const suspicion = suspicions[name]
+  if (!error && suspicion) {
+    return (
+      <p
+        id={errorId(name)}
+        className="flex items-center gap-1.5 text-sm text-warning-ink"
+      >
+        <WarningIcon aria-hidden="true" className="size-4 shrink-0" />
+        <span className="min-w-0 wrap-anywhere">
+          {suspicionMessage(suspicion)}
+        </span>
+      </p>
+    )
+  }
   if (!error) return null
   return (
     <p id={errorId(name)} className="text-sm text-destructive">
@@ -149,7 +193,7 @@ function RemoveButton({
 function IngredientRow({
   row,
   number,
-  errors,
+  problems,
   change,
   addNext,
   ingredientsId,
@@ -158,7 +202,7 @@ function IngredientRow({
 }: RowActions & {
   row: IngredientDraft
   number: number
-  errors: DraftErrors
+  problems: Problems
   change: (changes: Partial<IngredientDraft>) => void
   addNext: () => void
   ingredientsId: string
@@ -180,7 +224,7 @@ function IngredientRow({
               {m.recipe_edit_ingredient_name_label()}
             </FieldLabel>
             <Input
-              {...control(`${name}-name`, errors)}
+              {...control(`${name}-name`, problems)}
               value={row.name}
               maxLength={limits.ingredientName}
               list={ingredientsId}
@@ -199,7 +243,7 @@ function IngredientRow({
           </div>
           <RemoveButton label={label} remove={actions.remove} />
         </div>
-        <ErrorText name={`${name}-name`} errors={errors} />
+        <ProblemText name={`${name}-name`} {...problems} />
         {catalog && (
           <NewIngredient
             name={row.name}
@@ -217,7 +261,7 @@ function IngredientRow({
             </FieldLabel>
             {/* Not a number field: "1/2" and "1,5" are fine here. */}
             <Input
-              {...control(`${name}-quantity`, errors)}
+              {...control(`${name}-quantity`, problems)}
               value={row.quantity}
               maxLength={20}
               autoComplete="off"
@@ -232,7 +276,7 @@ function IngredientRow({
               {m.recipe_edit_unit_label()}
             </FieldLabel>
             <NativeSelect
-              id={fieldId(`${name}-unit`)}
+              {...control(`${name}-unit`, problems)}
               className="w-full"
               value={row.unit}
               onChange={(event) =>
@@ -253,7 +297,8 @@ function IngredientRow({
           </div>
           <MoveButtons name={name} label={label} {...actions} />
         </div>
-        <ErrorText name={`${name}-quantity`} errors={errors} />
+        <ProblemText name={`${name}-quantity`} {...problems} />
+        <ProblemText name={`${name}-unit`} {...problems} />
       </fieldset>
     </li>
   )
@@ -299,14 +344,14 @@ function NewIngredient({
 function StepRow({
   row,
   number,
-  errors,
+  problems,
   change,
   appliancesId,
   ...actions
 }: RowActions & {
   row: StepDraft
   number: number
-  errors: DraftErrors
+  problems: Problems
   change: (changes: Partial<StepDraft>) => void
   appliancesId: string
 }) {
@@ -315,7 +360,10 @@ function StepRow({
   const [opened, setOpen] = useState(() => hasSettings(row))
   // An error must never stay hidden.
   const open =
-    opened || `${name}-temperature` in errors || `${name}-duration` in errors
+    opened ||
+    `${name}-temperature` in problems.errors ||
+    `${name}-duration` in problems.errors ||
+    `${name}-temperature` in problems.suspicions
   const settingsId = fieldId(`${name}-settings`)
 
   const setting = (
@@ -331,13 +379,13 @@ function StepRow({
         {text}
       </FieldLabel>
       <Input
-        {...control(`${name}-${key}`, errors)}
+        {...control(`${name}-${key}`, problems)}
         value={row[key]}
         autoComplete="off"
         onChange={(event) => change({ [key]: event.target.value })}
         {...props}
       />
-      <ErrorText name={`${name}-${key}`} errors={errors} />
+      <ProblemText name={`${name}-${key}`} {...problems} />
     </div>
   )
 
@@ -350,7 +398,7 @@ function StepRow({
         {text}
       </FieldLabel>
       <Input
-        {...control(`${name}-duration`, errors)}
+        {...control(`${name}-duration`, problems)}
         id={fieldId(`${name}-${key}`)}
         value={row[key]}
         inputMode="numeric"
@@ -373,7 +421,7 @@ function StepRow({
           <RemoveButton label={label} remove={actions.remove} />
         </div>
         <Textarea
-          {...control(`${name}-text`, errors)}
+          {...control(`${name}-text`, problems)}
           aria-label={m.recipe_edit_step_text_label()}
           placeholder={m.recipe_edit_step_text_label()}
           value={row.text}
@@ -381,7 +429,7 @@ function StepRow({
           className="min-h-24 px-3"
           onChange={(event) => change({ text: event.target.value })}
         />
-        <ErrorText name={`${name}-text`} errors={errors} />
+        <ProblemText name={`${name}-text`} {...problems} />
         <Button
           type="button"
           variant="ghost"
@@ -407,9 +455,9 @@ function StepRow({
             })}
             {time("minutes", m.recipe_edit_minutes_label())}
             {time("seconds", m.recipe_edit_seconds_label())}
-            {`${name}-duration` in errors && (
+            {`${name}-duration` in problems.errors && (
               <div className="col-span-2">
-                <ErrorText name={`${name}-duration`} errors={errors} />
+                <ProblemText name={`${name}-duration`} {...problems} />
               </div>
             )}
             {setting("program", m.recipe_edit_program_label(), {
@@ -455,15 +503,18 @@ function moved<T>(rows: T[], index: number, offset: number): T[] {
 /** Types in or edits a recipe. Nothing typed is ever lost by a failed save. */
 export function RecipeForm({
   initial,
-  review = false,
+  review = null,
   appliances,
   ingredients,
   save,
   onSaved,
 }: {
   initial: RecipeDraft
-  /** To check a recipe read by an AI: approve it, or save it for later. */
-  review?: boolean
+  /**
+   * To check a recipe read by an AI: approve it, or save it for later. With
+   * what the AI was not sure of.
+   */
+  review?: { toCheck: string[] } | null
   appliances: string[]
   /** Names already used, to suggest the same spelling. */
   ingredients: { name: string; synonyms: string[] }[]
@@ -482,13 +533,40 @@ export function RecipeForm({
 
   // Once shown, errors go away as they are fixed.
   const parsed = showErrors ? parseDraft(draft) : null
-  const errors = parsed && !parsed.ok ? parsed.errors : {}
+  const problems: Problems = {
+    errors: parsed && !parsed.ok ? parsed.errors : {},
+    suspicions: review
+      ? findSuspicious(draft, {
+          draft: saved,
+          toCheck: review.toCheck,
+          untitled: m.review_untitled(),
+        })
+      : {},
+  }
+  // An error about the same field is shown instead.
+  const suspicious = Object.keys(problems.suspicions).filter(
+    (name) => !(name in problems.errors)
+  ).length
+
+  // One after the other: some are right, and stay.
+  const lastShown = useRef<HTMLElement | null>(null)
+  function showNextSuspicious() {
+    const fields = [
+      ...(form.current?.querySelectorAll<HTMLElement>("[data-suspicious]") ??
+        []),
+    ]
+    const last = lastShown.current
+    const next = fields[(last ? fields.indexOf(last) : -1) + 1] ?? fields[0]
+    lastShown.current = next ?? null
+    next?.focus()
+  }
 
   const hasChanges = () => !sameContent(saved, draft)
+  const isReview = review !== null
   const catalog = useMemo(
     () =>
-      review ? { items: ingredients, known: knownKeys(ingredients) } : null,
-    [review, ingredients]
+      isReview ? { items: ingredients, known: knownKeys(ingredients) } : null,
+    [isReview, ingredients]
   )
   useBlocker({
     shouldBlockFn: () => hasChanges() && !window.confirm(m.recipe_edit_leave()),
@@ -633,7 +711,7 @@ export function RecipeForm({
       }}
       noValidate
       // The bar at the bottom must not cover the field in focus.
-      className="flex flex-1 flex-col gap-8 [&_:is(input,select,textarea,button)]:scroll-mb-28"
+      className="flex flex-1 flex-col gap-8 [&_:is(input,select,textarea,button)]:scroll-mb-40"
     >
       <datalist id={appliancesId}>
         {appliances.map((name) => (
@@ -652,14 +730,14 @@ export function RecipeForm({
             {m.recipe_edit_name_label()}
           </FieldLabel>
           <Input
-            {...control("title", errors)}
+            {...control("title", problems)}
             value={draft.title}
             maxLength={limits.title}
             autoComplete="off"
             required
             onChange={(event) => set({ title: event.target.value })}
           />
-          <ErrorText name="title" errors={errors} />
+          <ProblemText name="title" {...problems} />
         </Field>
         <div className="grid grid-cols-2 items-start gap-3">
           <Field>
@@ -667,7 +745,7 @@ export function RecipeForm({
               {m.recipe_edit_servings_label()}
             </FieldLabel>
             <Input
-              {...control("servings", errors)}
+              {...control("servings", problems)}
               value={draft.servings}
               inputMode="numeric"
               maxLength={3}
@@ -675,21 +753,21 @@ export function RecipeForm({
               required
               onChange={(event) => set({ servings: event.target.value })}
             />
-            <ErrorText name="servings" errors={errors} />
+            <ProblemText name="servings" {...problems} />
           </Field>
           <Field>
             <FieldLabel htmlFor={fieldId("duration")}>
               {m.recipe_edit_duration_label()}
             </FieldLabel>
             <Input
-              {...control("duration", errors)}
+              {...control("duration", problems)}
               value={draft.duration}
               inputMode="numeric"
               maxLength={5}
               autoComplete="off"
               onChange={(event) => set({ duration: event.target.value })}
             />
-            <ErrorText name="duration" errors={errors} />
+            <ProblemText name="duration" {...problems} />
           </Field>
         </div>
         <Field>
@@ -740,7 +818,7 @@ export function RecipeForm({
               key={row.key}
               row={row}
               number={index + 1}
-              errors={errors}
+              problems={problems}
               change={(changes) => changeIngredient(row.key, changes)}
               addNext={() => addIngredient(index + 1)}
               ingredientsId={ingredientsId}
@@ -782,7 +860,7 @@ export function RecipeForm({
               key={row.key}
               row={row}
               number={index + 1}
-              errors={errors}
+              problems={problems}
               change={(changes) => changeStep(row.key, changes)}
               appliancesId={appliancesId}
               {...rowActions("steps", index)}
@@ -833,6 +911,19 @@ export function RecipeForm({
         <div aria-live="assertive">
           {failure && <p className="text-sm text-destructive">{failure}</p>}
         </div>
+        {suspicious > 0 && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="-mt-1 -mb-1 h-11 self-start px-2 text-warning-ink"
+            onClick={showNextSuspicious}
+          >
+            <WarningIcon aria-hidden="true" />
+            {suspicious === 1
+              ? m.review_suspicious_one()
+              : m.review_suspicious_other({ count: suspicious })}
+          </Button>
+        )}
         <div className="flex gap-2">
           {review && (
             <Button

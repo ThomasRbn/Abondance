@@ -55,6 +55,7 @@ export type AuthErrorCode =
   | "SETUP_ALREADY_COMPLETED"
   | "USERNAME_TAKEN"
   | "WRONG_CURRENT_PASSWORD"
+  | "TOO_MANY_ATTEMPTS"
   | "LAST_ACCOUNT_PROTECTED"
   | "ACCOUNT_NOT_FOUND"
 
@@ -62,6 +63,11 @@ export function normalizeUsername(username: string): string {
   return username.trim().toLowerCase()
 }
 
+/**
+ * Better Auth requires an email, which must be valid: "jean." or "j..r" are
+ * fine usernames but not email names. "+" cannot appear in a username, so two
+ * usernames never share an email.
+ */
 export function syntheticEmail(normalizedUsername: string): string {
-  return `${normalizedUsername}@abondance.local`
+  return `${normalizedUsername.replaceAll(".", "+")}@abondance.local`
 }

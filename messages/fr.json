@@ -42,6 +42,7 @@
   "auth_error_username_taken": "Cet identifiant est déjà utilisé.",
   "auth_error_setup_completed": "Un compte existe déjà. Connectez-vous pour continuer.",
   "auth_error_wrong_current_password": "Le mot de passe actuel est incorrect.",
+  "auth_error_too_many_attempts": "Trop de tentatives. Réessayez dans quelques minutes.",
   "auth_error_last_account": "Impossible de supprimer le dernier compte du foyer.",
   "auth_error_generic": "Une erreur est survenue. Réessayez.",
   "settings_signed_in_as": "Connecté en tant que {username}",

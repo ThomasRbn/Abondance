@@ -42,6 +42,7 @@
   "auth_error_username_taken": "That username is already taken.",
   "auth_error_setup_completed": "An account already exists. Sign in to continue.",
   "auth_error_wrong_current_password": "Your current password is incorrect.",
+  "auth_error_too_many_attempts": "Too many attempts. Try again in a few minutes.",
   "auth_error_last_account": "The last household account cannot be deleted.",
   "auth_error_generic": "Something went wrong. Please try again.",
   "settings_signed_in_as": "Signed in as {username}",

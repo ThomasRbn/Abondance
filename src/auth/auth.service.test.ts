@@ -11,6 +11,7 @@ import {
   createHouseholdAccount,
   deleteHouseholdAccount,
   getSessionUser,
+  getSessionWithHeaders,
   hasAnyAccount,
   listHouseholdAccounts,
   setupFirstAccount,
@@ -269,7 +270,7 @@ describe.skipIf(!testDatabaseUrl)("auth service", () => {
     const otherCookie = cookieHeaderFrom(otherDevice.headers)
 
     await expect(
-      changeOwnPassword(auth, primaryCookie, {
+      changeOwnPassword(auth, first.user.id, primaryCookie, {
         currentPassword: "not-the-password",
         newPassword: "new-password-456",
       })
@@ -278,10 +279,15 @@ describe.skipIf(!testDatabaseUrl)("auth service", () => {
     // Other session is still valid after a failed password change.
     expect(await getSessionUser(auth, otherCookie)).not.toBeNull()
 
-    const refreshedHeaders = await changeOwnPassword(auth, primaryCookie, {
-      currentPassword: "old-password-123",
-      newPassword: "new-password-456",
-    })
+    const refreshedHeaders = await changeOwnPassword(
+      auth,
+      first.user.id,
+      primaryCookie,
+      {
+        currentPassword: "old-password-123",
+        newPassword: "new-password-456",
+      }
+    )
 
     // Other device session is revoked; caller's refreshed cookie works.
     expect(await getSessionUser(auth, otherCookie)).toBeNull()
@@ -330,5 +336,109 @@ describe.skipIf(!testDatabaseUrl)("auth service", () => {
 
     expect(signedInFirst.user.language).toBe("fr")
     expect(signedInSecond.user.language).toBe("en")
+  })
+
+  it.each(["jean.", ".jean", "j..r", "..", "-jean", "J.R", "a".repeat(30)])(
+    "accepts the username %j, which the form allows",
+    async (username) => {
+      const { db, auth } = await setupEnv()
+      const first = await setupFirstAccount(db, auth, {
+        username,
+        password: "password-one-123",
+      })
+      expect(first.user.username).toBe(username)
+
+      await expect(
+        createHouseholdAccount(db, auth, {
+          username: username.toUpperCase(),
+          password: "password-two-123",
+        })
+      ).rejects.toMatchObject({ code: "USERNAME_TAKEN" })
+
+      const signedIn = await signInWithUsername(db, auth, {
+        username,
+        password: "password-one-123",
+      })
+      expect(signedIn.user.id).toBe(first.user.id)
+    }
+  )
+
+  it("stops password guessing, even at once, without blocking other accounts", async () => {
+    const { db, auth } = await setupEnv()
+    const password = "password-one-123"
+    await setupFirstAccount(db, auth, { username: "guessed", password })
+    await createHouseholdAccount(db, auth, { username: "spared", password })
+
+    const guesses = await Promise.allSettled(
+      Array.from({ length: 15 }, (_, index) =>
+        signInWithUsername(db, auth, {
+          username: index % 2 ? "guessed" : " GUESSED ",
+          password: `wrong-password-${index}`,
+        })
+      )
+    )
+    const codes = guesses.map((guess) =>
+      guess.status === "rejected" ? guess.reason.code : "SIGNED_IN"
+    )
+    expect(codes.filter((c) => c === "INVALID_CREDENTIALS")).toHaveLength(10)
+    expect(codes.filter((c) => c === "TOO_MANY_ATTEMPTS")).toHaveLength(5)
+
+    // Even the right password waits, or guessing could go on.
+    await expect(
+      signInWithUsername(db, auth, { username: "guessed", password })
+    ).rejects.toMatchObject({ code: "TOO_MANY_ATTEMPTS" })
+    await expect(
+      signInWithUsername(db, auth, { username: "spared", password })
+    ).resolves.toMatchObject({ user: { username: "spared" } })
+  })
+
+  it("limits guesses of the current password when changing it", async () => {
+    const { db, auth } = await setupEnv()
+    const first = await setupFirstAccount(db, auth, {
+      username: "changer",
+      password: "password-one-123",
+    })
+    const cookie = cookieHeaderFrom(first.headers)
+    const change = (currentPassword: string) =>
+      changeOwnPassword(auth, first.user.id, cookie, {
+        currentPassword,
+        newPassword: "password-two-123",
+      })
+    for (let i = 0; i < 10; i++) {
+      await expect(change(`wrong-${i}`)).rejects.toMatchObject({
+        code: "WRONG_CURRENT_PASSWORD",
+      })
+    }
+    await expect(change("password-one-123")).rejects.toMatchObject({
+      code: "TOO_MANY_ATTEMPTS",
+    })
+  })
+
+  it("renews the cookie along with a session older than a day, and only then", async () => {
+    const { db, auth } = await setupEnv()
+    const first = await setupFirstAccount(db, auth, {
+      username: "regular",
+      password: "password-one-123",
+    })
+    const cookie = cookieHeaderFrom(first.headers)
+    const day = 24 * 60 * 60 * 1000
+
+    const fresh = await getSessionWithHeaders(auth, cookie)
+    expect(fresh?.headers.getSetCookie()).toEqual([])
+
+    await db
+      .update(session)
+      .set({ expiresAt: new Date(Date.now() + 5 * day) })
+      .where(eq(session.userId, first.user.id))
+    const renewed = await getSessionWithHeaders(auth, cookie)
+    expect(renewed?.user).toEqual(first.user)
+    expect(renewed?.headers.getSetCookie().join()).toMatch(
+      /abondance\.session_token=.*Max-Age=2592000/
+    )
+    const [row] = await db.select().from(session)
+    expect(row?.expiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * day)
+
+    await db.update(session).set({ expiresAt: new Date(Date.now() - 1000) })
+    expect(await getSessionWithHeaders(auth, cookie)).toBeNull()
   })
 })

@@ -16,7 +16,6 @@ import {
   changeOwnPassword,
   createHouseholdAccount,
   deleteHouseholdAccount,
-  getSessionUser,
   type HouseholdAccount,
   hasAnyAccount,
   listHouseholdAccounts,
@@ -31,7 +30,7 @@ import {
   applyLocaleCookie,
   clearSessionCookie,
 } from "./cookies.server"
-import { requireCurrentSession } from "./session.server"
+import { getCurrentUser, requireCurrentSession } from "./session.server"
 
 export type AuthState =
   | { hasAccounts: false; user: null }
@@ -44,8 +43,7 @@ export const getAuthState = createServerFn({ method: "GET" }).handler(
     if (!hasAccounts) {
       return { hasAccounts: false, user: null }
     }
-    const user = await getSessionUser(getAuth(), getRequestHeaders())
-    return { hasAccounts: true, user }
+    return { hasAccounts: true, user: await getCurrentUser() }
   }
 )
 
@@ -164,10 +162,15 @@ export type ChangePasswordResult =
 export const changePasswordFn = createServerFn({ method: "POST" })
   .validator(changePasswordSchema)
   .handler(async ({ data }): Promise<ChangePasswordResult> => {
-    await requireCurrentSession()
+    const currentUser = await requireCurrentSession()
     const requestHeaders = getRequestHeaders()
     try {
-      const headers = await changeOwnPassword(getAuth(), requestHeaders, data)
+      const headers = await changeOwnPassword(
+        getAuth(),
+        currentUser.id,
+        requestHeaders,
+        data
+      )
       applyAuthCookies(headers, requestHeaders)
       return { ok: true }
     } catch (error) {

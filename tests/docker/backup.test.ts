@@ -120,6 +120,12 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
       expect(info).toMatch(/^postgres=18\./m)
     })
 
+    it("lets only root read the archive, which holds password hashes", async () => {
+      const archive = await backupNow()
+      const access = await stack.sh("backup", `stat -c '%u %a' ${archive}`)
+      expect(ok(access).trim()).toBe("0 600")
+    })
+
     it("leaves no temporary files behind", async () => {
       await backupNow()
       const files = ok(await stack.sh("backup", "ls -A /backups"))

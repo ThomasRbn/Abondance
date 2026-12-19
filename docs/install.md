@@ -106,6 +106,8 @@ The `backup` container writes one archive per run to `BACKUP_DIR`, named `abonda
 - `files.tar`: the app files, such as photos
 - `info.txt`: when the archive was made, and the PostgreSQL version
 
+Archives can only be read by root, because they contain password hashes and the secret that signs sessions. Protect your copies too.
+
 Archives older than `BACKUP_KEEP_DAYS` are removed. To back up right now:
 
 ```bash

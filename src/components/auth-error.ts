@@ -11,6 +11,8 @@ export function authErrorMessage(code: AuthErrorCode): string {
       return m.auth_error_username_taken()
     case "WRONG_CURRENT_PASSWORD":
       return m.auth_error_wrong_current_password()
+    case "TOO_MANY_ATTEMPTS":
+      return m.auth_error_too_many_attempts()
     case "LAST_ACCOUNT_PROTECTED":
       return m.auth_error_last_account()
     case "ACCOUNT_NOT_FOUND":

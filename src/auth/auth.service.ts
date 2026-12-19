@@ -4,6 +4,7 @@ import type { Database } from "@/db/client"
 import { session, user } from "@/db/schema"
 import { isLocale } from "@/lib/locale"
 import type { Locale } from "@/paraglide/runtime"
+import { createAttemptLimiter } from "./attempt-limiter"
 import {
   type AuthErrorCode,
   normalizeUsername,
@@ -37,6 +38,34 @@ async function serializeSetup<T>(
     if (setupQueues.get(db) === tail) {
       setupQueues.delete(db)
     }
+  }
+}
+
+// Better Auth only rate-limits its own HTTP endpoints, which we do not expose.
+const passwordAttempts = createAttemptLimiter()
+
+function isWrongPassword(error: unknown): boolean {
+  return (
+    error instanceof AuthServiceError &&
+    (error.code === "INVALID_CREDENTIALS" ||
+      error.code === "WRONG_CURRENT_PASSWORD")
+  )
+}
+
+async function limitPasswordAttempts<T>(
+  key: string,
+  attempt: () => Promise<T>
+): Promise<T> {
+  const reserved = passwordAttempts.reserve(key)
+  if (!reserved) throw new AuthServiceError("TOO_MANY_ATTEMPTS")
+  try {
+    const result = await attempt()
+    reserved.succeed()
+    return result
+  } catch (error) {
+    // A database outage is not a wrong guess.
+    if (!isWrongPassword(error)) reserved.cancel()
+    throw error
   }
 }
 
@@ -80,17 +109,34 @@ export async function hasAnyAccount(db: Database): Promise<boolean> {
   return (row?.total ?? 0) > 0
 }
 
+/**
+ * Reads the session. Once a day, Better Auth also extends it: the returned
+ * headers then hold the renewed cookie, which must reach the browser.
+ */
+export async function getSessionWithHeaders(
+  auth: AuthInstance,
+  requestHeaders: Headers
+): Promise<{ user: SessionUser; headers: Headers } | null> {
+  const { response, headers } = await auth.api.getSession({
+    headers: requestHeaders,
+    returnHeaders: true,
+  })
+  if (!response?.user) return null
+  return {
+    user: {
+      id: response.user.id,
+      username: displayNameOf(response.user),
+      language: toLocale(response.user.language),
+    },
+    headers,
+  }
+}
+
 export async function getSessionUser(
   auth: AuthInstance,
   headers: Headers
 ): Promise<SessionUser | null> {
-  const result = await auth.api.getSession({ headers })
-  if (!result?.user) return null
-  return {
-    id: result.user.id,
-    username: displayNameOf(result.user),
-    language: toLocale(result.user.language),
-  }
+  return (await getSessionWithHeaders(auth, headers))?.user ?? null
 }
 
 /**
@@ -141,7 +187,18 @@ export async function setupFirstAccount(
   )
 }
 
-export async function signInWithUsername(
+export function signInWithUsername(
+  db: Database,
+  auth: AuthInstance,
+  input: { username: string; password: string }
+): Promise<{ user: SessionUser; headers: Headers }> {
+  return limitPasswordAttempts(
+    `sign-in:${normalizeUsername(input.username)}`,
+    () => verifySignIn(db, auth, input)
+  )
+}
+
+async function verifySignIn(
   db: Database,
   auth: AuthInstance,
   input: { username: string; password: string }
@@ -308,7 +365,18 @@ export async function deleteHouseholdAccount(
   })
 }
 
-export async function changeOwnPassword(
+export function changeOwnPassword(
+  auth: AuthInstance,
+  userId: string,
+  headers: Headers,
+  input: { currentPassword: string; newPassword: string }
+): Promise<Headers> {
+  return limitPasswordAttempts(`change-password:${userId}`, () =>
+    verifyPasswordChange(auth, headers, input)
+  )
+}
+
+async function verifyPasswordChange(
   auth: AuthInstance,
   headers: Headers,
   input: { currentPassword: string; newPassword: string }

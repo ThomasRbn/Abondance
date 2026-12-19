@@ -67,6 +67,20 @@ All settings are in `.env`. Restart after a change: `docker compose up -d`.
 | `BACKUP_DIR`        | `./backups`    | Where backups are written on the server.                                                              |
 | `TZ`                | `Europe/Paris` | Time zone of the backup schedule.                                                                     |
 
+### Photos in S3-compatible storage
+
+Photos are kept in the `files` volume, which the backups cover. To keep them in an S3-compatible service instead, create a private bucket and set:
+
+| Setting                | Default     | Meaning                                                   |
+| ---------------------- | ----------- | --------------------------------------------------------- |
+| `S3_ENDPOINT`          | none        | Address of the service, such as `https://s3.example.com`. |
+| `S3_BUCKET`            | none        | Name of the bucket.                                       |
+| `S3_REGION`            | `us-east-1` | Region, if the service has several.                       |
+| `S3_ACCESS_KEY_ID`     | none        | Key allowed to read, write, delete and list the bucket.   |
+| `S3_SECRET_ACCESS_KEY` | none        | Its secret.                                               |
+
+**The backups below do not cover the bucket**: protect it with the tools of your service. To move existing photos, copy the `photos` folder of the volume to the top of the bucket, then restart.
+
 Household settings, such as the country and currency, are changed in the app, in Settings.
 
 ## Reverse proxy and HTTPS
@@ -129,6 +143,8 @@ docker compose start web
 ```
 
 The restore refuses to run while the app is connected to the database. It reads the whole archive and restores the database aside first, so a damaged archive changes nothing. When the app starts again, it applies any migrations that are newer than the backup.
+
+It also compares the photos in the database with their files. If some do not match, its log says which: `docker compose logs web`.
 
 ## Uninstall
 

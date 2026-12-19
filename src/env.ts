@@ -10,11 +10,38 @@ const optionalNonEmpty = z
     return trimmed ? trimmed : undefined
   })
 
-const envSchema = z.object({
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  AUTH_SECRET: optionalNonEmpty.pipe(z.string().min(32).optional()),
-  APP_URL: optionalNonEmpty.pipe(z.url({ protocol: /^https?$/ }).optional()),
-})
+const envSchema = z
+  .object({
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    AUTH_SECRET: optionalNonEmpty.pipe(z.string().min(32).optional()),
+    APP_URL: optionalNonEmpty.pipe(z.url({ protocol: /^https?$/ }).optional()),
+    /** Where photos and other files go, unless S3 is set up. */
+    DATA_DIR: optionalNonEmpty,
+    S3_ENDPOINT: optionalNonEmpty.pipe(
+      z.url({ protocol: /^https?$/ }).optional()
+    ),
+    S3_BUCKET: optionalNonEmpty,
+    S3_REGION: optionalNonEmpty,
+    S3_ACCESS_KEY_ID: optionalNonEmpty,
+    S3_SECRET_ACCESS_KEY: optionalNonEmpty,
+  })
+  // Half a setup would silently store photos in the data folder instead.
+  .superRefine((env, context) => {
+    const required = [
+      "S3_ENDPOINT",
+      "S3_BUCKET",
+      "S3_ACCESS_KEY_ID",
+      "S3_SECRET_ACCESS_KEY",
+    ] as const
+    if (!env.S3_REGION && required.every((name) => !env[name])) return
+    for (const name of required.filter((name) => !env[name])) {
+      context.addIssue({
+        code: "custom",
+        path: [name],
+        message: "Required to store photos in S3",
+      })
+    }
+  })
 
 export type Env = z.infer<typeof envSchema>
 

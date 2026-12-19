@@ -4,9 +4,10 @@ ARG NODE_VERSION=24
 ARG BUN_VERSION=1.3.14
 
 # Install and build stages run on the build machine's own architecture: their
-# output (JavaScript, and pure-JavaScript dependencies) is the same for every
-# platform. The final stages only copy files, with no RUN, so building them
-# for another architecture needs no emulation.
+# output is JavaScript, the same for every platform, plus sharp's native code,
+# downloaded ready-made for the architecture of the image. The final stages only
+# copy files, with no RUN, so building them for another architecture needs no
+# emulation.
 
 # All dependencies, to build.
 FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION} AS install
@@ -14,12 +15,14 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --ignore-scripts
 
-# Runtime dependencies only. They must stay pure JavaScript: a native module
-# built here would only work on the build machine's architecture.
+# Runtime dependencies only. Native ones must come ready-made, like sharp: a
+# module compiled here would only work on the build machine's architecture.
 FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION} AS deps
+ARG TARGETARCH
 WORKDIR /app
 COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile --production --ignore-scripts
+RUN bun install --frozen-lockfile --production --ignore-scripts \
+  --os linux --cpu "$(echo "$TARGETARCH" | sed s/amd64/x64/)"
 
 # Build the app with Node, as in development.
 FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-slim AS build

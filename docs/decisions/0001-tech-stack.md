@@ -49,7 +49,7 @@ Images are stored in a mounted folder by default.
 - Images go through a small internal storage interface: local folder or S3-compatible, chosen in configuration.
 - PostgreSQL stores image metadata only (storage key, sizes, type, links), never the files themselves.
 - Every upload is checked to be a real image, limited in size, stripped of its metadata (including GPS location) and resized to WebP variants.
-- Images are only served to signed-in users, with long cache headers.
+- Images are only served to signed-in users, and cached by their browser for a day, so that a deleted photo does not linger.
 - Photos of imported pages stay on the server, as they may come from copyrighted books.
 - Follow the official TanStack Start 1.x docs: guides written for the release candidate may use removed APIs.
 

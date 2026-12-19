@@ -304,6 +304,37 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
       expect(await liveState()).toEqual(original)
     })
 
+    it("brings photos back, and reports those that do not match", async () => {
+      const id = (digit: number) =>
+        `${digit}0000000-0000-4000-8000-000000000000`
+      const [whole, lost] = [id(1), id(2)]
+      await stack.sql(
+        `insert into photo (id, kind, width, height) values ('${whole}', 'dish', 9, 9), ('${lost}', 'dish', 9, 9)`
+      )
+      ok(
+        await stack.sh(
+          "web",
+          `cd /data/photos && mkdir ${whole} ${id(3)} && touch ${whole}/small.webp ${whole}/medium.webp ${whole}/large.webp ${id(3)}/large.webp`
+        )
+      )
+      const withPhotos = await backupNow()
+      await stack.sql("delete from photo")
+      ok(await stack.sh("web", `rm -r /data/photos/${whole}`))
+
+      ok(await restore(withPhotos))
+      ok(await stack.sh("web", `test -f /data/photos/${whole}/large.webp`))
+      await waitFor(async () => {
+        const log = ok(await stack.compose(["logs", "web"]))
+        expect(log).toContain(`Photos without their files (1): "${lost}"`)
+        expect(log).toContain(`photos/${id(3)}/large.webp`)
+      })
+      const log = ok(await stack.compose(["logs", "web"]))
+      expect(log).not.toContain(whole)
+
+      ok(await restore(archive))
+      expect(await liveState()).toEqual(original)
+    })
+
     it("hands the files back to the app, which can change them", async () => {
       const owners = ok(
         await stack.sh("backup", "find /data -mindepth 1 ! -user 1000 -print")

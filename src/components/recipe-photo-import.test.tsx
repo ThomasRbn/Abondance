@@ -138,6 +138,25 @@ describe("RecipePhotoImport", () => {
     expect(read).not.toHaveBeenCalled()
   })
 
+  it("stops preparing the photos once cancelled", async () => {
+    const { user, choose, prepare, read } = show(good)
+    let finish: (photo: Blob) => void = () => {}
+    prepare.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    await choose("a", "b", "c")
+    await user.click(button("Read the recipe"))
+    await user.click(button("Cancel the reading"))
+    finish(new Blob(["a"]))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(read).not.toHaveBeenCalled()
+    expect(alertText()?.textContent).toBe("")
+  })
+
   it("ignores an answer that comes after a cancellation", async () => {
     let finish: (answer: ReadAnswer) => void = () => {}
     const { user, choose, onRead, signals, unmount } = show(

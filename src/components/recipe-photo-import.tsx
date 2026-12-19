@@ -100,8 +100,8 @@ export function RecipePhotoImport({
         } catch {
           throw new BadPhoto()
         }
+        controller.signal.throwIfAborted()
       }
-      controller.signal.throwIfAborted()
       const answer = await read(sent, controller.signal)
       if (controller.signal.aborted) return
       if (!answer.ok) setFailure(aiErrorMessage(answer.error))

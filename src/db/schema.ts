@@ -12,6 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 import { aisles } from "../ingredients/aisles"
+import { photoKinds } from "../photos/sizes"
 import { units } from "../recipes/units"
 
 /** Household settings. An installation serves one household, so this table holds a single row. */
@@ -264,5 +265,24 @@ export const recipeStep = pgTable(
     unique("recipe_step_position").on(table.recipeId, table.position),
     check("recipe_step_text_not_blank", sql`btrim(${table.text}) <> ''`),
     check("recipe_step_duration_positive", sql`${table.duration} > 0`),
+  ]
+)
+
+/** A photo. Its files are in the storage, under its id. */
+export const photo = pgTable(
+  "photo",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    kind: text({ enum: photoKinds }).notNull(),
+    /** Of the largest version, in pixels. */
+    width: integer().notNull(),
+    height: integer().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "photo_dimensions_positive",
+      sql`${table.width} > 0 and ${table.height} > 0`
+    ),
   ]
 )

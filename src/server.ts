@@ -4,11 +4,15 @@ import { getDb } from "./db/index.server"
 import { readEnv } from "./env"
 import { linkUnlinkedLines } from "./ingredients/ingredients.server"
 import { paraglideMiddleware } from "./paraglide/server.js"
+import { reportPhotos } from "./photos/photos.server"
+import { getStorage } from "./photos/storage.server"
 
 // Fail at startup, with a clear message, rather than on the first request.
 readEnv()
 resolveAuthSecret()
 await linkUnlinkedLines(getDb())
+// In the background: a slow storage service must not hold up the app.
+void reportPhotos(getDb(), getStorage())
 
 export default {
   fetch(request: Request): Promise<Response> {

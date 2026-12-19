@@ -47,6 +47,7 @@ jobs:
 
     env:
       TEST_DATABASE_URL: postgres://abondance:abondance@localhost:5432/abondance_test
+      TEST_S3_ENDPOINT: http://localhost:7070
 
     steps:
       - uses: actions/checkout@v5
@@ -76,6 +77,9 @@ jobs:
           bun run db:generate
           git diff --exit-code -- drizzle
           test -z "$(git status --porcelain -- drizzle)"
+
+      - name: Start S3-compatible storage
+        run: bun run s3:up
 
       - name: Test
         run: bun run test

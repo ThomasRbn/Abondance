@@ -38,7 +38,7 @@ bun run dev        # http://localhost:3000
 
 ## Tests
 
-Every level runs in CI. Tests that need PostgreSQL use `TEST_DATABASE_URL` (`bun run db:up` provides it) and skip without it. Each test that changes the schema gets its own temporary database.
+Every level runs in CI. Tests that need PostgreSQL use `TEST_DATABASE_URL` (`bun run db:up` provides it) and skip without it. Those that need S3-compatible storage use `TEST_S3_ENDPOINT` the same way (`bun run s3:up`). Each test that changes the schema gets its own temporary database.
 
 | Command               | What it covers                                                                                                                                                                    |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

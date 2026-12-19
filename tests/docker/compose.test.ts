@@ -43,6 +43,23 @@ describe.skipIf(!imagesBuilt)("production setup", () => {
       )
     })
 
+    it("can process photos on this architecture", async () => {
+      const script = `
+        import sharp from "sharp"
+        const red = { width: 50, height: 40, channels: 3, background: "red" }
+        const jpeg = await sharp({ create: red }).jpeg().toBuffer()
+        const { info } = await sharp(jpeg).webp().toBuffer({ resolveWithObject: true })
+        console.log(info.format, info.width)
+      `
+      const result = await stack.exec("web", [
+        "node",
+        "--input-type=module",
+        "-e",
+        script,
+      ])
+      expect(ok(result).trim()).toBe("webp 50")
+    })
+
     it("runs the app as an unprivileged user who owns its files", async () => {
       expect(ok(await stack.exec("web", ["id", "-u"])).trim()).toBe("1000")
       ok(await stack.sh("web", "touch /data/probe && rm /data/probe"))

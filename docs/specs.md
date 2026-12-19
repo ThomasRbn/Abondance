@@ -228,7 +228,7 @@ Logical model, to be implemented with the stack chosen in [decision 0001](decisi
 | **Ingredient**           | name, aisle, weight of one piece and of 100 ml, staple, shelf life by location, real date, restock level | synonyms                                          |
 | **Synonym**              | name                                                                                                     | ingredient                                        |
 | **Barcode**              | code, product name, brand, size, source (Open Food Facts, manual)                                        | ingredient                                        |
-| **Photo**                | storage key, type (source, dish), format, sizes available, original width and height, weight             | recipe or import                                  |
+| **Photo**                | kind (source, dish), width and height. Its files, in three sizes, are stored under its id                | recipe or import                                  |
 | **Import**               | type (photo, link), status, model used, error, warnings                                                  | photos, created recipe                            |
 | **Planned meal**         | optional date, servings, status (planned, cooked)                                                        | recipe                                            |
 | **Shopping trip**        | status (in progress, ordered, picked up), dates                                                          | items, cart runs                                  |

@@ -18,5 +18,23 @@ services:
       timeout: 5s
       retries: 10
 
+  # S3-compatible storage, for tests only: bun run s3:up
+  s3:
+    image: versity/versitygw:v1.12.0
+    command: posix /buckets
+    environment:
+      ROOT_ACCESS_KEY: abondance
+      ROOT_SECRET_KEY: abondance-test
+      VGW_HEALTH: /health
+    ports:
+      - "127.0.0.1:${S3_PORT:-7070}:7070"
+    tmpfs:
+      - /buckets
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:7070/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
 volumes:
   db-data:

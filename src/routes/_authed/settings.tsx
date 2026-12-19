@@ -117,6 +117,16 @@ function SettingsPage() {
           />
         </Link>
         <Link
+          to="/settings/ai"
+          className="flex min-h-14 items-center justify-between gap-3 rounded-2xl border border-border-soft bg-card px-4 py-3 text-[15px] font-medium outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+        >
+          {m.ai_title()}
+          <CaretRightIcon
+            aria-hidden="true"
+            className="size-5 text-muted-foreground"
+          />
+        </Link>
+        <Link
           to="/recipes/transfer"
           className="flex min-h-14 items-center justify-between gap-3 rounded-2xl border border-border-soft bg-card px-4 py-3 text-[15px] font-medium outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
         >

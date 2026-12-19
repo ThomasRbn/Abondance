@@ -50,6 +50,8 @@ Every level runs in CI. Tests that need PostgreSQL use `TEST_DATABASE_URL` (`bun
 
 Tests go next to the code they cover (`*.test.ts`, `*.test.tsx`), except those that run the built app or Docker, which live in `tests/`.
 
+The AI tests use a fake service. To check a real one, which may cost money, set `TEST_AI_URL`, `TEST_AI_MODEL` and, if needed, `TEST_AI_KEY`, then run `bunx vitest run --project unit src/ai/live.test.ts`.
+
 ## Translations and formats
 
 All interface text lives in `messages/`, one JSON file per language. French (`fr.json`) is the reference: add every new message there first, then translate it in the other files. In the code, call the generated function with `m.message_id()` from `@/paraglide/messages`. The Vite plugin, `bun run typecheck` and the tests regenerate `src/paraglide/`, which is not committed.

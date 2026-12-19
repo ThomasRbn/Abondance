@@ -648,6 +648,22 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
         }
       })
 
+      it("waits for a session that is about to end", async () => {
+        const ending = stack.sql("select pg_sleep(3)")
+        await waitFor(
+          async () =>
+            expect(
+              await stack.sql(
+                "select count(*) from pg_stat_activity where query = 'select pg_sleep(3)'"
+              )
+            ).toBe("1"),
+          { interval: 50 }
+        )
+        expect(ok(await restoreStopped(archive))).toMatch(/Restored/)
+        await ending
+        expect(await liveState()).toEqual(original)
+      })
+
       it("restores the same archive twice in a row", async () => {
         ok(await restoreStopped(archive))
         ok(await restoreStopped(archive))

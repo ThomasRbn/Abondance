@@ -50,6 +50,13 @@
       "when": 1797687938086,
       "tag": "0006_favorites_photos_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797690874208,
+      "tag": "0007_ai_settings",
+      "breakpoints": true
     }
   ]
 }

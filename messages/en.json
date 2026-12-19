@@ -425,5 +425,13 @@
   "shopping_empty_title": "Nothing to buy",
   "shopping_empty_description": "Plan some meals: their ingredients will add up here.",
   "shopping_at_least": "at least {amount}",
-  "shopping_no_amount": "no quantity"
+  "shopping_no_amount": "no quantity",
+  "ingredient_staple_label": "Staple",
+  "ingredient_staple_hint": "You usually have some, such as salt. It is only bought if you confirm it in the shopping list.",
+  "shopping_check_title": "To check",
+  "shopping_check_description": "You usually have these. Without an answer, nothing is bought.",
+  "shopping_buy": "Buy",
+  "shopping_buy_named": "Buy: {name}",
+  "shopping_have": "I have some after all",
+  "shopping_staple": "I usually have some: ask me"
 }

@@ -2,12 +2,13 @@ import { eq } from "drizzle-orm"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createDb } from "@/db/client"
 import { ingredient, recipe, recipeIngredient } from "@/db/schema"
+import { mergeIngredients, setStaple } from "@/ingredients/ingredients.server"
 import { addMeal, removeMeal, updateMeal } from "@/meals/meals.server"
 import type { RecipeInput } from "@/recipes/recipes.schema"
 import { createRecipe, updateRecipe } from "@/recipes/recipes.server"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
 import { migrateDatabase } from "../../scripts/migrate"
-import { readShoppingList } from "./shopping.server"
+import { readShoppingList, setToBuy } from "./shopping.server"
 
 const input = (
   title: string,
@@ -109,6 +110,47 @@ describe.skipIf(!testDatabaseUrl)("readShoppingList", () => {
     expect(await list()).toEqual([["Oignon jaune", "2 kg", "Soupe,Soupe"]])
     await removeMeal(db, id)
     expect(await list()).toEqual([["Oignon jaune", "500 g", "Soupe"]])
+  })
+
+  it("buys a staple only for the meals it was confirmed for", async () => {
+    const { db } = connection
+    const [onion] = await db
+      .select({ id: ingredient.id })
+      .from(ingredient)
+      .where(eq(ingredient.name, "Oignons"))
+    const id = onion?.id ?? ""
+    const toCheck = async (from = today) =>
+      (await readShoppingList(db, from, "fr")).find(
+        ({ ingredientId }) => ingredientId === id
+      )?.toCheck
+    await plan(soup, today)
+    expect(await toCheck()).toBe(false)
+    await setStaple(db, id, true)
+    expect(await toCheck()).toBe(true)
+    await setToBuy(db, id, true, today)
+    await setToBuy(db, id, true, today)
+    expect(await toCheck()).toBe(false)
+    // Another meal changes nothing: some will be bought anyway.
+    await plan(pie, "2026-12-20")
+    expect(await toCheck()).toBe(false)
+    // Once the first is past, the question comes back.
+    expect(await toCheck("2026-12-17")).toBe(true)
+    await setToBuy(db, id, false, today)
+    expect(await toCheck()).toBe(true)
+  })
+
+  it("keeps a staple when its duplicate is merged", async () => {
+    const { db } = connection
+    await plan(pie, null)
+    const rows = await db.select().from(ingredient)
+    const idOf = (name: string) =>
+      rows.find((row) => row.name === name)?.id ?? ""
+    await setStaple(db, idOf("Farine"), true)
+    await setToBuy(db, idOf("Farine"), true, today)
+    await mergeIngredients(db, idOf("Oignons"), idOf("Farine"))
+    const items = await readShoppingList(db, today, "fr")
+    // Asked again rather than bought by mistake.
+    expect(items).toMatchObject([{ staple: true, toCheck: true }])
   })
 
   it("still lists a line that the catalog does not know", async () => {

@@ -91,6 +91,7 @@ export async function pruneIngredients(
       and(
         inArray(ingredient.id, ids),
         isNull(ingredient.aisle),
+        eq(ingredient.staple, false),
         isNull(ingredient.pieceGrams),
         isNull(ingredient.gramsPer100Ml),
         notExists(
@@ -193,6 +194,7 @@ export function readIngredient(
           version: ingredient.version,
           name: ingredient.name,
           aisle: ingredient.aisle,
+          staple: ingredient.staple,
           pieceGrams: ingredient.pieceGrams,
           gramsPer100Ml: ingredient.gramsPer100Ml,
         })
@@ -344,6 +346,21 @@ export function setAisle(
   })
 }
 
+/** Says whether there is usually some at home. Nothing if it is gone. */
+export function setStaple(
+  db: Database,
+  id: string,
+  staple: boolean
+): Promise<void> {
+  return db.transaction(async (tx) => {
+    await lockCatalog(tx)
+    await tx
+      .update(ingredient)
+      .set({ staple, version: sql`${ingredient.version} + 1` })
+      .where(eq(ingredient.id, id))
+  })
+}
+
 /**
  * Makes a duplicate another name of an ingredient. The ingredient keeps its
  * own details, and takes the duplicate's where it has none.
@@ -367,6 +384,7 @@ export function mergeIngredients(
       .update(ingredient)
       .set({
         aisle: kept.aisle ?? duplicate.aisle,
+        staple: kept.staple || duplicate.staple,
         pieceGrams: kept.pieceGrams ?? duplicate.pieceGrams,
         gramsPer100Ml: kept.gramsPer100Ml ?? duplicate.gramsPer100Ml,
         // Saving a form opened before the merge would lose the new names.

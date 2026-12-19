@@ -7,6 +7,7 @@ import { ingredientKey } from "./key"
 export type IngredientDraft = {
   name: string
   aisle: Aisle | ""
+  staple: boolean
   synonyms: string[]
   /** A synonym being typed, not added to the list yet. */
   newSynonym: string
@@ -21,6 +22,7 @@ export type DraftErrors = Partial<
 export const emptyDraft: IngredientDraft = {
   name: "",
   aisle: "",
+  staple: false,
   synonyms: [],
   newSynonym: "",
   pieceGrams: "",
@@ -36,6 +38,7 @@ export function draftOf(
   return {
     name: ingredient.name,
     aisle: ingredient.aisle ?? "",
+    staple: ingredient.staple,
     synonyms: ingredient.synonyms,
     newSynonym: "",
     pieceGrams: asText(ingredient.pieceGrams),
@@ -86,6 +89,7 @@ export function parseDraft(
     ingredient: {
       name,
       aisle: aisle || null,
+      staple: typed.staple,
       synonyms,
       pieceGrams,
       gramsPer100Ml,

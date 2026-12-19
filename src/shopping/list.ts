@@ -1,3 +1,4 @@
+import { type Aisle, aisles } from "@/ingredients/aisles"
 import { type Amount, addUp, type Equivalences } from "@/ingredients/quantities"
 import { roundUp, scaleAmount } from "@/recipes/scale"
 
@@ -6,7 +7,13 @@ export type Need = Amount &
   Equivalences & {
     /** The same for every line of an ingredient. */
     key: string
+    /** Null for a line that the catalog does not know. */
+    ingredientId: string | null
     name: string
+    aisle: Aisle | null
+    staple: boolean
+    /** Whether someone said to buy this staple for this meal. */
+    confirmed: boolean
     mealId: string
     recipeId: string
     title: string
@@ -16,7 +23,12 @@ export type Need = Amount &
 
 export type ShoppingItem = {
   key: string
+  ingredientId: string | null
   name: string
+  aisle: Aisle | null
+  staple: boolean
+  /** A staple waits until someone says that it must be bought. */
+  toCheck: boolean
   /** Several when they cannot be converted into each other. */
   amounts: Amount[]
   /** Whether a recipe needs some without saying how much. */
@@ -48,17 +60,29 @@ export function shoppingList(needs: Need[], language: string): ShoppingItem[] {
       )
       return {
         key,
+        ingredientId: first.ingredientId,
         name: first.name,
+        aisle: first.aisle,
+        staple: first.staple,
+        toCheck: first.staple && !group.some(({ confirmed }) => confirmed),
         amounts: totals.map(roundUp),
         vague: group.some(
           ({ quantity, unit }) => quantity === null || unit === "pinch"
         ),
         uses: group.map(
-          ({ mealId, recipeId, title, recipeServings, servings, ...need }) => ({
+          ({
             mealId,
             recipeId,
             title,
-            ...scaleAmount(need, recipeServings, servings),
+            recipeServings,
+            servings,
+            quantity,
+            unit,
+          }) => ({
+            mealId,
+            recipeId,
+            title,
+            ...scaleAmount({ quantity, unit }, recipeServings, servings),
           })
         ),
       }
@@ -67,4 +91,16 @@ export function shoppingList(needs: Need[], language: string): ShoppingItem[] {
       (a, b) =>
         a.name.localeCompare(b.name, language) || a.key.localeCompare(b.key)
     )
+}
+
+/** Aisle by aisle, as people walk through a store. Unfiled items come last. */
+export function byAisle(
+  items: ShoppingItem[]
+): { aisle: Aisle | null; items: ShoppingItem[] }[] {
+  return [...aisles, null]
+    .map((aisle) => ({
+      aisle,
+      items: items.filter((item) => item.aisle === aisle),
+    }))
+    .filter(({ items }) => items.length > 0)
 }

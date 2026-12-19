@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest"
-import { type Need, shoppingList } from "./list"
+import { byAisle, type Need, shoppingList } from "./list"
 
 const need = (changes: Partial<Need> = {}): Need => ({
   key: "flour",
+  ingredientId: "flour",
   name: "Flour",
+  aisle: null,
+  staple: false,
+  confirmed: false,
   quantity: 100,
   unit: "g",
   pieceGrams: null,
@@ -31,14 +35,24 @@ describe("shoppingList", () => {
             unit: "kg",
             quantity: 1,
           }),
-          need({ key: "egg", name: "Egg", quantity: 3, unit: null }),
+          need({
+            key: "egg",
+            ingredientId: "egg",
+            name: "Egg",
+            quantity: 3,
+            unit: null,
+          }),
         ],
         "en"
       )
     ).toEqual([
       {
         key: "egg",
+        ingredientId: "egg",
         name: "Egg",
+        aisle: null,
+        staple: false,
+        toCheck: false,
         amounts: [{ quantity: 3, unit: null }],
         vague: false,
         uses: [
@@ -53,7 +67,11 @@ describe("shoppingList", () => {
       },
       {
         key: "flour",
+        ingredientId: "flour",
         name: "Flour",
+        aisle: null,
+        staple: false,
+        toCheck: false,
         amounts: [{ quantity: 1.2, unit: "kg" }],
         vague: false,
         uses: [
@@ -135,6 +153,38 @@ describe("shoppingList", () => {
       amounts: [{ quantity: 100, unit: "g" }],
       vague: true,
     })
+  })
+
+  it("holds back a staple until it is confirmed for one of its meals", () => {
+    const toCheck = (...needs: Partial<Need>[]) =>
+      shoppingList(needs.map(need), "en")[0]?.toCheck
+    expect(toCheck({ staple: true }, { staple: true })).toBe(true)
+    expect(toCheck({ staple: true, confirmed: true }, { staple: true })).toBe(
+      false
+    )
+    expect(toCheck({})).toBe(false)
+  })
+
+  it("groups by aisle, in the order of a store", () => {
+    const items = shoppingList(
+      [
+        need({ key: "a", name: "A" }),
+        need({ key: "b", name: "B", aisle: "frozen" }),
+        need({ key: "d", name: "D", aisle: "produce" }),
+        need({ key: "c", name: "C", aisle: "produce" }),
+      ],
+      "en"
+    )
+    expect(
+      byAisle(items).map(({ aisle, items }) => [
+        aisle,
+        items.map(({ name }) => name).join(),
+      ])
+    ).toEqual([
+      ["produce", "C,D"],
+      ["frozen", "B"],
+      [null, "A"],
+    ])
   })
 
   it("is empty without meals", () => {

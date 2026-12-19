@@ -425,5 +425,13 @@
   "shopping_empty_title": "Rien à acheter",
   "shopping_empty_description": "Prévoyez des repas : leurs ingrédients s’additionneront ici.",
   "shopping_at_least": "au moins {amount}",
-  "shopping_no_amount": "sans quantité"
+  "shopping_no_amount": "sans quantité",
+  "ingredient_staple_label": "Produit de base",
+  "ingredient_staple_hint": "Vous en avez d’habitude, comme le sel. Il n’est acheté que si vous le confirmez dans les courses.",
+  "shopping_check_title": "À vérifier",
+  "shopping_check_description": "Vous en avez d’habitude. Sans réponse, rien n’est acheté.",
+  "shopping_buy": "À acheter",
+  "shopping_buy_named": "À acheter : {name}",
+  "shopping_have": "J’en ai finalement",
+  "shopping_staple": "J’en ai d’habitude : me demander"
 }

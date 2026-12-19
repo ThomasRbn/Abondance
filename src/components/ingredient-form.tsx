@@ -171,6 +171,21 @@ export function IngredientForm({
             <AisleOptions />
           </NativeSelect>
         </Field>
+        <div className="flex flex-col gap-1">
+          <label className="flex min-h-11 w-fit items-center gap-3 text-[15px] font-medium">
+            <input
+              type="checkbox"
+              className="size-5 accent-primary"
+              checked={draft.staple}
+              aria-describedby="ingredient-staple-hint"
+              onChange={(event) => set({ staple: event.target.checked })}
+            />
+            {m.ingredient_staple_label()}
+          </label>
+          <FieldDescription id="ingredient-staple-hint">
+            {m.ingredient_staple_hint()}
+          </FieldDescription>
+        </div>
       </div>
 
       <section

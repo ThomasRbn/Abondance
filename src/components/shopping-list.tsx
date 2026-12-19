@@ -1,58 +1,201 @@
 import { CaretDownIcon } from "@phosphor-icons/react"
 import { Link } from "@tanstack/react-router"
+import { useId, useRef, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { aisleLabel } from "@/ingredients/format"
 import type { Formatter } from "@/lib/regional"
 import { m } from "@/paraglide/messages"
 import { formatQuantity } from "@/recipes/format"
-import type { ShoppingItem } from "@/shopping/list"
+import { byAisle, type ShoppingItem } from "@/shopping/list"
 
-/** What to buy. Each item opens to show the meals that need it. */
+export type ShoppingActions = {
+  setToBuy: (ingredientId: string, toBuy: boolean) => Promise<unknown>
+  setStaple: (ingredientId: string, staple: boolean) => Promise<unknown>
+  refresh: () => Promise<void>
+}
+
+/** The staples to check, then what to buy, aisle by aisle. */
 export function ShoppingList({
   items,
   format,
+  actions,
 }: {
   items: ShoppingItem[]
   format: Formatter
+  actions: ShoppingActions
 }) {
+  const checkId = useId()
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const top = useRef<HTMLDivElement>(null)
+  const toCheck = items.filter((item) => item.toCheck)
+
+  async function run(action: () => Promise<unknown>) {
+    if (busy) return
+    setBusy(true)
+    setFailed(false)
+    try {
+      await action()
+      await actions.refresh()
+      // The item moved, with the button: keep the keyboard's place.
+      top.current?.focus({ preventScroll: true })
+    } catch {
+      setFailed(true)
+    }
+    setBusy(false)
+  }
+
   return (
-    <ul className="divide-y divide-border-soft rounded-2xl border border-border-soft bg-card px-4">
-      {items.map((item) => (
-        <li key={item.key}>
-          <details className="group">
-            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-lg py-2 text-[15px] outline-none focus-visible:ring-3 focus-visible:ring-ring/30 [&::-webkit-details-marker]:hidden">
-              <span className="min-w-0 flex-1 font-medium wrap-anywhere">
-                {item.name}
-              </span>
-              <span className="max-w-1/2 text-right font-semibold">
-                {totalLabel(item, format)}
-              </span>
-              <CaretDownIcon
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground group-open:rotate-180"
-              />
-            </summary>
-            <ul className="pb-2">
-              {item.uses.map((use, index) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: a recipe can name an ingredient twice, and the list never changes in place
-                <li key={index}>
-                  <Link
-                    to="/recipes/$recipeId"
-                    params={{ recipeId: use.recipeId }}
-                    className="flex min-h-11 items-center justify-between gap-3 rounded-lg text-sm text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
-                  >
-                    <span className="min-w-0 wrap-anywhere underline underline-offset-4">
-                      {use.title}
-                    </span>
-                    <span className="shrink-0">
-                      {formatQuantity(use, format)}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </details>
-        </li>
+    <div ref={top} tabIndex={-1} className="flex flex-col gap-6 outline-none">
+      <p role="alert" className="text-sm text-destructive empty:hidden">
+        {failed && m.week_failed()}
+      </p>
+      {toCheck.length > 0 && (
+        <section
+          aria-labelledby={checkId}
+          className="flex flex-col rounded-2xl bg-warning-soft px-4 pt-3 pb-1 text-warning-ink"
+        >
+          <h2 id={checkId} className="font-semibold">
+            {m.shopping_check_title()}
+          </h2>
+          <p className="text-sm">{m.shopping_check_description()}</p>
+          <ul>
+            {toCheck.map((item) => (
+              <li
+                key={item.key}
+                className="flex items-center gap-3 border-warning-ink/15 py-2 text-[15px] not-first:border-t"
+              >
+                <span className="min-w-0 flex-1 font-medium wrap-anywhere">
+                  {item.name}
+                </span>
+                <span className="text-right text-sm">
+                  {totalLabel(item, format)}
+                </span>
+                <Button
+                  variant="outline"
+                  className="h-11 text-foreground"
+                  aria-label={m.shopping_buy_named({ name: item.name })}
+                  aria-disabled={busy}
+                  onClick={() => {
+                    const { ingredientId } = item
+                    if (ingredientId) {
+                      void run(() => actions.setToBuy(ingredientId, true))
+                    }
+                  }}
+                >
+                  {m.shopping_buy()}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {byAisle(items.filter((item) => !item.toCheck)).map((group) => (
+        <AisleSection
+          key={group.aisle ?? ""}
+          name={group.aisle ? aisleLabel(group.aisle) : m.ingredients_unfiled()}
+        >
+          {group.items.map((item) => (
+            <Item
+              key={item.key}
+              item={item}
+              format={format}
+              busy={busy}
+              onAsk={(ingredientId) =>
+                void run(() =>
+                  item.staple
+                    ? actions.setToBuy(ingredientId, false)
+                    : actions.setStaple(ingredientId, true)
+                )
+              }
+            />
+          ))}
+        </AisleSection>
       ))}
-    </ul>
+    </div>
+  )
+}
+
+function AisleSection({
+  name,
+  children,
+}: {
+  name: string
+  children: React.ReactNode
+}) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <h2
+        id={id}
+        className="text-[13px] font-semibold tracking-[0.06em] text-muted-foreground uppercase"
+      >
+        {name}
+      </h2>
+      <ul className="divide-y divide-border-soft rounded-2xl border border-border-soft bg-card px-4">
+        {children}
+      </ul>
+    </section>
+  )
+}
+
+/** Opens to show the meals that need it, and to leave it at home. */
+function Item({
+  item,
+  format,
+  busy,
+  onAsk,
+}: {
+  item: ShoppingItem
+  format: Formatter
+  busy: boolean
+  onAsk: (ingredientId: string) => void
+}) {
+  const { ingredientId } = item
+  return (
+    <li>
+      <details className="group">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-lg py-2 text-[15px] outline-none focus-visible:ring-3 focus-visible:ring-ring/30 [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1 font-medium wrap-anywhere">
+            {item.name}
+          </span>
+          <span className="max-w-1/2 text-right font-semibold">
+            {totalLabel(item, format)}
+          </span>
+          <CaretDownIcon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground group-open:rotate-180"
+          />
+        </summary>
+        <ul>
+          {item.uses.map((use, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a recipe can name an ingredient twice, and the list never changes in place
+            <li key={index}>
+              <Link
+                to="/recipes/$recipeId"
+                params={{ recipeId: use.recipeId }}
+                className="flex min-h-11 items-center justify-between gap-3 rounded-lg text-sm text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+              >
+                <span className="min-w-0 wrap-anywhere underline underline-offset-4">
+                  {use.title}
+                </span>
+                <span className="shrink-0">{formatQuantity(use, format)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {ingredientId && (
+          <Button
+            variant="ghost"
+            className="mb-2 -ml-3 h-11 text-primary"
+            aria-disabled={busy}
+            onClick={() => onAsk(ingredientId)}
+          >
+            {item.staple ? m.shopping_have() : m.shopping_staple()}
+          </Button>
+        )}
+      </details>
+    </li>
   )
 }
 

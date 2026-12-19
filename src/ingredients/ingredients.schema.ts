@@ -15,6 +15,7 @@ const grams = z.number().min(0.001).max(limits.grams).nullable()
 export const ingredientInputSchema = z.object({
   name: text(limits.name),
   aisle: z.enum(aisles).nullable(),
+  staple: z.boolean(),
   synonyms: z.array(text(limits.name)).max(limits.synonyms),
   pieceGrams: grams,
   gramsPer100Ml: grams,

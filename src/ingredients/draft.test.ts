@@ -12,6 +12,7 @@ const onion = {
   version: 3,
   name: "Oignon",
   aisle: "produce" as const,
+  staple: true,
   synonyms: ["oignon jaune"],
   pieceGrams: 92.5,
   gramsPer100Ml: null,
@@ -32,6 +33,7 @@ describe("ingredient draft", () => {
       ingredient: {
         name: "Riz",
         aisle: null,
+        staple: false,
         synonyms: [],
         pieceGrams: null,
         gramsPer100Ml: null,

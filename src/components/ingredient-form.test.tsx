@@ -60,10 +60,12 @@ describe("IngredientForm", () => {
     expect(synonym().value).toBe("")
     await user.type(synonym(), "Oignon jaune")
     await user.type(piece(), "92,5")
+    await user.click(screen.getByRole("checkbox", { name: "Produit de base" }))
     await user.click(submit())
     expect(save).toHaveBeenCalledWith({
       name: "Oignon",
       aisle: "produce",
+      staple: true,
       synonyms: ["Cive", "Oignon jaune"],
       pieceGrams: 92.5,
       gramsPer100Ml: null,

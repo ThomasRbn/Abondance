@@ -81,8 +81,13 @@ export type Recipe = RecipeInput & { id: string; version: number }
 
 export type RecipeSummary = Pick<
   Recipe,
-  "id" | "title" | "servings" | "duration" | "appliance"
->
+  "id" | "title" | "servings" | "duration" | "appliance" | "source"
+> & {
+  /** To search: as written in the recipe, then every name in the catalog. */
+  ingredientNames: string[]
+  /** The recipe's own, then those of its steps. */
+  appliances: string[]
+}
 
 export type SaveRecipeResult =
   | { ok: true; id: string }

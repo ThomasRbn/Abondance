@@ -1,6 +1,11 @@
 import { and, asc, eq, isNotNull, sql } from "drizzle-orm"
 import type { Database, Transaction } from "@/db/client"
-import { recipe, recipeIngredient, recipeStep } from "@/db/schema"
+import {
+  ingredientName,
+  recipe,
+  recipeIngredient,
+  recipeStep,
+} from "@/db/schema"
 import {
   ingredientsOf,
   lockCatalog,
@@ -14,23 +19,76 @@ import type {
   SaveRecipeResult,
 } from "./recipes.schema"
 
+/** Each recipe's names, without repeating any. */
+function namesByRecipe(rows: { recipeId: string; name: string | null }[]) {
+  const names = new Map<string, Set<string>>()
+  for (const { recipeId, name } of rows) {
+    if (name === null) continue
+    const known = names.get(recipeId)
+    if (known) known.add(name)
+    else names.set(recipeId, new Set([name]))
+  }
+  return (recipeId: string) => [...(names.get(recipeId) ?? [])]
+}
+
 /** Every recipe, sorted by title as people of that language expect. */
-export async function listRecipes(
+export function listRecipes(
   db: Database,
   language: string
 ): Promise<RecipeSummary[]> {
-  const rows = await db
-    .select({
-      id: recipe.id,
-      title: recipe.title,
-      servings: recipe.servings,
-      duration: recipe.duration,
-      appliance: recipe.appliance,
-    })
-    .from(recipe)
-    .orderBy(asc(recipe.createdAt), asc(recipe.id))
-  const { compare } = new Intl.Collator(language, { numeric: true })
-  return rows.sort((a, b) => compare(a.title, b.title))
+  return db.transaction(
+    async (tx) => {
+      const rows = await tx
+        .select({
+          id: recipe.id,
+          title: recipe.title,
+          servings: recipe.servings,
+          duration: recipe.duration,
+          appliance: recipe.appliance,
+          source: recipe.source,
+        })
+        .from(recipe)
+        .orderBy(asc(recipe.createdAt), asc(recipe.id))
+      const written = await tx
+        .select({
+          recipeId: recipeIngredient.recipeId,
+          name: recipeIngredient.name,
+        })
+        .from(recipeIngredient)
+        .orderBy(asc(recipeIngredient.position))
+      const catalog = await tx
+        .select({
+          recipeId: recipeIngredient.recipeId,
+          name: ingredientName.name,
+        })
+        .from(recipeIngredient)
+        .innerJoin(
+          ingredientName,
+          eq(ingredientName.ingredientId, recipeIngredient.ingredientId)
+        )
+        .orderBy(asc(recipeIngredient.position), asc(ingredientName.key))
+      const steps = await tx
+        .select({ recipeId: recipeStep.recipeId, name: recipeStep.appliance })
+        .from(recipeStep)
+        .where(isNotNull(recipeStep.appliance))
+        .orderBy(asc(recipeStep.position))
+
+      const ingredientNames = namesByRecipe([...written, ...catalog])
+      const appliances = namesByRecipe([
+        ...rows.map((row) => ({ recipeId: row.id, name: row.appliance })),
+        ...steps,
+      ])
+      const { compare } = new Intl.Collator(language, { numeric: true })
+      return rows
+        .map((row) => ({
+          ...row,
+          ingredientNames: ingredientNames(row.id),
+          appliances: appliances(row.id),
+        }))
+        .sort((a, b) => compare(a.title, b.title))
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" }
+  )
 }
 
 export function readRecipe(db: Database, id: string): Promise<Recipe | null> {

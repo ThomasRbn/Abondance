@@ -98,6 +98,12 @@ If the retailer has no connector, or it is broken, Abondance provides a prompt f
 
 A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Cookeo, oven...): temperature, speed, duration and program. For example: "100 °C, speed 2, 5 min".
 
+### Finding a recipe
+
+- The search looks at titles and ingredients, including the ingredients' other names in the catalog. It ignores accents and case, and every word typed must be found.
+- Filters narrow the list by time, appliance and source, and add up with the search. A recipe without a time is left out when filtering by time.
+- Sources are grouped by website, or by book whatever the page.
+
 ### Quantities and units
 
 - Three unit families: mass, volume, count. Conversions only happen within a family, unless an equivalence is defined for the ingredient (1 onion ≈ 100 g, for example).

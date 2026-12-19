@@ -145,6 +145,56 @@ test("enters, edits and deletes a complete recipe", async ({
   await expect(heading(page)).toHaveText("Page introuvable")
 })
 
+test("finds a recipe with a search and filters, and keeps them", async ({
+  page,
+}, testInfo) => {
+  const errors = watchErrors(page)
+  // The tests share one household: a word of its own keeps others out.
+  const word = `zephyr${testInfo.project.name}`
+  const add = async (name: string, minutes: string, ingredient: string) => {
+    await open(page, "/recipes/new")
+    await page.getByLabel("Titre").fill(`${name} ${word}`)
+    await page.getByLabel("Temps total (min)").fill(minutes)
+    await page.getByLabel("Appareil", { exact: true }).fill("Four à pain")
+    await page.getByLabel("Nom").fill(ingredient)
+    await save(page)
+    await expect(heading(page)).toHaveText(`${name} ${word}`)
+  }
+  await add("Gâteau", "20", "Crème fraîche")
+  await add("Tarte", "50", "Crème fraîche")
+  await add("Salade", "10", "Laitue")
+
+  await page.getByRole("link", { name: "Recettes" }).click()
+  await page.waitForLoadState("networkidle")
+  const cards = page.getByRole("listitem")
+  const search = page.getByRole("searchbox")
+  await search.fill(`CREME ${word}`)
+  await expect(cards).toHaveText([/Gâteau/, /Tarte/])
+  await expect(page.getByText("2 recettes")).toBeVisible()
+  await page.getByLabel("Appareil").selectOption("Four à pain")
+  await page.getByLabel("Temps").selectOption({ value: "30" })
+  await expect(cards).toHaveText([/Gâteau/])
+
+  await cards.getByRole("link").click()
+  await expect(heading(page)).toHaveText(`Gâteau ${word}`)
+  await page.getByRole("link", { name: "Recettes" }).click()
+  await expect(search).toHaveValue(`CREME ${word}`)
+  await expect(cards).toHaveText([/Gâteau/])
+
+  await search.fill(`laitue creme ${word}`)
+  await expect(page.getByText("Aucune recette ne correspond.")).toBeVisible()
+  await expect(cards).toHaveCount(0)
+  await page.getByRole("button", { name: "Tout effacer" }).click()
+  await expect(search).toBeFocused()
+  await expect(page.getByRole("link", { name: `Tarte ${word}` })).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    )
+  ).toBeLessThanOrEqual(0)
+  expect(errors).toEqual([])
+})
+
 test("does not overwrite someone else's change", async ({ page, context }) => {
   const address = await createRecipe(page, "Gratin partagé")
   await open(page, `${address}/edit`)

@@ -1,3 +1,4 @@
+import { plainText } from "@/lib/plain-text"
 import { m } from "@/paraglide/messages"
 import type { Aisle } from "./aisles"
 
@@ -18,20 +19,11 @@ const labels: Record<Aisle, () => string> = {
 
 export const aisleLabel = (aisle: Aisle): string => labels[aisle]()
 
-/** Text to search in or for: without accents, capitals or ligatures. */
-const plain = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replaceAll("œ", "oe")
-    .replaceAll("’", "'")
-
 /** Whether one of an ingredient's names contains what was typed. */
 export function matches(
   { name, synonyms }: { name: string; synonyms: string[] },
   search: string
 ): boolean {
-  const text = plain(search.trim())
-  return [name, ...synonyms].some((item) => plain(item).includes(text))
+  const text = plainText(search.trim())
+  return [name, ...synonyms].some((item) => plainText(item).includes(text))
 }

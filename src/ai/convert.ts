@@ -113,7 +113,9 @@ function readAmount(text: string): Amount | null {
   // Another number: a range, or something else to look at.
   if (/\d/.test(measure)) return null
   if (key === "dl") {
-    return { quantity: quantity * 10, unit: "cl", otherUnit: null }
+    // Three decimals, like any other quantity.
+    const centilitres = Math.round(quantity * 10_000) / 1000
+    return { quantity: centilitres, unit: "cl", otherUnit: null }
   }
   const unit = (Object.hasOwn(unitWords, key) && unitWords[key]) || null
   return { quantity, unit, otherUnit: unit ? null : measure || null }

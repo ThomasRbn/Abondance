@@ -40,6 +40,7 @@ describe("convertRecipe", () => {
     ["1", "pièce(s)", 1, "piece"],
     ["2", "pincées", 2, "pinch"],
     ["2", "dl", 20, "cl"],
+    ["1,005", "dl", 10.05, "cl"],
     ["1", "L", 1, "l"],
     ["3", null, 3, null],
     // Both in the same field.

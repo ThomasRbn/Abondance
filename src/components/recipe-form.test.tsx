@@ -7,8 +7,9 @@ import { emptyDraft, type RecipeDraft } from "@/recipes/draft"
 import type { RecipeInput, SaveRecipeResult } from "@/recipes/recipes.schema"
 import { RecipeForm } from "./recipe-form"
 
-const save = vi.fn<(recipe: RecipeInput) => Promise<SaveRecipeResult>>()
-const onSaved = vi.fn<(id: string) => Promise<void>>()
+const save =
+  vi.fn<(recipe: RecipeInput, approve: boolean) => Promise<SaveRecipeResult>>()
+const onSaved = vi.fn<(id: string, approve: boolean) => Promise<void>>()
 let blocker: { shouldBlockFn: () => boolean; enableBeforeUnload: () => boolean }
 
 vi.mock("@tanstack/react-router", () => ({
@@ -17,12 +18,16 @@ vi.mock("@tanstack/react-router", () => ({
   },
 }))
 
-function setup(changes: Partial<RecipeDraft> = {}) {
+function setup(changes: Partial<RecipeDraft> = {}, review = false) {
   render(
     <RecipeForm
       initial={{ ...emptyDraft(4), ...changes }}
       appliances={["Four"]}
-      ingredients={[{ name: "Farine" }]}
+      ingredients={[
+        { name: "Farine", synonyms: [] },
+        { name: "Ail", synonyms: ["Gousse d’ail"] },
+      ]}
+      review={review}
       save={save}
       onSaved={onSaved}
     />
@@ -71,29 +76,32 @@ describe("RecipeForm", () => {
     await user.type(screen.getByLabelText("Secondes"), "10")
     await user.click(submit())
 
-    expect(save).toHaveBeenCalledExactlyOnceWith({
-      title: "Crêpes",
-      servings: 4,
-      duration: null,
-      appliance: null,
-      source: null,
-      notes: null,
-      ingredients: [
-        { name: "Farine", quantity: 0.5, unit: "kg" },
-        { name: "Lait", quantity: null, unit: null },
-      ],
-      steps: [
-        {
-          text: "Mélanger.",
-          appliance: null,
-          temperature: null,
-          speed: "Turbo",
-          duration: 10,
-          program: null,
-        },
-      ],
-    })
-    expect(onSaved).toHaveBeenCalledExactlyOnceWith("new-id")
+    expect(save).toHaveBeenCalledExactlyOnceWith(
+      {
+        title: "Crêpes",
+        servings: 4,
+        duration: null,
+        appliance: null,
+        source: null,
+        notes: null,
+        ingredients: [
+          { name: "Farine", quantity: 0.5, unit: "kg" },
+          { name: "Lait", quantity: null, unit: null },
+        ],
+        steps: [
+          {
+            text: "Mélanger.",
+            appliance: null,
+            temperature: null,
+            speed: "Turbo",
+            duration: 10,
+            program: null,
+          },
+        ],
+      },
+      false
+    )
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith("new-id", false)
   })
 
   it("shows what is wrong, goes to the first error, and clears it once fixed", async () => {
@@ -202,5 +210,31 @@ describe("RecipeForm", () => {
     confirm.mockReturnValue(true)
     expect(blocker.shouldBlockFn()).toBe(false)
     vi.unstubAllGlobals()
+  })
+
+  it("approves a recipe, or saves it for later", async () => {
+    const user = setup({ title: "Flan" }, true)
+    await user.click(screen.getByRole("button", { name: "Finir plus tard" }))
+    expect(save.mock.lastCall?.[1]).toBe(false)
+    expect(onSaved).toHaveBeenLastCalledWith("new-id", false)
+    cleanup()
+    const again = setup({ title: "Flan" }, true)
+    await again.click(screen.getByRole("button", { name: "Approuver" }))
+    expect(save.mock.lastCall?.[1]).toBe(true)
+    expect(onSaved).toHaveBeenLastCalledWith("new-id", true)
+  })
+
+  it("suggests the known ingredient that a name could be", async () => {
+    const rows = ingredients("Farines", "ails frais", "Curry", "gousse d'ail")
+    const user = setup({ ingredients: rows }, true)
+    expect(screen.getAllByText("Nouvel ingrédient.")).toHaveLength(2)
+    await user.click(screen.getByRole("button", { name: /^Utiliser/ }))
+    expect(names()).toEqual(["Farines", "Ail", "Curry", "gousse d'ail"])
+    expect(screen.getAllByText("Nouvel ingrédient.")).toHaveLength(1)
+  })
+
+  it("says nothing of new ingredients outside a review", () => {
+    setup({ ingredients: ingredients("Curry") })
+    expect(screen.queryByText("Nouvel ingrédient.")).toBeNull()
   })
 })

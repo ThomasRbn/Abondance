@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto"
 import { eq } from "drizzle-orm"
 import type { Database, Transaction } from "@/db/client"
 import { photo } from "@/db/schema"
-import { type ImageResult, processImage } from "./image.server"
+import {
+  type ImageResult,
+  type ProcessedImage,
+  processImage,
+} from "./image.server"
 import { type PhotoKind, type PhotoSize, photoSizeNames } from "./sizes"
 import type { Storage } from "./storage.server"
 
@@ -15,9 +19,44 @@ export type SavePhotoResult =
   { ok: true; id: string } | Extract<ImageResult, { ok: false }>
 
 /**
- * Stores a photo sent by someone, without its metadata. `attach` links it to
- * what it shows, in the same transaction: if it throws, nothing is kept.
+ * Stores photos already processed, all or none. `attach` links them to what
+ * they show, in the same transaction: if it throws, nothing is kept.
  */
+export async function storePhotos<T>(
+  db: Database,
+  storage: Storage,
+  kind: PhotoKind,
+  images: ProcessedImage[],
+  attach: (tx: Transaction, ids: string[]) => Promise<T>
+): Promise<T> {
+  const photos = images.map((image) => ({ ...image, id: randomUUID() }))
+  try {
+    // Files first: a photo in the database always has them.
+    for (const { id, files } of photos) {
+      for (const size of photoSizeNames) {
+        await storage.write(keyOf(id, size), files[size])
+      }
+    }
+    return await db.transaction(async (tx) => {
+      if (photos.length > 0) {
+        await tx
+          .insert(photo)
+          .values(
+            photos.map(({ id, width, height }) => ({ id, kind, width, height }))
+          )
+      }
+      return attach(
+        tx,
+        photos.map(({ id }) => id)
+      )
+    })
+  } catch (error) {
+    for (const { id } of photos) await deletePhotoFiles(storage, id)
+    throw error
+  }
+}
+
+/** Stores a photo sent by someone, without its metadata: see storePhotos. */
 export async function savePhoto(
   db: Database,
   storage: Storage,
@@ -26,21 +65,17 @@ export async function savePhoto(
 ): Promise<SavePhotoResult> {
   const result = await processImage(upload.data)
   if (!result.ok) return result
-  const { width, height, files } = result.image
-  const id = randomUUID()
-  try {
-    // Files first: a photo in the database always has them.
-    for (const size of photoSizeNames) {
-      await storage.write(keyOf(id, size), files[size])
-    }
-    await db.transaction(async (tx) => {
-      await tx.insert(photo).values({ id, kind: upload.kind, width, height })
+  const id = await storePhotos(
+    db,
+    storage,
+    upload.kind,
+    [result.image],
+    async (tx, [id]) => {
+      if (!id) throw new Error("The photo was not stored")
       await attach?.(tx, id)
-    })
-  } catch (error) {
-    await deletePhotoFiles(storage, id)
-    throw error
-  }
+      return id
+    }
+  )
   return { ok: true, id }
 }
 

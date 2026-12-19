@@ -2,6 +2,7 @@ import {
   createFileRoute,
   Link,
   notFound,
+  redirect,
   useRouter,
 } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
@@ -27,6 +28,9 @@ export const Route = createFileRoute("/_authed/recipes/$recipeId/edit")({
       getIngredients(),
     ])
     if (!recipe) throw notFound()
+    if (recipe.status === "to_review") {
+      throw redirect({ to: "/recipes/$recipeId/review", params })
+    }
     return { recipe, appliances, ingredients }
   },
   head: () => ({

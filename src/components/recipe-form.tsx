@@ -6,12 +6,14 @@ import {
   TrashIcon,
 } from "@phosphor-icons/react"
 import { useBlocker } from "@tanstack/react-router"
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
+import { ingredientKey } from "@/ingredients/key"
+import { knownKeys, similarIngredients } from "@/ingredients/similar"
 import { m } from "@/paraglide/messages"
 import {
   type DraftError,
@@ -151,6 +153,7 @@ function IngredientRow({
   change,
   addNext,
   ingredientsId,
+  catalog,
   ...actions
 }: RowActions & {
   row: IngredientDraft
@@ -159,6 +162,8 @@ function IngredientRow({
   change: (changes: Partial<IngredientDraft>) => void
   addNext: () => void
   ingredientsId: string
+  /** Given to say which names are new, and which known one they could be. */
+  catalog: Catalog | null
 }) {
   const name = `ingredient-${row.key}`
   const label = m.recipe_edit_ingredient({ number })
@@ -195,6 +200,13 @@ function IngredientRow({
           <RemoveButton label={label} remove={actions.remove} />
         </div>
         <ErrorText name={`${name}-name`} errors={errors} />
+        {catalog && (
+          <NewIngredient
+            name={row.name}
+            catalog={catalog}
+            choose={(known) => change({ name: known })}
+          />
+        )}
         <div className="flex items-end gap-1">
           <div className="flex w-20 shrink-0 flex-col gap-1">
             <FieldLabel
@@ -244,6 +256,43 @@ function IngredientRow({
         <ErrorText name={`${name}-quantity`} errors={errors} />
       </fieldset>
     </li>
+  )
+}
+
+type Catalog = {
+  items: { name: string; synonyms: string[] }[]
+  known: Set<string>
+}
+
+/** Says that a name is not in the catalog yet, and what it could be. */
+function NewIngredient({
+  name,
+  catalog,
+  choose,
+}: {
+  name: string
+  catalog: Catalog
+  choose: (name: string) => void
+}) {
+  if (!name.trim() || catalog.known.has(ingredientKey(name))) return null
+  const similar = similarIngredients(name, catalog.items)
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+      <span>{m.review_new_ingredient()}</span>
+      {similar.map((known) => (
+        <Button
+          key={known}
+          type="button"
+          variant="secondary"
+          className="h-11 max-w-full bg-primary-soft px-3 text-primary"
+          onClick={() => choose(known)}
+        >
+          <span className="truncate">
+            {m.review_use_ingredient({ name: known })}
+          </span>
+        </Button>
+      ))}
+    </div>
   )
 }
 
@@ -406,20 +455,20 @@ function moved<T>(rows: T[], index: number, offset: number): T[] {
 /** Types in or edits a recipe. Nothing typed is ever lost by a failed save. */
 export function RecipeForm({
   initial,
-  unsaved = false,
+  review = false,
   appliances,
   ingredients,
   save,
   onSaved,
 }: {
   initial: RecipeDraft
-  /** Whether leaving loses something even when nothing was typed. */
-  unsaved?: boolean
+  /** To check a recipe read by an AI: approve it, or save it for later. */
+  review?: boolean
   appliances: string[]
   /** Names already used, to suggest the same spelling. */
-  ingredients: { name: string }[]
-  save: (recipe: RecipeInput) => Promise<SaveRecipeResult>
-  onSaved: (id: string) => Promise<void>
+  ingredients: { name: string; synonyms: string[] }[]
+  save: (recipe: RecipeInput, approve: boolean) => Promise<SaveRecipeResult>
+  onSaved: (id: string, approve: boolean) => Promise<void>
 }) {
   const appliancesId = useId()
   const ingredientsId = useId()
@@ -427,7 +476,7 @@ export function RecipeForm({
   const [draft, setDraft] = useState(initial)
   const [removed, setRemoved] = useState<Removed | null>(null)
   const [showErrors, setShowErrors] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const [saving, setSaving] = useState<"approve" | "save" | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const form = useRef<HTMLFormElement>(null)
 
@@ -435,7 +484,12 @@ export function RecipeForm({
   const parsed = showErrors ? parseDraft(draft) : null
   const errors = parsed && !parsed.ok ? parsed.errors : {}
 
-  const hasChanges = () => unsaved || !sameContent(saved, draft)
+  const hasChanges = () => !sameContent(saved, draft)
+  const catalog = useMemo(
+    () =>
+      review ? { items: ingredients, known: knownKeys(ingredients) } : null,
+    [review, ingredients]
+  )
   useBlocker({
     shouldBlockFn: () => hasChanges() && !window.confirm(m.recipe_edit_leave()),
     enableBeforeUnload: hasChanges,
@@ -535,8 +589,7 @@ export function RecipeForm({
     setRemoved(null)
   }
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function submit(action: "approve" | "save") {
     if (saving) return
     const result = parseDraft(draft)
     if (!result.ok) {
@@ -551,11 +604,12 @@ export function RecipeForm({
       return
     }
     setFailure(null)
-    setSaving(true)
+    setSaving(action)
     try {
-      const answer = await save(result.recipe)
+      const approve = action === "approve"
+      const answer = await save(result.recipe, approve)
       if (answer.ok) {
-        await onSaved(answer.id)
+        await onSaved(answer.id, approve)
         return
       }
       setFailure(
@@ -566,14 +620,17 @@ export function RecipeForm({
     } catch {
       setFailure(m.recipe_edit_error_failed())
     } finally {
-      setSaving(false)
+      setSaving(null)
     }
   }
 
   return (
     <form
       ref={form}
-      onSubmit={handleSubmit}
+      onSubmit={(event) => {
+        event.preventDefault()
+        void submit(review ? "approve" : "save")
+      }}
       noValidate
       // The bar at the bottom must not cover the field in focus.
       className="flex flex-1 flex-col gap-8 [&_:is(input,select,textarea,button)]:scroll-mb-28"
@@ -687,6 +744,7 @@ export function RecipeForm({
               change={(changes) => changeIngredient(row.key, changes)}
               addNext={() => addIngredient(index + 1)}
               ingredientsId={ingredientsId}
+              catalog={catalog}
               {...rowActions("ingredients", index)}
             />
           ))}
@@ -775,13 +833,32 @@ export function RecipeForm({
         <div aria-live="assertive">
           {failure && <p className="text-sm text-destructive">{failure}</p>}
         </div>
-        <Button
-          type="submit"
-          className="h-13 w-full text-base font-semibold"
-          disabled={saving}
-        >
-          {saving ? m.recipe_edit_saving() : m.recipe_edit_save()}
-        </Button>
+        <div className="flex gap-2">
+          {review && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-13 flex-1 text-base font-semibold"
+              disabled={saving !== null}
+              onClick={() => void submit("save")}
+            >
+              {saving === "save" ? m.recipe_edit_saving() : m.review_later()}
+            </Button>
+          )}
+          <Button
+            type="submit"
+            className="h-13 flex-1 text-base font-semibold"
+            disabled={saving !== null}
+          >
+            {review
+              ? saving === "approve"
+                ? m.recipe_edit_saving()
+                : m.review_approve()
+              : saving
+                ? m.recipe_edit_saving()
+                : m.recipe_edit_save()}
+          </Button>
+        </div>
       </div>
     </form>
   )

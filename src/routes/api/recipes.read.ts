@@ -1,12 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { readRecipeFromPhotos } from "@/ai/ai.server"
-import type { AiImage } from "@/ai/chat.server"
 import { getCurrentUser } from "@/auth/session.server"
 import { getDb } from "@/db/index.server"
 import { readBody } from "@/lib/read-body.server"
-import { processImage } from "@/photos/image.server"
+import { createFormatter } from "@/lib/regional"
+import { getLocale } from "@/paraglide/runtime"
+import { type ProcessedImage, processImage } from "@/photos/image.server"
 import { maxPhotoBytes } from "@/photos/sizes"
-import { maxPages, type ReadLine, readHeader } from "@/recipes/photo-import"
+import { getStorage } from "@/photos/storage.server"
+import {
+  maxPages,
+  type ReadAnswer,
+  type ReadLine,
+  readHeader,
+  type ServerStep,
+} from "@/recipes/photo-import"
+import { isEmptyReading, recipeOfRead } from "@/recipes/read-recipe"
+import { createRecipeToReview } from "@/recipes/recipes.server"
+import { readSettings } from "@/settings/settings.server"
 
 const headers = { "Cache-Control": "no-store" }
 const answer = (status: number) => new Response(null, { status, headers })
@@ -27,8 +38,42 @@ async function readFiles(
   }
 }
 
+/** Reads the pages, then saves the recipe for someone to check. */
+async function readAndSave(
+  images: ProcessedImage[],
+  onStep: (step: ServerStep) => void,
+  isCancelled: () => boolean
+): Promise<ReadAnswer> {
+  const db = getDb()
+  const result = await readRecipeFromPhotos(
+    db,
+    images.map(({ files }) => ({ type: "image/webp", data: files.large })),
+    (attempt) => onStep(attempt === "first" ? "read" : "retry")
+  )
+  if (!result.ok) return result
+  // Nobody waits for it any more: it would come as a surprise.
+  if (isCancelled() || isEmptyReading(result.data)) {
+    return { ok: true, recipeId: null }
+  }
+  const settings = await readSettings(db)
+  const { number } = createFormatter(getLocale(), settings)
+  const { recipe, toCheck } = recipeOfRead(
+    result.data,
+    settings.defaultServings,
+    (value) => number(value, { maximumFractionDigits: 3 })
+  )
+  const recipeId = await createRecipeToReview(
+    db,
+    getStorage(),
+    recipe,
+    toCheck,
+    images
+  )
+  return { ok: true, recipeId }
+}
+
 /** Says what it is doing while it reads, then answers: one JSON a line. */
-function readAloud(pages: AiImage[]): Response {
+function readAloud(images: ProcessedImage[]): Response {
   const encoder = new TextEncoder()
   let left = false
   const body = new ReadableStream<Uint8Array>({
@@ -38,8 +83,10 @@ function readAloud(pages: AiImage[]): Response {
           controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`))
       }
       try {
-        const answer = await readRecipeFromPhotos(getDb(), pages, (attempt) =>
-          send({ step: attempt === "first" ? "read" : "retry" })
+        const answer = await readAndSave(
+          images,
+          (step) => send({ step }),
+          () => left
         )
         send({ answer })
       } catch (error) {
@@ -63,8 +110,8 @@ function readAloud(pages: AiImage[]): Response {
 }
 
 /**
- * Reads a recipe on photos of its pages, with the configured AI. Keeps
- * neither the photos nor the recipe: the user checks it, then saves it.
+ * Reads a recipe on photos of its pages, with the configured AI. Both are kept
+ * once it is read, and the recipe waits to be checked.
  */
 export const Route = createFileRoute("/api/recipes/read")({
   server: {
@@ -85,7 +132,7 @@ export const Route = createFileRoute("/api/recipes/read")({
           if (!files || files.length < 1 || files.length > maxPages) {
             return answer(400)
           }
-          const pages: AiImage[] = []
+          const images: ProcessedImage[] = []
           for (const file of files) {
             // Checked, and without the location where it was taken.
             const result = await processImage(
@@ -94,9 +141,9 @@ export const Route = createFileRoute("/api/recipes/read")({
             if (!result.ok) {
               return answer(result.error === "TOO_LARGE" ? 413 : 422)
             }
-            pages.push({ type: "image/webp", data: result.image.files.large })
+            images.push(result.image)
           }
-          return readAloud(pages)
+          return readAloud(images)
         } catch (error) {
           console.error("A recipe was not read:", error)
           return answer(503)

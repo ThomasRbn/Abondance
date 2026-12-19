@@ -23,6 +23,7 @@ const summary = (
   source: null,
   favorite: false,
   photoId: null,
+  status: "approved",
   ingredientNames: [],
   appliances: [],
   ...changes,

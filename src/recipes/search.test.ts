@@ -20,6 +20,7 @@ const base: RecipeSummary = {
   source: "Carnet bleu, page 12",
   favorite: true,
   photoId: null,
+  status: "approved",
   ingredientNames: ["Poulet fermier", "Citron", "Œufs"],
   appliances: ["Four", "Robot cuiseur"],
 }

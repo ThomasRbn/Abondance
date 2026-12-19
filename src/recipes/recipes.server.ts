@@ -1,10 +1,11 @@
-import { and, asc, eq, isNotNull, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm"
 import type { Database, Transaction } from "@/db/client"
 import {
   ingredientName,
   photo,
   recipe,
   recipeIngredient,
+  recipePage,
   recipeStep,
 } from "@/db/schema"
 import {
@@ -13,7 +14,8 @@ import {
   pruneIngredients,
   resolveIngredients,
 } from "@/ingredients/ingredients.server"
-import { deletePhotoFiles } from "@/photos/photos.server"
+import type { ProcessedImage } from "@/photos/image.server"
+import { deletePhotoFiles, storePhotos } from "@/photos/photos.server"
 import type { Storage } from "@/photos/storage.server"
 import type {
   Recipe,
@@ -21,6 +23,7 @@ import type {
   RecipeSummary,
   SaveRecipeResult,
 } from "./recipes.schema"
+import type { RecipeStatus } from "./status"
 import type { ImportRequest } from "./transfer"
 
 /** Each recipe's names, without repeating any. */
@@ -53,6 +56,7 @@ export function listRecipes(
           source: recipe.source,
           favorite: recipe.favorite,
           photoId: recipe.photoId,
+          status: recipe.status,
         })
         .from(recipe)
         .orderBy(asc(recipe.createdAt), asc(recipe.id))
@@ -98,6 +102,15 @@ export function listRecipes(
   )
 }
 
+async function pagesOf(tx: Transaction, recipeId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ id: recipePage.photoId })
+    .from(recipePage)
+    .where(eq(recipePage.recipeId, recipeId))
+    .orderBy(asc(recipePage.position))
+  return rows.map(({ id }) => id)
+}
+
 export function readRecipe(db: Database, id: string): Promise<Recipe | null> {
   // One snapshot: a change by someone else never mixes two versions.
   return db.transaction(
@@ -114,6 +127,8 @@ export function readRecipe(db: Database, id: string): Promise<Recipe | null> {
           notes: recipe.notes,
           favorite: recipe.favorite,
           photoId: recipe.photoId,
+          status: recipe.status,
+          toCheck: recipe.toCheck,
         })
         .from(recipe)
         .where(eq(recipe.id, id))
@@ -139,7 +154,8 @@ export function readRecipe(db: Database, id: string): Promise<Recipe | null> {
         .from(recipeStep)
         .where(eq(recipeStep.recipeId, id))
         .orderBy(asc(recipeStep.position))
-      return { ...row, ingredients, steps }
+      const pages = await pagesOf(tx, id)
+      return { ...row, ingredients, steps, pageIds: pages }
     },
     { isolationLevel: "repeatable read", accessMode: "read only" }
   )
@@ -148,13 +164,17 @@ export function readRecipe(db: Database, id: string): Promise<Recipe | null> {
 async function insertContent(
   tx: Transaction,
   recipeId: string,
-  { ingredients, steps }: Pick<RecipeInput, "ingredients" | "steps">
+  { ingredients, steps }: Pick<RecipeInput, "ingredients" | "steps">,
+  status: RecipeStatus
 ) {
   if (ingredients.length > 0) {
-    const idOf = await resolveIngredients(
-      tx,
-      ingredients.map((item) => item.name)
-    )
+    const idOf =
+      status === "approved"
+        ? await resolveIngredients(
+            tx,
+            ingredients.map((item) => item.name)
+          )
+        : () => null
     await tx.insert(recipeIngredient).values(
       ingredients.map((item, position) => ({
         ...item,
@@ -184,8 +204,38 @@ export function createRecipe(
       .values({ ...fields, ...known })
       .returning({ id: recipe.id })
     if (!row) throw new Error("The recipe was not created")
-    await insertContent(tx, row.id, { ingredients, steps })
+    await insertContent(tx, row.id, { ingredients, steps }, "approved")
     return row.id
+  })
+}
+
+/**
+ * Saves a recipe read by an AI with the photos of its pages, for someone to
+ * check. The catalog does not know it until it is approved.
+ */
+export function createRecipeToReview(
+  db: Database,
+  storage: Storage,
+  { ingredients, steps, ...fields }: RecipeInput,
+  toCheck: string[],
+  pages: ProcessedImage[]
+): Promise<string> {
+  return storePhotos(db, storage, "source", pages, async (tx, photoIds) => {
+    const [row] = await tx
+      .insert(recipe)
+      .values({ ...fields, toCheck, status: "to_review" })
+      .returning({ id: recipe.id })
+    if (!row) throw new Error("The recipe was not created")
+    const recipeId = row.id
+    await insertContent(tx, recipeId, { ingredients, steps }, "to_review")
+    if (photoIds.length > 0) {
+      await tx
+        .insert(recipePage)
+        .values(
+          photoIds.map((photoId, position) => ({ photoId, recipeId, position }))
+        )
+    }
+    return recipeId
   })
 }
 
@@ -195,15 +245,20 @@ export function updateRecipe(
   id: string,
   version: number,
   { ingredients, steps, ...fields }: RecipeInput,
-  extras: { favorite?: boolean } = {}
+  { approve, ...extras }: { favorite?: boolean; approve?: boolean } = {}
 ): Promise<SaveRecipeResult> {
   return db.transaction(async (tx): Promise<SaveRecipeResult> => {
     await lockCatalog(tx)
     const [updated] = await tx
       .update(recipe)
-      .set({ ...fields, ...extras, version: sql`${recipe.version} + 1` })
+      .set({
+        ...fields,
+        ...extras,
+        ...(approve && { status: "approved", toCheck: [] }),
+        version: sql`${recipe.version} + 1`,
+      })
       .where(and(eq(recipe.id, id), eq(recipe.version, version)))
-      .returning({ id: recipe.id })
+      .returning({ status: recipe.status })
     if (!updated) {
       const [current] = await tx
         .select({ id: recipe.id })
@@ -214,7 +269,7 @@ export function updateRecipe(
     const former = await ingredientsOf(tx, id)
     await tx.delete(recipeIngredient).where(eq(recipeIngredient.recipeId, id))
     await tx.delete(recipeStep).where(eq(recipeStep.recipeId, id))
-    await insertContent(tx, id, { ingredients, steps })
+    await insertContent(tx, id, { ingredients, steps }, updated.status)
     await pruneIngredients(tx, former)
     return { ok: true, id }
   })
@@ -247,25 +302,27 @@ export async function recipeExists(db: Database, id: string): Promise<boolean> {
   return found.length > 0
 }
 
-/** Deletes a recipe and its photo. Does nothing if it is already gone. */
+/** Deletes a recipe and its photos. Does nothing if it is already gone. */
 export async function deleteRecipe(
   db: Database,
   storage: Storage,
   id: string
 ): Promise<void> {
-  const photoId = await db.transaction(async (tx) => {
+  const photoIds = await db.transaction(async (tx) => {
     await lockCatalog(tx)
     const former = await ingredientsOf(tx, id)
+    const pages = await pagesOf(tx, id)
     const [deleted] = await tx
       .delete(recipe)
       .where(eq(recipe.id, id))
       .returning({ photoId: recipe.photoId })
+    if (!deleted) return []
     await pruneIngredients(tx, former)
-    if (!deleted?.photoId) return null
-    await tx.delete(photo).where(eq(photo.id, deleted.photoId))
-    return deleted.photoId
+    const ids = [...(deleted.photoId ? [deleted.photoId] : []), ...pages]
+    if (ids.length > 0) await tx.delete(photo).where(inArray(photo.id, ids))
+    return ids
   })
-  if (photoId) await deletePhotoFiles(storage, photoId)
+  for (const photoId of photoIds) await deletePhotoFiles(storage, photoId)
 }
 
 /**
@@ -285,7 +342,7 @@ export async function setFavorite(
   return updated.length > 0
 }
 
-/** Appliances already used, to suggest the same spelling. */
+/** Appliances of the approved recipes, to suggest the same spelling. */
 export async function listAppliances(
   db: Database,
   language: string
@@ -293,12 +350,15 @@ export async function listAppliances(
   const rows = await db
     .select({ name: recipe.appliance })
     .from(recipe)
-    .where(isNotNull(recipe.appliance))
+    .where(and(isNotNull(recipe.appliance), eq(recipe.status, "approved")))
     .union(
       db
         .select({ name: recipeStep.appliance })
         .from(recipeStep)
-        .where(isNotNull(recipeStep.appliance))
+        .innerJoin(recipe, eq(recipe.id, recipeStep.recipeId))
+        .where(
+          and(isNotNull(recipeStep.appliance), eq(recipe.status, "approved"))
+        )
     )
   return rows
     .flatMap(({ name }) => name ?? [])

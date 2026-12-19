@@ -11,7 +11,6 @@ import {
 } from "@phosphor-icons/react"
 import { cn } from "cn"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
-import type { ReadRecipe } from "@/ai/convert"
 import { aiErrorMessage } from "@/components/ai-error"
 import { Button } from "@/components/ui/button"
 import { m } from "@/paraglide/messages"
@@ -94,9 +93,6 @@ function failureMessage(error: unknown): string {
   }
 }
 
-const isEmpty = ({ title, ingredients, steps }: ReadRecipe) =>
-  !title && ingredients.length === 0 && steps.length === 0
-
 /** Chooses the photos or the PDF of a recipe's pages, then has them read. */
 export function RecipePhotoImport({
   pages,
@@ -115,8 +111,8 @@ export function RecipePhotoImport({
     onStep: (step: ServerStep) => void,
     signal: AbortSignal
   ) => Promise<ReadAnswer>
-  /** Gets the photos as they were sent: turned the right way up. */
-  onRead: (recipe: ReadRecipe, sent: Blob[]) => void
+  /** Gets the recipe, saved and waiting to be checked. */
+  onRead: (recipeId: string) => Promise<void>
 }) {
   const picker = useRef<HTMLInputElement>(null)
   const pdfPicker = useRef<HTMLInputElement>(null)
@@ -217,8 +213,8 @@ export function RecipePhotoImport({
       )
       if (controller.signal.aborted) return
       if (!answer.ok) setFailure(aiErrorMessage(answer.error))
-      else if (isEmpty(answer.data)) setFailure(m.photo_import_error_empty())
-      else onRead(answer.data, sent)
+      else if (!answer.recipeId) setFailure(m.photo_import_error_empty())
+      else await onRead(answer.recipeId)
     } catch (error) {
       if (!controller.signal.aborted) setFailure(failureMessage(error))
     } finally {

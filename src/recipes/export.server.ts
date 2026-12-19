@@ -11,8 +11,9 @@ async function exportRecipe(
   id: string
 ): Promise<ExportedRecipe | null> {
   const recipe = await readRecipe(db, id)
-  if (!recipe) return null
-  const { version: _, photoId, ...content } = recipe
+  // Imported elsewhere, it would count as approved.
+  if (recipe?.status !== "approved") return null
+  const { version: _, photoId, status, toCheck, pageIds, ...content } = recipe
   const data = photoId && (await readPhoto(db, storage, photoId, "large"))
   return {
     ...content,

@@ -2,6 +2,8 @@
 
 Abondance exports recipes to a JSON file, and imports them from it: **Settings > Export and import**. This page describes version 1 of the file, for anyone who wants to read it or write one.
 
+Recipes still to review are not exported, and neither are the pages that a recipe was read on.
+
 ```json
 {
   "format": "abondance-recipes",

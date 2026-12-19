@@ -103,6 +103,13 @@ A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Co
 - Favorites and notes belong to the whole household, like the recipe. Notes are edited with the recipe; a favorite or a photo can change while someone else is editing it.
 - A recipe has one photo of the dish. A new one replaces it, and deleting the recipe deletes it.
 
+### Reviewing a recipe
+
+- A recipe read by an AI is saved as soon as it is read, with the photos of its pages, and waits in "To review". Nothing is lost by leaving the page. A cancelled reading saves nothing.
+- Until someone approves it, it cannot be planned or exported, and its ingredients do not enter the catalog: a misread name must not stay there.
+- An ingredient that the catalog does not know is marked as new, with up to three known ones that it could be. The user chooses: nothing is replaced on its own.
+- Approving is final. The pages stay with the recipe, and are deleted with it.
+
 ### Finding a recipe
 
 - The search looks at titles and ingredients, including the ingredients' other names in the catalog. It ignores accents and case, and every word typed must be found.

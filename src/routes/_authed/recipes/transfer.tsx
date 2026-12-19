@@ -19,7 +19,10 @@ export const Route = createFileRoute("/_authed/recipes/transfer")({
 
 function TransferPage() {
   const router = useRouter()
-  const recipes = Route.useLoaderData()
+  // Recipes to review stay out: nobody has checked them yet.
+  const recipes = Route.useLoaderData().filter(
+    ({ status }) => status === "approved"
+  )
   const save = useServerFn(importRecipeFn)
   const removePhoto = useServerFn(removeRecipePhotoFn)
   return (

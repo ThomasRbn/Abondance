@@ -56,7 +56,8 @@ export const updateRecipeFn = createServerFn({ method: "POST" })
   .validator(updateRecipeSchema)
   .handler(async ({ data }): Promise<SaveRecipeResult> => {
     await requireCurrentSession()
-    return updateRecipe(getDb(), data.id, data.version, data.recipe)
+    const { id, version, recipe, approve } = data
+    return updateRecipe(getDb(), id, version, recipe, { approve })
   })
 
 export const importRecipeFn = createServerFn({ method: "POST" })

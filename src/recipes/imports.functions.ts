@@ -14,6 +14,8 @@ import {
   readSecondReading,
   retryImport,
 } from "./imports.server"
+import { linkSchema } from "./link"
+import { importLink } from "./link-import.server"
 
 const idSchema = z.object({ id: z.uuid() })
 
@@ -45,6 +47,13 @@ export const deleteImportFn = createServerFn({ method: "POST" })
     await requireCurrentSession()
     await deleteImport(getDb(), getStorage(), data.id)
     return { ok: true }
+  })
+
+export const importLinkFn = createServerFn({ method: "POST" })
+  .validator(linkSchema)
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    return importLink(getDb(), data.link, getLocale())
   })
 
 export const getReadingModels = createServerFn({ method: "GET" }).handler(

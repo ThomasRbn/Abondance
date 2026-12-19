@@ -115,6 +115,14 @@ A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Co
 - The pages can be read again, by the fallback model or the main one. The recipe does not change: what the new reading says differently is listed, against the form as it is, corrections included. Each difference is taken by hand, or all at once, and can be undone. Approving drops the new reading.
 - Approving is final. The pages stay with the recipe, and are deleted with it.
 
+### Importing from a link
+
+- Many sites describe their recipes for search engines, as [schema.org](https://schema.org/Recipe) data in the page. Abondance reads it, without AI. The recipe waits in "To review" with a link to its page, and the same checks as one read on photos.
+- Nothing is guessed: "2-3 carrots" or a measure that Abondance does not have is listed for the user to check.
+- When a page cannot be read, the reason is given, and importing screenshots is offered instead.
+- Monsieur Cuisine is one of those: its pages get their recipes from a private, undocumented service. Abondance does not use it.
+- The server only reads public pages. It refuses every address of a private network, after each name lookup and each redirect, ports other than the usual ones, pages over 5 MB, and anything that takes over 15 seconds.
+
 ### Finding a recipe
 
 - The search looks at titles and ingredients, including the ingredients' other names in the catalog. It ignores accents and case, and every word typed must be found.

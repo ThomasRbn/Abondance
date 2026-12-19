@@ -3,7 +3,7 @@ import { parseQuantity } from "@/recipes/draft"
 import type { Unit } from "@/recipes/units"
 import type { CopiedRecipe } from "./tasks"
 
-type ReadIngredient = {
+export type ReadIngredient = {
   name: string
   quantity: number | null
   unit: Unit | null
@@ -75,7 +75,7 @@ const unitKey = (word: string) =>
     .join("")
 
 /** What is left of "200 g de farine" once the quantity is gone. */
-const linkingWord = /^(?:de la |de l['’]|du |des |de |d['’])/i
+export const linkingWord = /^(?:de la |de l['’]|du |des |de |d['’])/i
 
 /** "sachet de levure", with "sachet" as the unit, is "levure". */
 function withoutMeasure(name: string, unit: string | null): string {
@@ -102,7 +102,7 @@ type Amount = Omit<ReadIngredient, "name">
  * Reads "500 g", "2½ cs" or "1 sachet(s)". Returns null when the number is not
  * a single one, such as "2-3".
  */
-function readAmount(text: string): Amount | null {
+export function readAmount(text: string): Amount | null {
   const [, number = "", word = ""] =
     /^([\d\s.,/⁄¼½¾⅓⅔⅛]*)(.*)$/su.exec(text.trim()) ?? []
   const quantity = parseQuantity(number)

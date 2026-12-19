@@ -274,6 +274,17 @@ describe.skipIf(!testDatabaseUrl)("production server", () => {
       expect(await response.text()).toContain("Page not found")
     })
 
+    it.each([
+      "/recipes/00000000-0000-4000-8000-000000000000",
+      "/recipes/not-an-id",
+      "/recipes/'%3Bdrop%20table%20recipe",
+      "/recipes/not-an-id/edit",
+    ])("answers an unknown recipe with a 404: %s", async (path) => {
+      const response = await get(path, { headers: authedHeaders() })
+      expect(response.status).toBe(404)
+      expect(await response.text()).toContain("Page introuvable")
+    })
+
     it("does not reflect a hostile path into the page", async () => {
       const response = await get("/%3Cscript%3Ealert(1)%3C%2Fscript%3E")
       expect(response.status).toBe(404)

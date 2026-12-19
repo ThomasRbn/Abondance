@@ -4,10 +4,14 @@ import {
   check,
   index,
   integer,
+  numeric,
   pgTable,
   text,
   timestamp,
+  unique,
+  uuid,
 } from "drizzle-orm/pg-core"
+import { units } from "../recipes/units"
 
 /** Household settings. An installation serves one household, so this table holds a single row. */
 export const settings = pgTable(
@@ -134,4 +138,79 @@ export const verification = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [index("verification_identifier_idx").on(table.identifier)]
+)
+
+export const recipe = pgTable(
+  "recipe",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    title: text().notNull(),
+    servings: integer().notNull(),
+    /** Total time, in minutes. */
+    duration: integer(),
+    appliance: text(),
+    /** Where it comes from: a link, a book, a person. */
+    source: text(),
+    /** Goes up with each change, so that nobody overwrites someone else's. */
+    version: integer().notNull().default(1),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    check("recipe_title_not_blank", sql`btrim(${table.title}) <> ''`),
+    check("recipe_servings_positive", sql`${table.servings} > 0`),
+    check("recipe_duration_positive", sql`${table.duration} > 0`),
+  ]
+)
+
+/** An ingredient as written in a recipe. #9 will link it to the catalog. */
+export const recipeIngredient = pgTable(
+  "recipe_ingredient",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    recipeId: uuid()
+      .notNull()
+      .references(() => recipe.id, { onDelete: "cascade" }),
+    position: integer().notNull(),
+    name: text().notNull(),
+    /** Null when the recipe does not say how much. */
+    quantity: numeric({ precision: 9, scale: 3, mode: "number" }),
+    /** Null when counting: "3 eggs". */
+    unit: text({ enum: units }),
+  },
+  (table) => [
+    unique("recipe_ingredient_position").on(table.recipeId, table.position),
+    check("recipe_ingredient_name_not_blank", sql`btrim(${table.name}) <> ''`),
+    check("recipe_ingredient_quantity_positive", sql`${table.quantity} > 0`),
+  ]
+)
+
+/** A step, with optional settings for the appliance it uses. */
+export const recipeStep = pgTable(
+  "recipe_step",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    recipeId: uuid()
+      .notNull()
+      .references(() => recipe.id, { onDelete: "cascade" }),
+    position: integer().notNull(),
+    text: text().notNull(),
+    /** Only when it differs from the recipe's. */
+    appliance: text(),
+    /** In degrees Celsius. */
+    temperature: integer(),
+    /** Text, because appliances have speeds such as "Turbo" or "3-4". */
+    speed: text(),
+    /** In seconds. */
+    duration: integer(),
+    program: text(),
+  },
+  (table) => [
+    unique("recipe_step_position").on(table.recipeId, table.position),
+    check("recipe_step_text_not_blank", sql`btrim(${table.text}) <> ''`),
+    check("recipe_step_duration_positive", sql`${table.duration} > 0`),
+  ]
 )

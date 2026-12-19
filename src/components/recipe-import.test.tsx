@@ -129,6 +129,39 @@ describe("RecipeImport", () => {
   })
 
   it.each([
+    ["is read", (text: string) => Promise.resolve(text)],
+    ["fails", () => Promise.reject(new Error("unreadable"))],
+  ])("keeps the last file chosen when a slower one %s", async (_, end) => {
+    const slow = new File([], "slow.json", { type: "application/json" })
+    let finish = () => {}
+    slow.text = () =>
+      new Promise<void>((resolve) => {
+        finish = resolve
+      }).then(() => end(exportOf(["Riz", "Dal"].map(recipe))))
+    const user = await choose(exportOf([recipe("Dal")]))
+    await screen.findByText(/^Nouvelles.: 1 recette\.$/)
+    const input = screen.getByLabelText("Choisir un fichier", {
+      selector: "input",
+    })
+    await user.upload(input, slow)
+    expect(screen.queryByText(/^Nouvelles/)).toBeNull()
+    await user.upload(
+      input,
+      new File([exportOf([recipe("Soupe")])], "fast.json", {
+        type: "application/json",
+      })
+    )
+    await screen.findByText(/^Nouvelles.: 1 recette\.$/)
+    finish()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(screen.getByText(/^Nouvelles.: 1 recette\.$/)).toBeTruthy()
+    expect(screen.queryByText(/n’est pas un export/)).toBeNull()
+    await user.click(start())
+    await screen.findByText(/^Importées/)
+    expect(save.mock.calls.map(([r]) => r.recipe.title)).toEqual(["Soupe"])
+  })
+
+  it.each([
     ["{", /n’est pas un export/],
     [exportOf([], 2), /version plus récente/],
     [exportOf([]), /ne contient aucune recette/],

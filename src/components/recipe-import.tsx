@@ -38,6 +38,7 @@ export function RecipeImport({
   onImported: () => Promise<void>
 }) {
   const picker = useRef<HTMLInputElement>(null)
+  const lastChosen = useRef<File>(null)
   const [file, setFile] = useState<{
     recipes: ExportedRecipe[]
     unreadable: string[]
@@ -65,12 +66,16 @@ export function RecipeImport({
   const kept = items.filter((item) => !item.existing || item.choice !== "skip")
 
   async function handleFile(chosen: File) {
+    lastChosen.current = chosen
     setFile(null)
     setChoices({})
     setReport(null)
     setFailure(null)
     try {
-      const result = readExport(await chosen.text())
+      const text = await chosen.text()
+      // Another file was chosen while this one was being read.
+      if (lastChosen.current !== chosen) return
+      const result = readExport(text)
       if (!result.ok) {
         setFailure(
           result.error === "NEWER_VERSION"
@@ -83,6 +88,7 @@ export function RecipeImport({
         setFile(result)
       }
     } catch {
+      if (lastChosen.current !== chosen) return
       setFailure(m.transfer_import_error_unreadable())
     }
   }

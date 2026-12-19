@@ -369,6 +369,7 @@
   "import_retry_other": "Nouvel essai dans {count} minutes.",
   "import_retry": "Réessayer : {row}",
   "import_remove_confirm": "Supprimer cet import et ses pages ?",
+  "import_action_failed": "L’action a échoué. Vérifiez votre connexion et réessayez.",
   "import_error_failed": "La lecture a échoué plusieurs fois.",
   "import_background": "Continuer en arrière-plan",
   "import_step_wait": "En attente de son tour",

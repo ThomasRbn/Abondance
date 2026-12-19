@@ -137,7 +137,7 @@ export function PendingImports({
         aria-live="polite"
         className="pb-2 text-sm text-destructive empty:hidden"
       >
-        {failed && m.recipe_edit_error_failed()}
+        {failed && m.import_action_failed()}
       </p>
     </section>
   )

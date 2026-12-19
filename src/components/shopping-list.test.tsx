@@ -228,3 +228,26 @@ it("keeps the keyboard on the item that moves", async () => {
     screen.getByRole("button", { name: "Buy: Salt" })
   )
 })
+
+it("leaves the keyboard alone once someone went elsewhere", async () => {
+  const user = userEvent.setup()
+  const done = actions()
+  const salt = item({ name: "Salt", staple: true, toCheck: true })
+  const leek = item({ name: "Leek" })
+  const list = (items: ShoppingItem[]) => (
+    <ShoppingList
+      suggestions={[]}
+      format={format}
+      actions={done}
+      items={items}
+    />
+  )
+  const { rerender } = render(list([salt, leek]))
+  await user.click(screen.getByRole("button", { name: "Buy: Salt" }))
+  // Its meal was removed by someone else.
+  rerender(list([leek]))
+  const row = screen.getByText("Leek").closest("summary")
+  row?.focus()
+  rerender(list([{ ...salt, toCheck: false }, leek]))
+  expect(document.activeElement).toBe(row)
+})

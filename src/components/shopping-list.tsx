@@ -50,15 +50,13 @@ export function ShoppingList({
     ({ key, toCheck }) => key === place?.key && toCheck === place.toCheck
   )
   useEffect(() => {
-    if (!place) return
-    const moved = [
-      ...(top.current?.querySelectorAll<HTMLElement>("[data-item]") ?? []),
-    ].find((element) => element.dataset.item === place.key)
-    if (isThere && moved) {
-      moved.focus()
-      setPlace(null)
-    } else {
-      top.current?.focus({ preventScroll: true })
+    if (!place || !isThere) return
+    setPlace(null)
+    // Someone who went elsewhere in the meantime stays there.
+    if (document.activeElement !== top.current) return
+    const buttons = top.current?.querySelectorAll<HTMLElement>("[data-item]")
+    for (const button of buttons ?? []) {
+      if (button.dataset.item === place.key) button.focus()
     }
   }, [place, isThere])
 
@@ -79,9 +77,9 @@ export function ShoppingList({
     try {
       await action()
       await actions.refresh()
+      top.current?.focus({ preventScroll: true })
       setNotice(done.notice ?? null)
-      if (done.place) setPlace(done.place)
-      else top.current?.focus({ preventScroll: true })
+      setPlace(done.place ?? null)
       return true
     } catch {
       setFailed(true)

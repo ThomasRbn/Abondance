@@ -419,5 +419,11 @@
   "week_restored": "Repas remis : {title}",
   "week_meal_gone": "Ce repas ou sa recette n’existe plus.",
   "week_recipe_gone": "Cette recette n’existe plus.",
-  "week_failed": "L’action a échoué. Vérifiez votre connexion et réessayez."
+  "week_failed": "L’action a échoué. Vérifiez votre connexion et réessayez.",
+  "shopping_title": "Courses",
+  "shopping_description": "Pour les repas prévus à partir d’aujourd’hui et ceux sans date. La liste suit la semaine.",
+  "shopping_empty_title": "Rien à acheter",
+  "shopping_empty_description": "Prévoyez des repas : leurs ingrédients s’additionneront ici.",
+  "shopping_at_least": "au moins {amount}",
+  "shopping_no_amount": "sans quantité"
 }

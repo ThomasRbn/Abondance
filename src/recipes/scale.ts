@@ -60,3 +60,15 @@ export function scaleAmount(
     ? { quantity: clean(kept * below.size), unit: below.unit }
     : { quantity: clean(kept), unit }
 }
+
+/** An amount to buy, in g, ml or pieces: enough, and easy to read. */
+export function roundUp({ quantity, unit }: Amount): Amount {
+  if (quantity === null) return { quantity, unit }
+  // Nobody buys half an egg, or a fraction of a gram.
+  const size = Math.max(step(quantity, unit), 1)
+  const rounded = Math.max(Math.ceil(quantity / size), 1) * size
+  if (rounded < 1000) return { quantity: rounded, unit }
+  if (unit === "g") return { quantity: rounded / 1000, unit: "kg" }
+  if (unit === "ml") return { quantity: rounded / 1000, unit: "l" }
+  return { quantity: rounded, unit }
+}

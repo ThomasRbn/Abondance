@@ -18,8 +18,10 @@ import { getRecipes } from "@/recipes/recipes.functions"
 
 export const Route = createFileRoute("/_authed/")({
   loader: async () => {
-    const [recipes, imports] = await Promise.all([getRecipes(), getImports()])
-    return { recipes, imports }
+    // Not at the same time: an import that ends between the two answers would be
+    // in neither, and nothing would refresh the page.
+    const imports = await getImports()
+    return { recipes: await getRecipes(), imports }
   },
   head: () => ({ meta: [{ title: `${m.recipes_title()} · Abondance` }] }),
   component: RecipesPage,

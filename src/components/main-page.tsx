@@ -2,6 +2,7 @@ import {
   BookOpenIcon,
   CalendarBlankIcon,
   GearSixIcon,
+  ShoppingCartSimpleIcon,
 } from "@phosphor-icons/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
@@ -11,6 +12,7 @@ import { m } from "@/paraglide/messages"
 const tabs = [
   { to: "/", label: m.recipes_title, Icon: BookOpenIcon },
   { to: "/week", label: m.week_title, Icon: CalendarBlankIcon },
+  { to: "/shopping", label: m.shopping_title, Icon: ShoppingCartSimpleIcon },
 ] as const
 
 /**

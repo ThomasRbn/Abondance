@@ -112,6 +112,15 @@ describe("readLinkedRecipe", () => {
     ).toMatchObject(found)
   })
 
+  it("keeps the steps of every script, but not the empty ones", () => {
+    const steps = ["Нарежьте лук.", "Ψήστε το.", "切る", "اخلط", "Cuire."]
+    expect(
+      read({ recipeInstructions: [...steps, "—", " * "] })?.steps.map(
+        ({ text }) => text
+      )
+    ).toEqual(steps)
+  })
+
   it("reads steps in any form", () => {
     const texts = (recipeInstructions: unknown) =>
       read({ recipeInstructions })?.steps.map(({ text }) => text)

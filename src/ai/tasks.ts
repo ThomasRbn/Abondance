@@ -5,6 +5,8 @@ import { z } from "zod"
 
 /** Something to do, with the settings of the appliance. */
 const taskSchema = z.object({
+  /** The food it is about: neighbors about the same one are put together. */
+  about: z.string().nullable(),
   text: z.string(),
   appliance: z.string().nullable(),
   /** In degrees Celsius. */
@@ -71,6 +73,7 @@ export const readRecipeInstructions = `You copy recipes from photos of cookbooks
 - steps: one entry per step of the page, in order, with its whole text. When steps are numbered, give one entry per number, with all its paragraphs.
   - "text": the whole text of the step, word for word, without its number and its title.
   - "tasks": the same text again, divided so that things that have nothing to do with each other are apart. Every sentence of "text" is in exactly one task, unchanged and in the same order. A task is all that is done in a row for one part of the dish: preparing a food, cooking it, seasoning it and setting it aside are a single task. Start a new task only when the step turns to another part of the dish, or to the oven. Most steps have one to three tasks. Mixing, seasoning, draining, checking or adding to the same pan is never a task by itself: it goes with the sentence before. Cutting several foods in a row is a single task, and so is serving. For example, "Preheat the oven. Peel and slice the carrots. Fry them for 5 min, then add salt. Meanwhile, whip the cream with the sugar." has three tasks: "Preheat the oven.", "Peel and slice the carrots. Fry them for 5 min, then add salt." and "Meanwhile, whip the cream with the sugar."
+  - "about": the main food of the task, or the part of the dish it makes, in one to three words, such as "carrots" or "whipped cream". Use exactly the same words for every task about the same food, in all the steps: boiling the water for the beans, trimming the beans and cooking them are all about "beans". Use "oven" for preheating, "serving" for serving, and null for several unrelated foods.
   - Also fill in the appliance settings of each task when it gives them: temperature in °C (the conventional one if there are two: "220°C (200°C fan)" is 220), speed, duration in minutes of the main cooking, program.`
 
 /** What to buy, and the products a store offers for it. */

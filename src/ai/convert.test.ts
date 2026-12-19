@@ -101,7 +101,7 @@ describe("convertRecipe", () => {
       ].map((name) => ({ ...ingredient, unit: "sachet(s)", name })),
       steps: ["1. Cuire.", "3 œufs à battre.", "2. Servir."].map((text) => ({
         text,
-        tasks: [{ ...task, text }],
+        tasks: [{ ...task, about: null, text }],
       })),
     })
     expect(ingredients.map(({ name }) => name)).toEqual([
@@ -126,7 +126,7 @@ describe("convertRecipe", () => {
       ...sampleRecipe,
       steps: [25, 0.5, 0, null].map((duration) => ({
         text: task.text,
-        tasks: [{ ...task, duration }],
+        tasks: [{ ...task, about: null, duration }],
       })),
     })
     expect(steps.map(({ duration }) => duration)).toEqual([
@@ -139,7 +139,7 @@ describe("convertRecipe", () => {
 
   type Settings = Omit<
     (typeof sampleRecipe)["steps"][number]["tasks"][number],
-    "text"
+    "text" | "about"
   >
   const none: Settings = {
     appliance: null,
@@ -155,7 +155,11 @@ describe("convertRecipe", () => {
       steps: [
         {
           text,
-          tasks: tasks.map(([text, settings]) => ({ ...settings, text })),
+          tasks: tasks.map(([text, settings]) => ({
+            ...settings,
+            about: null,
+            text,
+          })),
         },
       ],
     }).steps
@@ -167,35 +171,83 @@ describe("convertRecipe", () => {
     ])
   })
 
-  it("makes a step of each separate task", () => {
+  it("makes a step of each separate task, in the words of the page", () => {
     expect(
       divide(
-        "1. Préchauffez le four. Pelez ½ courge,\npuis coupez-la.",
+        "1. Préchauffez le four. Pelez ½ courge,\npuis coupez-la (5-6 min). Salez.",
         ["1. Préchauffez le four.", oven],
-        [" ", none],
-        ["Pelez 1/2 courge, puis coupez-la. ", none]
+        // Changed and shortened by the model.
+        ["Pelez 1/2 courge, puis coupez-la (6 min).", none]
       )
     ).toEqual([
       { ...oven, text: "Préchauffez le four." },
-      { ...none, text: "Pelez 1/2 courge, puis coupez-la." },
+      {
+        ...none,
+        text: "Pelez ½ courge,\npuis coupez-la (5-6 min). Salez.",
+      },
     ])
   })
 
   it.each([
-    ["forgets a sentence", ["Cuire 5-6 min."]],
-    ["changes a number", ["Cuire 6 min.", "Saler."]],
     ["changes the order", ["Saler.", "Cuire 5-6 min."]],
-    ["repeats a sentence", ["Cuire 5-6 min.", "Saler.", "Saler."]],
+    ["cuts a sentence", ["Cuire 5-6 min.", "bien remuer."]],
+    ["gives an empty task", ["Cuire 5-6 min.", " "]],
     ["gives no task", []],
   ])("keeps the step whole when the model %s", (_, texts) => {
-    const text = "Cuire 5-6 min. Saler."
-    const [first, ...others] = divide(
-      text,
-      ...texts.map((text): [string, Settings] => [text, oven])
+    const text = "Cuire 5-6 min, bien remuer. Saler."
+    const tasks = texts.map((text): [string, Settings] => [text, oven])
+    // Which settings are those of the whole step is unknown.
+    expect(divide(text, ...tasks)).toEqual([{ ...none, text }])
+  })
+
+  it("still divides a step when one of its tasks is not in it", () => {
+    const steps = divide(
+      "Lire. Cuire. Remuer. Saler. Servir.",
+      ["Cuire.", oven],
+      ["Lire.", none],
+      ["Poivrer.", none],
+      ["Saler.", none],
+      ["Saler.", none]
     )
-    expect(others).toEqual([])
-    // The settings of one task are not those of several.
-    expect(first).toEqual({ ...(texts.length === 1 ? oven : none), text })
+    expect(steps).toEqual([
+      { ...oven, text: "Lire. Cuire. Remuer." },
+      { ...none, text: "Saler. Servir." },
+    ])
+  })
+
+  it("puts together neighbors about the same food, across steps", () => {
+    const task = (about: string | null, text: string, settings = none) => ({
+      ...settings,
+      about,
+      text,
+    })
+    const bake = { ...oven, duration: 30 }
+    const fry = { ...none, appliance: "poêle", duration: 5 }
+    const { steps } = convertRecipe({
+      ...sampleRecipe,
+      steps: [
+        [task("four", "Préchauffer.", oven), task("Pommes", "Couper.")],
+        [task("pommes", "Huiler."), task("pommes", "Enfourner.", bake)],
+        [task("ail et champignons", "Dorer.", fry)],
+        [task("champignons", "Réserver."), task("sauce", "Mélanger.")],
+        // Not next to the others: the order of the recipe stays.
+        [task("sauce yaourt", "Fouetter."), task("pommes", "Servir.")],
+        [task(null, "Saler."), task(null, "Poivrer.")],
+      ].map((tasks) => ({
+        text: tasks.map(({ text }) => text).join(" "),
+        tasks,
+      })),
+    })
+    expect(steps).toEqual([
+      { ...oven, text: "Préchauffer." },
+      { ...bake, duration: 1800, text: "Couper. Huiler. Enfourner." },
+      { ...fry, duration: 300, text: "Dorer. Réserver." },
+      { ...none, text: "Mélanger." },
+      { ...none, text: "Fouetter." },
+      { ...none, text: "Servir." },
+      { ...none, text: "Saler." },
+      { ...none, text: "Poivrer." },
+    ])
   })
 
   it("keeps the printed quantity when the note is not one, and says so", () => {

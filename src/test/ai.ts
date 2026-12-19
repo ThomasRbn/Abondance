@@ -22,6 +22,7 @@ export const sampleRecipe: CopiedRecipe = {
       text: "Cuire les lentilles 25 minutes.",
       tasks: [
         {
+          about: "lentilles",
           text: "Cuire les lentilles 25 minutes.",
           appliance: null,
           temperature: null,

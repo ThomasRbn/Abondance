@@ -13,6 +13,7 @@ type ReadIngredient = {
 
 type CopiedStep = CopiedRecipe["steps"][number]
 type Task = CopiedStep["tasks"][number]
+type ReadStep = Omit<Task, "about">
 
 /** A recipe read on photos, in the app's own quantities and units. */
 export type ReadRecipe = Omit<
@@ -21,7 +22,7 @@ export type ReadRecipe = Omit<
 > & {
   ingredients: ReadIngredient[]
   /** The duration is in seconds, as in the app. */
-  steps: Task[]
+  steps: ReadStep[]
 }
 
 // Without accents, spaces, dots or plural: "c. à soupe" is "casoupe".
@@ -128,37 +129,96 @@ function readAmount(text: string): Amount | null {
 const setting = (text: string | null) =>
   text && text.trim().toLowerCase() !== "null" ? text : null
 
-/** The words and numbers, whatever the punctuation: "½" is "1/2". */
+/** The words and numbers, and where they are: "½" counts as "1/2". */
 const wordsOf = (text: string) =>
-  (
-    text
-      .normalize("NFKC")
-      .toLowerCase()
-      .match(/[\p{L}\p{N}]+/gu) ?? []
-  ).join(" ")
+  [...text.matchAll(/[\p{L}\p{N}]+/gu)].flatMap(({ 0: found, index }) =>
+    (
+      found
+        .normalize("NFKC")
+        .toLowerCase()
+        .match(/[\p{L}\p{N}]+/gu) ?? []
+    ).map((word) => ({ word, index }))
+  )
 
 /**
- * The separate tasks of a step, or the whole step when the model changed
- * something while dividing it: a forgotten sentence could spoil the dish.
+ * Cuts the text of a step where each of its tasks starts. The text itself is
+ * never taken from the tasks: models forget or change words while dividing. A
+ * task that is not found, in order and at the start of a sentence, stays with
+ * the one before.
  */
 function divide({ text, tasks }: CopiedStep): Task[] {
-  const divided = tasks.filter((task) => wordsOf(task.text))
-  if (wordsOf(divided.map((task) => task.text).join(" ")) === wordsOf(text)) {
-    return divided
+  const words = wordsOf(text)
+  const found: { task: Task; start: number }[] = []
+  let from = 0
+  for (const task of tasks) {
+    const copied = wordsOf(task.text).map(({ word }) => word)
+    const first = copied.slice(0, 4)
+    const at = words.findIndex(
+      ({ index }, position) =>
+        position >= from &&
+        first.length > 0 &&
+        first.every(
+          (word, offset) => words[position + offset]?.word === word
+        ) &&
+        /(?:^|[.!?…:;)»"]\s*|\n\s*)[^\p{L}\p{N}]*$/u.test(text.slice(0, index))
+    )
+    const start = words[at]
+    if (!start) continue
+    found.push({ task, start: start.index })
+    // Past most of this task, in case the next one starts like a part of it.
+    from = at + Math.max(1, Math.floor(copied.length * 0.8))
   }
-  const [only, ...others] = divided
-  // With several tasks, nobody knows which settings are those of the step.
-  const settings =
-    only && others.length === 0
-      ? only
-      : {
-          appliance: null,
-          temperature: null,
-          speed: null,
-          duration: null,
-          program: null,
-        }
-  return [{ ...settings, text }]
+  const [only] = tasks
+  if (only && tasks.length === 1) return [{ ...only, text }]
+  if (found.length > 1) {
+    return found.map(({ task, start }, index) => ({
+      ...task,
+      text: text.slice(index === 0 ? 0 : start, found[index + 1]?.start),
+    }))
+  }
+  // Nobody knows which of the settings are those of the whole step.
+  const none = {
+    about: null,
+    appliance: null,
+    temperature: null,
+    speed: null,
+    duration: null,
+    program: null,
+  }
+  return [{ ...none, text }]
+}
+
+/** "Garlic and mushrooms" is about two foods. */
+const foodsOf = ({ about }: Task) =>
+  plainText(about ?? "")
+    .split(/,|\+|&|\s(?:et|and)\s/)
+    .map((food) => food.trim())
+    .filter(Boolean)
+
+/**
+ * Puts together the tasks that follow each other and share a food, even from
+ * two steps of the page. The order never changes. The settings are those of
+ * the longest cooking.
+ */
+function gather(tasks: Task[]): Task[] {
+  const gathered: Task[] = []
+  for (const task of tasks) {
+    const last = gathered.at(-1)
+    const foods = foodsOf(task)
+    if (!last || !foodsOf(last).some((food) => foods.includes(food))) {
+      gathered.push(task)
+      continue
+    }
+    const hasSettings = last.appliance || last.temperature || last.duration
+    const longest =
+      (task.duration ?? 0) > (last.duration ?? 0) || !hasSettings ? task : last
+    gathered[gathered.length - 1] = {
+      ...longest,
+      about: task.about,
+      text: `${last.text} ${task.text}`,
+    }
+  }
+  return gathered
 }
 
 /**
@@ -193,7 +253,7 @@ export function convertRecipe({
       }
     }
   )
-  const steps = copied.steps.flatMap((step, index) => {
+  const tasks = copied.steps.flatMap((step, index) => {
     // The app numbers the steps itself.
     const number = new RegExp(`^\\s*${index + 1}\\s*[.)]\\s+`)
     const unnumbered = (text: string) => text.replace(number, "").trim()
@@ -203,14 +263,21 @@ export function convertRecipe({
       tasks: first
         ? [{ ...first, text: unnumbered(first.text) }, ...others]
         : [],
-    }).map(({ duration, ...task }) => ({
-      ...task,
-      appliance: setting(task.appliance),
-      speed: setting(task.speed),
-      program: setting(task.program),
-      text: task.text.trim(),
-      duration: duration === null ? null : Math.round(duration * 60) || null,
-    }))
+    }).map(
+      (task): Task => ({
+        ...task,
+        text: task.text.trim(),
+        appliance: setting(task.appliance),
+        speed: setting(task.speed),
+        program: setting(task.program),
+      })
+    )
   })
+  const steps = gather(tasks).map(
+    ({ about: _, duration, ...task }): ReadStep => ({
+      ...task,
+      duration: duration === null ? null : Math.round(duration * 60) || null,
+    })
+  )
   return { ...copied, ingredients, steps, unreadable }
 }

@@ -127,6 +127,8 @@
   "recipe_edit_error_step_text_missing": "Décrivez l’étape.",
   "recipe_edit_error_temperature": "Indiquez un nombre entre 1 et {max}.",
   "recipe_edit_error_step_duration": "Indiquez des nombres entiers, 24 heures au plus.",
+  "unit_piece_one": "pièce",
+  "unit_piece_other": "pièces",
   "unit_tsp": "c. à café",
   "unit_tbsp": "c. à soupe",
   "unit_pinch_one": "pincée",

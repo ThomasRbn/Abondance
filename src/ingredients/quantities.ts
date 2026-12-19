@@ -21,6 +21,7 @@ const measures: Record<
   Exclude<Unit, "pinch">,
   { family: Family; size: number }
 > = {
+  piece: { family: "count", size: 1 },
   g: { family: "mass", size: 1 },
   kg: { family: "mass", size: 1000 },
   ml: { family: "volume", size: 1 },
@@ -32,7 +33,7 @@ const measures: Record<
 
 function measure(unit: Unit | null) {
   if (unit === "pinch") return null
-  return unit ? measures[unit] : { family: "count" as const, size: 1 }
+  return measures[unit ?? "piece"]
 }
 
 /** Grams in one base unit of a family, or null when nothing says. */

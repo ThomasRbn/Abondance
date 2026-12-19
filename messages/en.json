@@ -127,6 +127,8 @@
   "recipe_edit_error_step_text_missing": "Describe the step.",
   "recipe_edit_error_temperature": "Enter a number between 1 and {max}.",
   "recipe_edit_error_step_duration": "Enter whole numbers, 24 hours at most.",
+  "unit_piece_one": "piece",
+  "unit_piece_other": "pieces",
   "unit_tsp": "tsp",
   "unit_tbsp": "tbsp",
   "unit_pinch_one": "pinch",

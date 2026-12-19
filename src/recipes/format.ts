@@ -12,6 +12,10 @@ function isPlural(count: number): boolean {
 
 export function unitLabel(unit: Unit, quantity: number | null = null): string {
   switch (unit) {
+    case "piece":
+      return quantity !== null && isPlural(quantity)
+        ? m.unit_piece_other()
+        : m.unit_piece_one()
     case "tsp":
       return m.unit_tsp()
     case "tbsp":

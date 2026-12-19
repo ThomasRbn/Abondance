@@ -146,7 +146,7 @@ test("corrects, checks off and ends the shopping", async ({
   await correct.getByLabel("Unité").selectOption("kg")
   await correct.getByRole("button", { name: "Enregistrer" }).click()
   await expect(row(rice)).toHaveText(/1,5\skg$/)
-  await expect(page.getByText(/Calculé : 300\sg/)).toBeVisible()
+  await expect(page.getByText(/Calculé\s: 300\sg/)).toBeVisible()
   await page
     .getByRole("button", { name: `Retirer de la liste : ${rice}` })
     .click()

@@ -435,3 +435,30 @@ it("ends the shopping, after saying what is left", async () => {
   expect(done.finish).toHaveBeenCalledTimes(2)
   expect(screen.getByRole("status").textContent).toBe("Shopping is done.")
 })
+
+it("does not take the keyboard back from someone who moved on", async () => {
+  const user = userEvent.setup()
+  const done = actions()
+  render(
+    <ShoppingList
+      suggestions={[]}
+      format={format}
+      actions={done}
+      items={[item({ name: "Salt", staple: true, toCheck: true })]}
+    />
+  )
+  let answer = () => {}
+  done.setToBuy.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        answer = resolve
+      })
+  )
+  await user.click(screen.getByRole("button", { name: "Buy: Salt" }))
+  const quantity = screen.getByLabelText("Quantity")
+  await user.click(quantity)
+  answer()
+  await waitFor(() => expect(done.refresh).toHaveBeenCalled())
+  await user.keyboard("2")
+  expect(document.activeElement).toBe(quantity)
+})

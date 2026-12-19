@@ -100,7 +100,9 @@ export function ShoppingList({
 
   // What was pressed is gone: "Undo" comes next.
   useEffect(() => {
-    if (notice?.undo) status.current?.focus()
+    if (notice?.undo && document.activeElement === top.current) {
+      status.current?.focus()
+    }
   }, [notice])
 
   async function run(

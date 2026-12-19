@@ -106,6 +106,7 @@ A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Co
 - Two quantities that cannot be converted stay on two lines.
 - A missing quantity ("a pinch") is neither added up nor deducted.
 - A recipe's original quantities are kept. Servings are calculated on display.
+- Scaled quantities are rounded to something usable: half a piece, a quarter of a spoon, 5 g from 100 g up. They never reach zero, and fewer servings never need more.
 
 ### Shopping list
 

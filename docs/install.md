@@ -91,6 +91,8 @@ AI is optional, and is set up in the app: **Settings → Artificial intelligence
 - **A local model**, with [Ollama](https://ollama.com) for example: nothing leaves your network. The address is the one the `web` container can reach, such as `http://192.168.1.10:11434/v1`, not `localhost`. Reading recipes needs a model that accepts images.
 - **Any other service** with an OpenAI-compatible interface that supports images and structured output (`json_schema`).
 
+A recipe can also be imported from a PDF. The browser turns its pages into images, so any model that reads photos can read it.
+
 Reading a recipe takes a few seconds with Gemini, and can take minutes with a local model or a busy service. If your reverse proxy gives up too early, raise its timeout for responses.
 
 The key is encrypted in the database with the server's secret (`AUTH_SECRET`, or `/data/.auth-secret`). If that secret changes, enter the key again. A backup archive holds both the database and `/data`, so anyone who has one can read the key.

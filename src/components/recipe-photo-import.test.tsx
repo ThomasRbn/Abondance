@@ -1,11 +1,22 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { convertRecipe } from "@/ai/convert"
 import { overwriteGetLocale } from "@/paraglide/runtime"
-import { type ReadAnswer, ReadFailed } from "@/recipes/photo-import"
+import {
+  PdfLocked,
+  type PdfPages,
+  type ReadAnswer,
+  ReadFailed,
+} from "@/recipes/photo-import"
 import { sampleRecipe } from "@/test/ai"
 import { type Page, RecipePhotoImport } from "./recipe-photo-import"
 
@@ -19,7 +30,7 @@ const alertText = () => document.querySelector("[aria-live=assertive]")
 
 type Actions = Pick<
   React.ComponentProps<typeof RecipePhotoImport>,
-  "prepare" | "read" | "onRead"
+  "openPdf" | "prepare" | "read" | "onRead"
 >
 
 function Screen(actions: Actions) {
@@ -37,8 +48,22 @@ function show(answer: () => Promise<ReadAnswer>) {
     return answer()
   })
   const onRead = vi.fn()
+  const openPdf = vi.fn(
+    async (
+      file: File,
+      max: number,
+      _signal: AbortSignal
+    ): Promise<PdfPages> => {
+      const total = Number(file.name)
+      const names = Array.from(
+        { length: Math.min(max, total) },
+        (_, i) => i + 1
+      )
+      return { pages: names.map((name) => photo(`pdf${name}`)), total }
+    }
+  )
   const { unmount } = render(
-    <Screen prepare={prepare} read={read} onRead={onRead} />
+    <Screen openPdf={openPdf} prepare={prepare} read={read} onRead={onRead} />
   )
   const user = userEvent.setup()
   const choose = (...names: string[]) =>
@@ -46,7 +71,23 @@ function show(answer: () => Promise<ReadAnswer>) {
       screen.getByLabelText("Choose the photos of the recipe"),
       names.map(photo)
     )
-  return { user, choose, prepare, read, onRead, unmount, signals }
+  /** A fake PDF, named after how many pages it has. */
+  const choosePdf = (pages: number) =>
+    user.upload(
+      screen.getByLabelText("Choose the PDF of the recipe"),
+      new File([], String(pages), { type: "application/pdf" })
+    )
+  return {
+    user,
+    choose,
+    choosePdf,
+    openPdf,
+    prepare,
+    read,
+    onRead,
+    unmount,
+    signals,
+  }
 }
 
 const good = async (): Promise<ReadAnswer> => ({
@@ -91,6 +132,119 @@ describe("RecipePhotoImport", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(6)
     expect(alertText()?.textContent).toContain("6 pages at most")
     expect(screen.queryByRole("button", { name: "Add a page" })).toBeNull()
+  })
+
+  it("adds the pages of a PDF after the photos", async () => {
+    const { user, choose, choosePdf, read } = show(good)
+    await choose("a")
+    await choosePdf(2)
+    await user.click(button("Turn page 3"))
+    await user.click(button("Read the recipe"))
+    const sent = read.mock.calls[0]?.[0] ?? []
+    expect(await Promise.all(sent.map((blob) => blob.text()))).toEqual([
+      "a/0",
+      "pdf1/0",
+      "pdf2/1",
+    ])
+  })
+
+  it("takes the first pages of a long PDF, and says so", async () => {
+    const { choose, choosePdf, openPdf } = show(good)
+    await choose("a", "b")
+    await choosePdf(9)
+    expect(openPdf.mock.calls[0]?.[1]).toBe(4)
+    expect(screen.getAllByRole("listitem")).toHaveLength(6)
+    expect(alertText()?.textContent).toContain("6 pages at most")
+    expect(screen.queryByRole("button", { name: "Add a PDF" })).toBeNull()
+  })
+
+  it.each([
+    ["is damaged", new Error("parse"), /could not be opened/],
+    ["asks for a password", new PdfLocked(), /password/],
+  ])("keeps the pages when a PDF %s", async (_, error, message) => {
+    const { choose, choosePdf, openPdf } = show(good)
+    openPdf.mockRejectedValueOnce(error)
+    await choose("a")
+    await choosePdf(1)
+    expect(alertText()?.textContent).toMatch(message)
+    expect(screen.getAllByRole("listitem")).toHaveLength(1)
+    await choosePdf(1)
+    expect(alertText()?.textContent).toBe("")
+    expect(screen.getAllByRole("listitem")).toHaveLength(2)
+  })
+
+  const drag = (files: File[], types = ["Files"]) => ({
+    dataTransfer: { files, types },
+  })
+  const pdf = (pages: number) =>
+    new File([], String(pages), { type: "application/pdf" })
+
+  it("adds dropped photos and PDFs in order", async () => {
+    const { user, read } = show(good)
+    const files = [photo("a"), pdf(2), photo("b")]
+    fireEvent.dragOver(document.body, drag(files))
+    expect(screen.getByText("Drop the pages here")).toBeTruthy()
+    // Not prevented, the browser would open the file.
+    expect(fireEvent.drop(document.body, drag(files))).toBe(false)
+    expect(await screen.findAllByRole("listitem")).toHaveLength(4)
+    expect(screen.queryByText("Drop the pages here")).toBeNull()
+    await user.click(button("Read the recipe"))
+    const sent = read.mock.calls[0]?.[0] ?? []
+    expect(await Promise.all(sent.map((blob) => blob.text()))).toEqual([
+      "a/0",
+      "pdf1/0",
+      "pdf2/0",
+      "b/0",
+    ])
+  })
+
+  it("hides the drop area once the files are gone", async () => {
+    show(good)
+    const area = () => screen.queryByText("Drop the pages here")
+    fireEvent.dragOver(document.body, drag([photo("a")]))
+    expect(area()).toBeTruthy()
+    fireEvent.dragLeave(document.body)
+    expect(area()).toBeNull()
+    // Given up without any event.
+    fireEvent.dragOver(document.body, drag([photo("a")]))
+    expect(area()).toBeTruthy()
+    await waitFor(() => expect(area()).toBeNull(), { timeout: 2000 })
+  })
+
+  it("keeps the good files of a drop, and says what is wrong", async () => {
+    show(good)
+    const text = new File([], "a.txt", { type: "text/plain" })
+    fireEvent.drop(document.body, drag([text, photo("a")]))
+    expect(await screen.findAllByRole("listitem")).toHaveLength(1)
+    expect(alertText()?.textContent).toMatch(/^Only PDFs and JPEG/)
+    fireEvent.drop(document.body, drag([pdf(9), photo("b")]))
+    await screen.findByRole("img", { name: "Page 6" })
+    expect(screen.getAllByRole("listitem")).toHaveLength(6)
+    expect(alertText()?.textContent).toContain("6 pages at most")
+  })
+
+  it("leaves dragged text alone, and files alone while reading", async () => {
+    const { user, choose } = show(() => new Promise(() => {}))
+    await choose("a")
+    expect(fireEvent.drop(document.body, drag([], ["text/plain"]))).toBe(true)
+    await user.click(button("Read the recipe"))
+    fireEvent.dragOver(document.body, drag([photo("b")]))
+    expect(screen.queryByText("Drop the pages here")).toBeNull()
+    expect(fireEvent.drop(document.body, drag([photo("b")]))).toBe(false)
+    expect(screen.getAllByRole("listitem")).toHaveLength(1)
+  })
+
+  it("waits for the PDF, and gives up on it when leaving", async () => {
+    const { choose, choosePdf, openPdf, unmount } = show(good)
+    openPdf.mockImplementationOnce(() => new Promise(() => {}))
+    await choose("a")
+    await choosePdf(1)
+    expect(screen.getByText("Opening the PDF…")).toBeTruthy()
+    for (const name of ["Read the recipe", "Remove: Page 1", "Add a page"]) {
+      expect(button(name).hasAttribute("disabled")).toBe(true)
+    }
+    unmount()
+    expect(openPdf.mock.calls[0]?.[2].aborted).toBe(true)
   })
 
   it.each<[string, () => Promise<ReadAnswer>, RegExp]>([

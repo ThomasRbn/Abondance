@@ -22,6 +22,12 @@ export class ReadFailed extends Error {
   }
 }
 
+/** The PDF asks for a password. */
+export class PdfLocked extends Error {}
+
+/** The first pages of a PDF, as photos, and how many it has in all. */
+export type PdfPages = { pages: File[]; total: number }
+
 /** Sends the pages of a recipe, in order, to be read by the configured AI. */
 export async function readPages(
   pages: Blob[],

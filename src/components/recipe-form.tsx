@@ -150,6 +150,7 @@ function IngredientRow({
   errors,
   change,
   addNext,
+  ingredientsId,
   ...actions
 }: RowActions & {
   row: IngredientDraft
@@ -157,6 +158,7 @@ function IngredientRow({
   errors: DraftErrors
   change: (changes: Partial<IngredientDraft>) => void
   addNext: () => void
+  ingredientsId: string
 }) {
   const name = `ingredient-${row.key}`
   const label = m.recipe_edit_ingredient({ number })
@@ -176,6 +178,7 @@ function IngredientRow({
               {...control(`${name}-name`, errors)}
               value={row.name}
               maxLength={limits.ingredientName}
+              list={ingredientsId}
               autoComplete="off"
               enterKeyHint="next"
               onChange={(event) => change({ name: event.target.value })}
@@ -404,15 +407,19 @@ function moved<T>(rows: T[], index: number, offset: number): T[] {
 export function RecipeForm({
   initial,
   appliances,
+  ingredients,
   save,
   onSaved,
 }: {
   initial: RecipeDraft
   appliances: string[]
+  /** Names already used, to suggest the same spelling. */
+  ingredients: { name: string }[]
   save: (recipe: RecipeInput) => Promise<SaveRecipeResult>
   onSaved: (id: string) => Promise<void>
 }) {
   const appliancesId = useId()
+  const ingredientsId = useId()
   const [saved] = useState(initial)
   const [draft, setDraft] = useState(initial)
   const [removed, setRemoved] = useState<Removed | null>(null)
@@ -573,6 +580,11 @@ export function RecipeForm({
           <option key={name} value={name} />
         ))}
       </datalist>
+      <datalist id={ingredientsId}>
+        {ingredients.map(({ name }) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
 
       <div className="flex flex-col gap-4">
         <Field>
@@ -671,6 +683,7 @@ export function RecipeForm({
               errors={errors}
               change={(changes) => changeIngredient(row.key, changes)}
               addNext={() => addIngredient(index + 1)}
+              ingredientsId={ingredientsId}
               {...rowActions("ingredients", index)}
             />
           ))}

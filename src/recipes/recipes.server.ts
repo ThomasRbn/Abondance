@@ -1,14 +1,18 @@
 import { and, asc, eq, isNotNull, sql } from "drizzle-orm"
-import type { Database } from "@/db/client"
+import type { Database, Transaction } from "@/db/client"
 import { recipe, recipeIngredient, recipeStep } from "@/db/schema"
+import {
+  ingredientsOf,
+  lockCatalog,
+  pruneIngredients,
+  resolveIngredients,
+} from "@/ingredients/ingredients.server"
 import type {
   Recipe,
   RecipeInput,
   RecipeSummary,
   SaveRecipeResult,
 } from "./recipes.schema"
-
-type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0]
 
 /** Every recipe, sorted by title as people of that language expect. */
 export async function listRecipes(
@@ -79,11 +83,18 @@ async function insertContent(
   { ingredients, steps }: Pick<RecipeInput, "ingredients" | "steps">
 ) {
   if (ingredients.length > 0) {
-    await tx
-      .insert(recipeIngredient)
-      .values(
-        ingredients.map((item, position) => ({ ...item, recipeId, position }))
-      )
+    const idOf = await resolveIngredients(
+      tx,
+      ingredients.map((item) => item.name)
+    )
+    await tx.insert(recipeIngredient).values(
+      ingredients.map((item, position) => ({
+        ...item,
+        recipeId,
+        position,
+        ingredientId: idOf(item.name),
+      }))
+    )
   }
   if (steps.length > 0) {
     await tx
@@ -97,6 +108,7 @@ export function createRecipe(
   { ingredients, steps, ...fields }: RecipeInput
 ): Promise<string> {
   return db.transaction(async (tx) => {
+    await lockCatalog(tx)
     const [row] = await tx
       .insert(recipe)
       .values(fields)
@@ -115,6 +127,7 @@ export function updateRecipe(
   { ingredients, steps, ...fields }: RecipeInput
 ): Promise<SaveRecipeResult> {
   return db.transaction(async (tx): Promise<SaveRecipeResult> => {
+    await lockCatalog(tx)
     const [updated] = await tx
       .update(recipe)
       .set({ ...fields, version: sql`${recipe.version} + 1` })
@@ -127,16 +140,23 @@ export function updateRecipe(
         .where(eq(recipe.id, id))
       return { ok: false, error: current ? "CHANGED" : "DELETED" }
     }
+    const former = await ingredientsOf(tx, id)
     await tx.delete(recipeIngredient).where(eq(recipeIngredient.recipeId, id))
     await tx.delete(recipeStep).where(eq(recipeStep.recipeId, id))
     await insertContent(tx, id, { ingredients, steps })
+    await pruneIngredients(tx, former)
     return { ok: true, id }
   })
 }
 
 /** Deletes a recipe. Does nothing if it is already gone. */
-export async function deleteRecipe(db: Database, id: string): Promise<void> {
-  await db.delete(recipe).where(eq(recipe.id, id))
+export function deleteRecipe(db: Database, id: string): Promise<void> {
+  return db.transaction(async (tx) => {
+    await lockCatalog(tx)
+    const former = await ingredientsOf(tx, id)
+    await tx.delete(recipe).where(eq(recipe.id, id))
+    await pruneIngredients(tx, former)
+  })
 }
 
 /** Appliances already used, to suggest the same spelling. */

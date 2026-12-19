@@ -22,6 +22,7 @@ function setup(changes: Partial<RecipeDraft> = {}) {
     <RecipeForm
       initial={{ ...emptyDraft(4), ...changes }}
       appliances={["Four"]}
+      ingredients={[{ name: "Farine" }]}
       save={save}
       onSaved={onSaved}
     />

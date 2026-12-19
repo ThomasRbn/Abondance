@@ -11,6 +11,7 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core"
+import { aisles } from "../ingredients/aisles"
 import { units } from "../recipes/units"
 
 /** Household settings. An installation serves one household, so this table holds a single row. */
@@ -166,7 +167,55 @@ export const recipe = pgTable(
   ]
 )
 
-/** An ingredient as written in a recipe. #9 will link it to the catalog. */
+/** An ingredient the household cooks with, whatever recipes call it. */
+export const ingredient = pgTable(
+  "ingredient",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: text().notNull(),
+    /** Null until someone files it. */
+    aisle: text({ enum: aisles }),
+    /** What one piece weighs, in grams. */
+    pieceGrams: numeric({ precision: 9, scale: 3, mode: "number" }),
+    /** What 100 ml weigh, in grams. */
+    gramsPer100Ml: numeric("grams_per_100_ml", {
+      precision: 9,
+      scale: 3,
+      mode: "number",
+    }),
+    /** Goes up with each change, so that nobody overwrites someone else's. */
+    version: integer().notNull().default(1),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    check("ingredient_name_not_blank", sql`btrim(${table.name}) <> ''`),
+    check("ingredient_piece_grams_positive", sql`${table.pieceGrams} > 0`),
+    check(
+      "ingredient_grams_per_100_ml_positive",
+      sql`${table.gramsPer100Ml} > 0`
+    ),
+  ]
+)
+
+/** Every name of an ingredient: its main one and its synonyms. */
+export const ingredientName = pgTable(
+  "ingredient_name",
+  {
+    /** The name without its case or plural: one ingredient at most owns it. */
+    key: text().primaryKey(),
+    name: text().notNull(),
+    ingredientId: uuid()
+      .notNull()
+      .references(() => ingredient.id, { onDelete: "cascade" }),
+  },
+  (table) => [index("ingredient_name_ingredient").on(table.ingredientId)]
+)
+
+/** An ingredient as written in a recipe, linked to the catalog by its name. */
 export const recipeIngredient = pgTable(
   "recipe_ingredient",
   {
@@ -176,6 +225,8 @@ export const recipeIngredient = pgTable(
       .references(() => recipe.id, { onDelete: "cascade" }),
     position: integer().notNull(),
     name: text().notNull(),
+    /** Null only for a line from before the catalog: linked at startup. */
+    ingredientId: uuid().references(() => ingredient.id),
     /** Null when the recipe does not say how much. */
     quantity: numeric({ precision: 9, scale: 3, mode: "number" }),
     /** Null when counting: "3 eggs". */
@@ -183,6 +234,7 @@ export const recipeIngredient = pgTable(
   },
   (table) => [
     unique("recipe_ingredient_position").on(table.recipeId, table.position),
+    index("recipe_ingredient_ingredient").on(table.ingredientId),
     check("recipe_ingredient_name_not_blank", sql`btrim(${table.name}) <> ''`),
     check("recipe_ingredient_quantity_positive", sql`${table.quantity} > 0`),
   ]

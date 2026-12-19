@@ -21,7 +21,7 @@ export const limits = {
 }
 
 // PostgreSQL cannot store the NUL character in text.
-const text = (max: number) =>
+export const text = (max: number) =>
   z
     .string()
     .trim()

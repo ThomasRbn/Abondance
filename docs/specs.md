@@ -101,6 +101,8 @@ A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Co
 ### Quantities and units
 
 - Three unit families: mass, volume, count. Conversions only happen within a family, unless an equivalence is defined for the ingredient (1 onion ≈ 100 g, for example).
+- An equivalence is a weight: what one piece weighs, and what 100 ml weigh. Two weights link all three families and can never contradict each other.
+- A recipe ingredient belongs to the catalog ingredient that has its name, ignoring case and simple plurals. An unknown name creates an ingredient. Duplicates are merged by hand.
 - Two quantities that cannot be converted stay on two lines.
 - A missing quantity ("a pinch") is neither added up nor deducted.
 - A recipe's original quantities are kept. Servings are calculated on display.
@@ -223,9 +225,8 @@ Logical model, to be implemented with the stack chosen in [decision 0001](decisi
 | **Recipe**               | title, servings, time, appliance, source, notes, favorite, status (to review, approved)                  | recipe ingredients, steps, photos                 |
 | **Step**                 | order, text, appliance, temperature, speed, duration, program                                            | recipe                                            |
 | **Recipe ingredient**    | order, original text, quantity, unit, optional                                                           | recipe, ingredient                                |
-| **Ingredient**           | name, aisle, staple, estimated shelf life by location, real date required, restock threshold             | synonyms, equivalences                            |
+| **Ingredient**           | name, aisle, weight of one piece and of 100 ml, staple, shelf life by location, real date, restock level | synonyms                                          |
 | **Synonym**              | name                                                                                                     | ingredient                                        |
-| **Equivalence**          | from unit, to unit, factor                                                                               | ingredient                                        |
 | **Barcode**              | code, product name, brand, size, source (Open Food Facts, manual)                                        | ingredient                                        |
 | **Photo**                | storage key, type (source, dish), format, sizes available, original width and height, weight             | recipe or import                                  |
 | **Import**               | type (photo, link), status, model used, error, warnings                                                  | photos, created recipe                            |

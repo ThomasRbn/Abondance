@@ -5,12 +5,9 @@ import {
   useRouter,
 } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import {
-  BackLabel,
-  backLinkClass,
-  RecipeEditPage,
-} from "@/components/recipe-edit-page"
+import { BackLabel, backLinkClass, EditPage } from "@/components/edit-page"
 import { RecipeForm } from "@/components/recipe-form"
+import { getIngredients } from "@/ingredients/ingredients.functions"
 import { useFormatter } from "@/lib/use-formatter"
 import { m } from "@/paraglide/messages"
 import { draftOf } from "@/recipes/draft"
@@ -24,12 +21,13 @@ export const Route = createFileRoute("/_authed/recipes/$recipeId/edit")({
   // Always start from the latest version, never from one seen earlier.
   gcTime: 0,
   loader: async ({ params }) => {
-    const [recipe, appliances] = await Promise.all([
+    const [recipe, appliances, ingredients] = await Promise.all([
       getRecipe({ data: { id: params.recipeId } }),
       getAppliances(),
+      getIngredients(),
     ])
     if (!recipe) throw notFound()
-    return { recipe, appliances }
+    return { recipe, appliances, ingredients }
   },
   head: () => ({
     meta: [{ title: `${m.recipe_edit_title()} · Abondance` }],
@@ -40,11 +38,11 @@ export const Route = createFileRoute("/_authed/recipes/$recipeId/edit")({
 function EditRecipePage() {
   const router = useRouter()
   const update = useServerFn(updateRecipeFn)
-  const { recipe, appliances } = Route.useLoaderData()
+  const { recipe, appliances, ingredients } = Route.useLoaderData()
   const { id, version } = recipe
   const decimalSeparator = useFormatter().number(0.5).includes(",") ? "," : "."
   return (
-    <RecipeEditPage
+    <EditPage
       title={m.recipe_edit_title()}
       back={
         <Link
@@ -60,6 +58,7 @@ function EditRecipePage() {
         key={`${id}-${version}`}
         initial={draftOf(recipe, decimalSeparator)}
         appliances={appliances}
+        ingredients={ingredients}
         save={(changed) => update({ data: { id, version, recipe: changed } })}
         onSaved={async () => {
           router.clearCache()
@@ -71,6 +70,6 @@ function EditRecipePage() {
           })
         }}
       />
-    </RecipeEditPage>
+    </EditPage>
   )
 }

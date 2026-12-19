@@ -4,13 +4,13 @@ import { m } from "@/paraglide/messages"
 export const backLinkClass =
   "-ml-2 flex h-11 w-fit items-center gap-1.5 rounded-xl px-2 text-sm text-muted-foreground"
 
-/** The frame shared by "New recipe" and "Edit recipe". */
-export function RecipeEditPage({
+/** The frame shared by the screens with a form. */
+export function EditPage({
   title,
   back,
   children,
 }: {
-  title: string
+  title: React.ReactNode
   back: React.ReactNode
   children: React.ReactNode
 }) {

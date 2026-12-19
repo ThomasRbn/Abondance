@@ -279,7 +279,9 @@ describe.skipIf(!testDatabaseUrl)("production server", () => {
       "/recipes/not-an-id",
       "/recipes/'%3Bdrop%20table%20recipe",
       "/recipes/not-an-id/edit",
-    ])("answers an unknown recipe with a 404: %s", async (path) => {
+      "/ingredients/00000000-0000-4000-8000-000000000000",
+      "/ingredients/not-an-id",
+    ])("answers an unknown address with a 404: %s", async (path) => {
       const response = await get(path, { headers: authedHeaders() })
       expect(response.status).toBe(404)
       expect(await response.text()).toContain("Page introuvable")

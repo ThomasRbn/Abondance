@@ -22,6 +22,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { languageName } from "@/lib/locale"
 import { m } from "@/paraglide/messages"
+import { forgetList } from "@/shopping/saved-list"
 
 export function HouseholdAccountsSection({
   initialAccounts,
@@ -110,6 +111,7 @@ export function HouseholdAccountsSection({
         return
       }
       if (result.deletedSelf) {
+        await forgetList()
         window.location.assign("/sign-in")
         return
       }

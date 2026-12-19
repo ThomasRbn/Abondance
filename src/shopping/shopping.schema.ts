@@ -30,5 +30,17 @@ export const editSchema = z.object({
   ]),
 })
 
+/** What was checked off on a device, perhaps a while ago without a network. */
+export const checksSchema = z
+  .array(
+    z.object({
+      name: ingredientSchema.shape.name,
+      /** Null when it was unchecked. */
+      checkedFor: text(1000).nullable(),
+    })
+  )
+  .max(1000)
+
+export type CheckInput = z.infer<typeof checksSchema>[number]
 export type EditInput = z.infer<typeof editSchema>
 export type ExtraInput = z.infer<typeof extraSchema>

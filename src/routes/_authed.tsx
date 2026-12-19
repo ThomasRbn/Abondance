@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router"
 import { getSettings } from "@/settings/settings.functions"
+import { useListSync } from "@/shopping/use-list-sync"
 
 export const Route = createFileRoute("/_authed")({
   beforeLoad: ({ context }) => {
@@ -16,5 +17,6 @@ export const Route = createFileRoute("/_authed")({
 })
 
 function AuthedLayout() {
+  useListSync()
   return <Outlet />
 }

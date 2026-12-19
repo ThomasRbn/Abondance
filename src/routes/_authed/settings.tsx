@@ -20,6 +20,7 @@ import { FieldDescription, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Separator } from "@/components/ui/separator"
 import { m } from "@/paraglide/messages"
 import { getRegionalChoices } from "@/settings/settings.functions"
+import { forgetList, hasChecks, syncList } from "@/shopping/saved-list"
 
 export const Route = createFileRoute("/_authed/settings")({
   loader: async () => {
@@ -47,7 +48,10 @@ function SettingsPage() {
   async function handleSignOut() {
     setSigningOut(true)
     try {
+      // The last chance to send what was checked off.
+      if (hasChecks()) await syncList()
       await signOut()
+      await forgetList()
       window.location.assign("/sign-in")
     } finally {
       setSigningOut(false)

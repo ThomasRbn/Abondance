@@ -165,6 +165,9 @@ A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Co
 - Uncertain stock is only deducted after confirmation.
 - Manual additions and corrections are kept when the list is recalculated, until shopping is done. A corrected quantity still shows what was calculated, and a removed item can be put back. Adding an item by hand drops what was changed for it.
 - An item can be checked off. It is unchecked by itself if the amount to buy changes afterwards.
+- The list opens **without a network** on a device that opened the app before, signed in. Items can be checked off; anything else has to wait. Checks are kept on the device and sent by themselves as soon as Abondance answers, while the app is open. The last one sent wins.
+- A check sent late only counts for an item still on the list, and for the amount seen in the store.
+- Signing out deletes the list from the device.
 - **Once shopping is done**, the meals on the list no longer count, and unchecked items stay to buy. Replacing the recipe of such a meal makes it count again; changing its servings does not.
 - Items ordered but not yet picked up are not bought again.
 

@@ -31,7 +31,7 @@ async function removeAi(page: Page) {
 }
 
 /** Adds the fake AI, from the settings page. */
-async function addAi(page: Page, model = "good") {
+async function addAi(page: Page, model = "good", fallback = "") {
   await page.getByRole("button", { name: "Ajouter un service" }).click()
   await page.getByLabel("Adresse").fill(ai.url)
   await page.getByLabel("Clé API").fill(fakeAiKey)
@@ -39,7 +39,7 @@ async function addAi(page: Page, model = "good") {
   const task = page.getByRole("form", { name: "Lire une recette en photo" })
   await task.getByLabel("Service").selectOption({ label: "Google Gemini" })
   await task.getByLabel("Modèle", { exact: true }).fill(model)
-  await task.getByLabel("Modèle de secours (facultatif)").fill("")
+  await task.getByLabel("Modèle de secours (facultatif)").fill(fallback)
   await task.getByRole("button", { name: "Enregistrer" }).click()
   await expect(task.getByText("Enregistré", { exact: true })).toBeVisible()
 }
@@ -176,6 +176,69 @@ test("imports a recipe from two photos", async ({ page }, testInfo) => {
 
   await removeAi(page)
   expect(errors).toEqual([])
+})
+
+test("reads again, and only takes what is chosen", async ({ page }) => {
+  await signInAsDefault(page)
+  await removeAi(page)
+  await addAi(page, "good", "wrong-unit")
+  await page.goto("/recipes/import")
+  await page.waitForLoadState("networkidle")
+  await page.getByLabel("Choisir les photos de la recette").setInputFiles({
+    name: "1.jpg",
+    mimeType: "image/jpeg",
+    buffer: await phonePhoto(),
+  })
+  await page.getByRole("button", { name: "Lire la recette" }).click()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("À vérifier")
+
+  // Corrected, and not saved yet.
+  const title = page.getByLabel("Titre", { exact: true })
+  await title.fill("Ma salade")
+  const again = page.getByRole("region", { name: "Relire les pages" })
+  await expect(again.getByLabel("Modèle")).toHaveValue("wrong-unit")
+  await again.getByRole("button", { name: "Relire" }).click()
+  const compared = page.getByRole("region", { name: "Nouvelle lecture" })
+  await expect(compared).toBeVisible({ timeout: 15_000 })
+  expect(ai.requests.at(-1)?.body.model).toBe("wrong-unit")
+  await expect(title).toHaveValue("Ma salade")
+  await expect(compared.getByRole("listitem")).toHaveCount(2)
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
+
+  const unit = page
+    .getByRole("group", { name: "Ingrédient 3" })
+    .getByLabel("Unité")
+  await expect(unit).toHaveValue("tbsp")
+  await compared.getByRole("button", { name: "Reprendre : huile" }).click()
+  await expect(unit).toHaveValue("cl")
+  await expect(title).toHaveValue("Ma salade")
+  await compared.getByRole("button", { name: "Annuler" }).click()
+  await expect(unit).toHaveValue("tbsp")
+
+  // It waits with the recipe, until it is closed.
+  const url = page.url()
+  await page.getByRole("button", { name: "Finir plus tard" }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await page.goto(url)
+  await page.waitForLoadState("networkidle")
+  await expect(compared.getByRole("listitem")).toHaveCount(2)
+  await compared.getByRole("button", { name: "Fermer la comparaison" }).click()
+  await expect(again).toBeVisible()
+  await page.reload()
+  await page.waitForLoadState("networkidle")
+  await expect(again).toBeVisible()
+  await expect(compared).toHaveCount(0)
+
+  await page.getByRole("button", { name: "Supprimer la recette" }).click()
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Supprimer" })
+    .click()
+  await expect(page).toHaveURL(/\/$/)
+  await removeAi(page)
 })
 
 test("reads in the background, and tries again", async ({ page }) => {

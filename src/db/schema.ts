@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   numeric,
   pgTable,
   text,
@@ -14,7 +15,11 @@ import {
 import { aiTasks } from "../ai/names"
 import { aisles } from "../ingredients/aisles"
 import { photoKinds } from "../photos/sizes"
-import { type ImportError, importStatuses } from "../recipes/import-status"
+import {
+  type ImportError,
+  importStatuses,
+  type Reading,
+} from "../recipes/import-status"
 import { recipeStatuses } from "../recipes/status"
 import { units } from "../recipes/units"
 
@@ -288,6 +293,17 @@ export const recipeImport = pgTable("recipe_import", {
   attempts: integer().notNull().default(0),
   /** Once read. */
   recipeId: uuid().references(() => recipe.id, { onDelete: "cascade" }),
+  /**
+   * The recipe whose pages are read again. It has no pages of its own, and
+   * changes nothing: someone compares the two readings.
+   */
+  rereadOf: uuid()
+    .unique()
+    .references(() => recipe.id, { onDelete: "cascade" }),
+  /** The only model to ask, for a second reading. */
+  model: text(),
+  /** What a second reading found. */
+  reading: jsonb().$type<Reading>(),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 })
 

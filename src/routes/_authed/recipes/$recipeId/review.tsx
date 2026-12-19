@@ -7,14 +7,23 @@ import {
 } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { cn } from "cn"
+import { useCallback, useMemo, useState } from "react"
 import { DeleteRecipe } from "@/components/delete-recipe"
 import { BackLabel, backLinkClass, EditPage } from "@/components/edit-page"
 import { PagePhotos } from "@/components/page-photos"
+import { ReadAgain } from "@/components/read-again"
 import { RecipeForm } from "@/components/recipe-form"
 import { getIngredients } from "@/ingredients/ingredients.functions"
 import { useFormatter } from "@/lib/use-formatter"
 import { m } from "@/paraglide/messages"
 import { draftOf } from "@/recipes/draft"
+import {
+  deleteImportFn,
+  getReadingModels,
+  getSecondReading,
+  readAgainFn,
+  retryImportFn,
+} from "@/recipes/imports.functions"
 import {
   getAppliances,
   getRecipe,
@@ -25,16 +34,18 @@ export const Route = createFileRoute("/_authed/recipes/$recipeId/review")({
   // Always start from the latest version, never from one seen earlier.
   gcTime: 0,
   loader: async ({ params }) => {
-    const [recipe, appliances, ingredients] = await Promise.all([
+    const [recipe, appliances, ingredients, models] = await Promise.all([
       getRecipe({ data: { id: params.recipeId } }),
       getAppliances(),
       getIngredients(),
+      getReadingModels(),
     ])
     if (!recipe) throw notFound()
     if (recipe.status === "approved") {
       throw redirect({ to: "/recipes/$recipeId", params, replace: true })
     }
-    return { recipe, appliances, ingredients }
+    const second = await getSecondReading({ data: { id: recipe.id } })
+    return { recipe, appliances, ingredients, models, second }
   },
   head: () => ({
     meta: [{ title: `${m.review_title()} · Abondance` }],
@@ -45,9 +56,25 @@ export const Route = createFileRoute("/_authed/recipes/$recipeId/review")({
 function ReviewPage() {
   const router = useRouter()
   const update = useServerFn(updateRecipeFn)
-  const { recipe, appliances, ingredients } = Route.useLoaderData()
+  const getSecond = useServerFn(getSecondReading)
+  const readAgain = useServerFn(readAgainFn)
+  const retry = useServerFn(retryImportFn)
+  const remove = useServerFn(deleteImportFn)
+  const { recipe, appliances, ingredients, models, ...loaded } =
+    Route.useLoaderData()
   const { id, version, toCheck, pageIds } = recipe
   const decimalSeparator = useFormatter().number(0.5).includes(",") ? "," : "."
+  // Followed apart from the page: loading it again would lose what was typed.
+  const [second, setSecond] = useState(loaded.second)
+  const refresh = useCallback(
+    async () => setSecond(await getSecond({ data: { id } })),
+    [getSecond, id]
+  )
+  const reading = second?.reading
+  const compared = useMemo(
+    () => reading && draftOf(reading.recipe, decimalSeparator),
+    [reading, decimalSeparator]
+  )
   return (
     <EditPage
       wide={pageIds.length > 0}
@@ -87,9 +114,36 @@ function ReviewPage() {
               </ul>
             )}
           </section>
+          {pageIds.length > 0 && (
+            <ReadAgain
+              models={models}
+              second={second}
+              start={async (model) => {
+                const { ok } = await readAgain({ data: { id, model } })
+                if (!ok) throw new Error("Nothing to read again")
+              }}
+              retry={(importId) => retry({ data: { id: importId } })}
+              cancel={(importId) => remove({ data: { id: importId } })}
+              refresh={refresh}
+            />
+          )}
           <RecipeForm
             key={`${id}-${version}`}
             review={{ toCheck }}
+            comparison={
+              second && reading && compared
+                ? {
+                    reading: compared,
+                    model: second.model ?? "",
+                    toCheck: reading.toCheck,
+                    close: () => {
+                      setSecond(null)
+                      // Otherwise it comes back with the page.
+                      remove({ data: { id: second.id } }).catch(() => {})
+                    },
+                  }
+                : null
+            }
             initial={draftOf(recipe, decimalSeparator)}
             appliances={appliances}
             ingredients={ingredients}

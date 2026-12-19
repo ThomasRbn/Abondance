@@ -9,7 +9,11 @@ import { Button } from "@/components/ui/button"
 import { m } from "@/paraglide/messages"
 import type { PendingImport } from "@/recipes/import-status"
 
-function statusText({ status, error, retryInMinutes }: PendingImport): string {
+export function statusText({
+  status,
+  error,
+  retryInMinutes,
+}: Pick<PendingImport, "status" | "error" | "retryInMinutes">): string {
   if (status === "reading") return m.import_reading()
   if (error && retryInMinutes !== null) {
     const retry =

@@ -148,18 +148,21 @@ async function findEndpoint(
 /** Another model of the same service would fail in the same way. */
 const sameForAll = new Set(["INVALID_KEY", "UNREACHABLE"])
 
-/** Asks the model chosen for a task, then the fallback one if it fails. */
+/**
+ * Asks the model chosen for a task, then the fallback one if it fails. Only
+ * the one asked for, if any, as long as it is still one of them.
+ */
 async function run<T>(
   db: Database,
   task: AiTask,
   request: AiRequest<T>,
-  onAttempt?: (attempt: "first" | "fallback") => void
+  only: string | null = null
 ): Promise<AiResult<T>> {
   const found = await findEndpoint(db, task)
   if (!found.ok) return found
   let result: AiResult<T> = unusable("NOT_CONFIGURED")
-  for (const [index, model] of found.models.entries()) {
-    onAttempt?.(index === 0 ? "first" : "fallback")
+  const isKnown = only !== null && found.models.includes(only)
+  for (const model of isKnown ? [only] : found.models) {
     result = await ask(found.endpoint, model, request)
     if (result.ok) return result
     console.warn(`AI task ${task} failed with ${model}: ${result.error}`)
@@ -194,11 +197,23 @@ const chooseProductRequest = (
 export async function readRecipeFromPhotos(
   db: Database,
   pages: AiImage[],
-  onAttempt?: (attempt: "first" | "fallback") => void
+  model: string | null = null
 ): Promise<AiResult<ReadRecipe>> {
   const request = readRecipeRequest(pages)
-  const result = await run(db, "read_recipe", request, onAttempt)
+  const result = await run(db, "read_recipe", request, model)
   return result.ok ? { ...result, data: convertRecipe(result.data) } : result
+}
+
+/** The models that can read a recipe, the fallback one first. */
+export async function readingModels(db: Database): Promise<string[]> {
+  const [row] = await db
+    .select({ model: aiTask.model, fallbackModel: aiTask.fallbackModel })
+    .from(aiTask)
+    .where(eq(aiTask.task, "read_recipe"))
+  if (!row) return []
+  return [
+    ...new Set([...(row.fallbackModel ? [row.fallbackModel] : []), row.model]),
+  ]
 }
 
 /** Chooses the product that fits a need best. */

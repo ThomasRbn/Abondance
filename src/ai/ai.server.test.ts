@@ -17,6 +17,7 @@ import {
   chooseProduct,
   deleteProvider,
   readAiSettings,
+  readingModels,
   readRecipeFromPhotos,
   saveProvider,
   saveTask,
@@ -173,6 +174,21 @@ describe.skipIf(!testDatabaseUrl)("the AI configuration", () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       "AI task read_recipe failed with limited: RATE_LIMITED"
     )
+  })
+
+  it("asks one model only, as long as the household uses it", async () => {
+    const { db } = connection
+    expect(await readingModels(db)).toEqual([])
+    await use("read_recipe", "good", "limited")
+    expect(await readingModels(db)).toEqual(["limited", "good"])
+    const read = (model: string) =>
+      readRecipeFromPhotos(db, [samplePage], model)
+    expect(await read("limited")).toMatchObject({ error: "RATE_LIMITED" })
+    expect(models()).toEqual(["limited"])
+    expect(await read("fenced")).toMatchObject({ model: "good" })
+    expect(models()).toEqual(["limited", "good"])
+    await use("read_recipe", "good", "good")
+    expect(await readingModels(db)).toEqual(["good"])
   })
 
   it("does not insist with a key that is refused", async () => {

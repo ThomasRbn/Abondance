@@ -4,6 +4,7 @@ import {
   ingredientName,
   photo,
   recipe,
+  recipeImport,
   recipeIngredient,
   recipePage,
   recipeStep,
@@ -101,7 +102,11 @@ export function listRecipes(
   )
 }
 
-async function pagesOf(tx: Transaction, recipeId: string): Promise<string[]> {
+/** The photos of the pages a recipe was read on, in order. */
+export async function pagesOf(
+  tx: Database | Transaction,
+  recipeId: string
+): Promise<string[]> {
   const rows = await tx
     .select({ id: recipePage.photoId })
     .from(recipePage)
@@ -261,6 +266,10 @@ export function updateRecipe(
         .from(recipe)
         .where(eq(recipe.id, id))
       return { ok: false, error: current ? "CHANGED" : "DELETED" }
+    }
+    // There is nothing left to compare.
+    if (approve) {
+      await tx.delete(recipeImport).where(eq(recipeImport.rereadOf, id))
     }
     const former = await ingredientsOf(tx, id)
     await tx.delete(recipeIngredient).where(eq(recipeIngredient.recipeId, id))

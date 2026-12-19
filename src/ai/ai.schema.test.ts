@@ -26,6 +26,8 @@ describe("providerInputSchema", () => {
     "https://me:secret@ai.example",
     "https://ai.example/v1?key=1",
     "https://ai.example/#a",
+    "https://ai.example/v1?",
+    "https://ai.example/v1#",
   ])("refuses the address %j", (url) => {
     expect(parse({ url }).success).toBe(false)
   })

@@ -15,8 +15,9 @@ const url = z
   .max(500)
   .transform((value) => value.replace(/\/+$/, ""))
   .refine((value) => {
-    const { username, password, search, hash } = new URL(value)
-    return !username && !password && !search && !hash
+    const { username, password } = new URL(value)
+    // The path of a request goes at the end. A lone "?" counts too.
+    return !username && !password && !/[?#]/.test(value)
   })
 
 export const providerInputSchema = z.object({

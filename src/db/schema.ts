@@ -276,7 +276,6 @@ export const recipeStep = pgTable(
   ]
 )
 
-/** A photo. Its files are in the storage, under its id. */
 /** An AI service, online or local, that speaks the OpenAI protocol. */
 export const aiProvider = pgTable(
   "ai_provider",
@@ -309,6 +308,7 @@ export const aiTask = pgTable("ai_task", {
   fallbackModel: text(),
 })
 
+/** A photo. Its files are in the storage, under its id. */
 export const photo = pgTable(
   "photo",
   {

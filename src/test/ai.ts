@@ -20,11 +20,16 @@ export const sampleRecipe: CopiedRecipe = {
   steps: [
     {
       text: "Cuire les lentilles 25 minutes.",
-      appliance: null,
-      temperature: null,
-      speed: null,
-      duration: 25,
-      program: null,
+      tasks: [
+        {
+          text: "Cuire les lentilles 25 minutes.",
+          appliance: null,
+          temperature: null,
+          speed: null,
+          duration: 25,
+          program: null,
+        },
+      ],
     },
   ],
   unreadable: [],

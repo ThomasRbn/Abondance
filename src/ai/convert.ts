@@ -11,6 +11,9 @@ type ReadIngredient = {
   otherUnit: string | null
 }
 
+type CopiedStep = CopiedRecipe["steps"][number]
+type Task = CopiedStep["tasks"][number]
+
 /** A recipe read on photos, in the app's own quantities and units. */
 export type ReadRecipe = Omit<
   CopiedRecipe,
@@ -18,7 +21,7 @@ export type ReadRecipe = Omit<
 > & {
   ingredients: ReadIngredient[]
   /** The duration is in seconds, as in the app. */
-  steps: CopiedRecipe["steps"]
+  steps: Task[]
 }
 
 // Without accents, spaces, dots or plural: "c. à soupe" is "casoupe".
@@ -121,6 +124,43 @@ function readAmount(text: string): Amount | null {
   return { quantity, unit, otherUnit: unit ? null : measure || null }
 }
 
+/** Some models write the word "null" instead of leaving a setting out. */
+const setting = (text: string | null) =>
+  text && text.trim().toLowerCase() !== "null" ? text : null
+
+/** The words and numbers, whatever the punctuation: "½" is "1/2". */
+const wordsOf = (text: string) =>
+  (
+    text
+      .normalize("NFKC")
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  ).join(" ")
+
+/**
+ * The separate tasks of a step, or the whole step when the model changed
+ * something while dividing it: a forgotten sentence could spoil the dish.
+ */
+function divide({ text, tasks }: CopiedStep): Task[] {
+  const divided = tasks.filter((task) => wordsOf(task.text))
+  if (wordsOf(divided.map((task) => task.text).join(" ")) === wordsOf(text)) {
+    return divided
+  }
+  const [only, ...others] = divided
+  // With several tasks, nobody knows which settings are those of the step.
+  const settings =
+    only && others.length === 0
+      ? only
+      : {
+          appliance: null,
+          temperature: null,
+          speed: null,
+          duration: null,
+          program: null,
+        }
+  return [{ ...settings, text }]
+}
+
 /**
  * Converts what was copied. What cannot be converted is left out and listed
  * as unreadable, for the user to check: never guessed.
@@ -153,11 +193,24 @@ export function convertRecipe({
       }
     }
   )
-  const steps = copied.steps.map(({ text, duration, ...step }, index) => ({
-    ...step,
+  const steps = copied.steps.flatMap((step, index) => {
     // The app numbers the steps itself.
-    text: text.trim().replace(new RegExp(`^${index + 1}\\s*[.)]\\s+`), ""),
-    duration: duration === null ? null : Math.round(duration * 60) || null,
-  }))
+    const number = new RegExp(`^\\s*${index + 1}\\s*[.)]\\s+`)
+    const unnumbered = (text: string) => text.replace(number, "").trim()
+    const [first, ...others] = step.tasks
+    return divide({
+      text: unnumbered(step.text),
+      tasks: first
+        ? [{ ...first, text: unnumbered(first.text) }, ...others]
+        : [],
+    }).map(({ duration, ...task }) => ({
+      ...task,
+      appliance: setting(task.appliance),
+      speed: setting(task.speed),
+      program: setting(task.program),
+      text: task.text.trim(),
+      duration: duration === null ? null : Math.round(duration * 60) || null,
+    }))
+  })
   return { ...copied, ingredients, steps, unreadable }
 }

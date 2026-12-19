@@ -28,8 +28,19 @@ staging="${live}_restoring"
 previous="${live}_before_restore"
 admin() { psql -q -v ON_ERROR_STOP=1 --dbname=postgres "$@"; }
 
-others="$(psql -tAc "select count(*) from pg_stat_activity
-  where datname = current_database() and pid <> pg_backend_pid()")"
+# PostgreSQL's own workers do not count, and a session that is just closing
+# gets a few seconds: the app keeps its connections open.
+count_others() {
+  psql -tAc "select count(*) from pg_stat_activity
+    where datname = current_database() and pid <> pg_backend_pid()
+      and backend_type = 'client backend'"
+}
+others="$(count_others)"
+for _ in 1 2 3 4 5; do
+  [ "$others" -gt 0 ] || break
+  sleep 1
+  others="$(count_others)"
+done
 if [ "$others" -gt 0 ]; then
   echo "The database is in use ($others connections). Stop the web app first: docker compose stop web" >&2
   exit 1

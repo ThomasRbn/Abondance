@@ -366,6 +366,8 @@ export const plannedMeal = pgTable(
     date: date({ mode: "string" }),
     /** For how many people, whatever the recipe says. */
     servings: integer().notNull(),
+    /** When its shopping was done: it no longer counts in the list. */
+    shoppedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })
       .notNull()
@@ -412,11 +414,34 @@ export const extraItem = pgTable(
     name: text().notNull(),
     quantity: numeric({ precision: 9, scale: 3, mode: "number" }),
     unit: text({ enum: units }),
+    /** Not found the last time, rather than added by hand. */
+    isLeftover: boolean().notNull().default(false),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     check("extra_item_name_not_blank", sql`btrim(${table.name}) <> ''`),
     check("extra_item_quantity_positive", sql`${table.quantity} > 0`),
+  ]
+)
+
+/**
+ * What someone changed in the list, until shopping is done. Found by name,
+ * like the extra items: the list itself is never stored.
+ */
+export const shoppingEdit = pgTable(
+  "shopping_edit",
+  {
+    key: text().primaryKey(),
+    isRemoved: boolean().notNull().default(false),
+    /** What to buy instead of what was calculated. */
+    quantity: numeric({ precision: 9, scale: 3, mode: "number" }),
+    unit: text({ enum: units }),
+    /** The amounts it was checked off for: more to buy unchecks it. */
+    checkedFor: text(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("shopping_edit_quantity_positive", sql`${table.quantity} > 0`),
   ]
 )
 

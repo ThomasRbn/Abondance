@@ -90,6 +90,7 @@ describe.skipIf(!testDatabaseUrl)("planned meals", () => {
         recipeId: soup,
         date: null,
         servings: 2,
+        isShopped: false,
         title: "Soupe",
         photoId: null,
       },

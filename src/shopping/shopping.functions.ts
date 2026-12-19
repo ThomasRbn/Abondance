@@ -5,9 +5,11 @@ import { getDb } from "@/db/index.server"
 import { setStaple } from "@/ingredients/ingredients.server"
 import { daySchema } from "@/meals/week"
 import { getLocale } from "@/paraglide/runtime"
-import { extraSchema } from "./shopping.schema"
+import { editSchema, extraSchema } from "./shopping.schema"
 import {
   addExtra,
+  editItem,
+  finishShopping,
   readShoppingList,
   readSuggestions,
   removeExtra,
@@ -27,6 +29,22 @@ export const addExtraFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await requireCurrentSession()
     await addExtra(getDb(), data)
+    return { ok: true }
+  })
+
+export const editItemFn = createServerFn({ method: "POST" })
+  .validator(editSchema)
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    await editItem(getDb(), data)
+    return { ok: true }
+  })
+
+export const finishShoppingFn = createServerFn({ method: "POST" })
+  .validator(z.object({ day: daySchema }))
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    await finishShopping(getDb(), data.day, getLocale())
     return { ok: true }
   })
 

@@ -1,4 +1,4 @@
-import { and, asc, between, eq, isNull, or } from "drizzle-orm"
+import { and, asc, between, eq, isNull, or, sql } from "drizzle-orm"
 import type { Database, Transaction } from "@/db/client"
 import { plannedMeal, recipe } from "@/db/schema"
 import { formatLocale } from "@/lib/regional"
@@ -36,6 +36,7 @@ export async function readWeek(
       recipeId: plannedMeal.recipeId,
       date: plannedMeal.date,
       servings: plannedMeal.servings,
+      isShopped: sql<boolean>`${plannedMeal.shoppedAt} is not null`,
       title: recipe.title,
       photoId: recipe.photoId,
     })
@@ -72,7 +73,7 @@ async function canPlan(tx: Transaction, recipeId: string): Promise<boolean> {
 
 export async function addMeal(
   db: Database,
-  { recipeId, date, servings }: AddMeal
+  { recipeId, date, servings, isShopped }: AddMeal
 ): Promise<MealResult> {
   const count = servings ?? (await readSettings(db)).defaultServings
   return db.transaction(async (tx) => {
@@ -81,7 +82,12 @@ export async function addMeal(
     }
     const [row] = await tx
       .insert(plannedMeal)
-      .values({ recipeId, date, servings: count })
+      .values({
+        recipeId,
+        date,
+        servings: count,
+        shoppedAt: isShopped ? new Date() : null,
+      })
       .returning({ id: plannedMeal.id })
     if (!row) throw new Error("The meal was not planned")
     return { ok: true, id: row.id }
@@ -100,7 +106,12 @@ export function updateMeal(
     const [row] = await tx
       .update(plannedMeal)
       // Never empty, even when nothing changes.
-      .set({ ...changes, updatedAt: new Date() })
+      .set({
+        ...changes,
+        // Another recipe needs other ingredients.
+        ...(changes.recipeId && { shoppedAt: null }),
+        updatedAt: new Date(),
+      })
       .where(eq(plannedMeal.id, id))
       .returning({ id: plannedMeal.id })
     return row ? { ok: true, id } : { ok: false, error: "MEAL_GONE" }

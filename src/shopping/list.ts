@@ -3,7 +3,15 @@ import { type Amount, addUp, type Equivalences } from "@/ingredients/quantities"
 import { roundUp, scaleAmount } from "@/recipes/scale"
 
 /** What someone added by hand. */
-export type Extra = Amount & { id: string; name: string }
+export type Extra = Amount & { id: string; name: string; isLeftover: boolean }
+
+/** What someone changed for one item, until shopping is done. */
+export type Edit = Amount & {
+  /** That of the item. */
+  key: string
+  isRemoved: boolean
+  checkedFor: string | null
+}
 
 /** The meal that needs an ingredient. */
 type Use = {
@@ -39,6 +47,10 @@ export type ShoppingItem = {
   toCheck: boolean
   /** Several when they cannot be converted into each other. */
   amounts: Amount[]
+  /** What was calculated, when someone chose another amount. */
+  calculated: Pick<ShoppingItem, "amounts" | "vague"> | null
+  isRemoved: boolean
+  isChecked: boolean
   /** Whether some is needed without saying how much. */
   vague: boolean
   /** What it is for, in the order of the meals. */
@@ -52,7 +64,12 @@ export type ShoppingItem = {
  * needs are added up, then rounded once: rounding each meal first would add up
  * the errors.
  */
-export function shoppingList(needs: Need[], language: string): ShoppingItem[] {
+export function shoppingList(
+  needs: Need[],
+  language: string,
+  edits: Edit[] = []
+): ShoppingItem[] {
+  const editOf = new Map(edits.map((edit) => [edit.key, edit]))
   const groups = new Map<string, [Need, ...Need[]]>()
   for (const need of needs) {
     const group = groups.get(need.key)
@@ -72,6 +89,20 @@ export function shoppingList(needs: Need[], language: string): ShoppingItem[] {
         })),
         first
       )
+      const edit = editOf.get(key)
+      const calculated = {
+        amounts: totals.map(roundUp),
+        vague: group.some(
+          ({ quantity, unit }) => quantity === null || unit === "pinch"
+        ),
+      }
+      const isCorrected = !!edit && edit.quantity !== null
+      const { amounts, vague } = isCorrected
+        ? {
+            amounts: [{ quantity: edit.quantity, unit: edit.unit }],
+            vague: false,
+          }
+        : calculated
       return {
         key,
         ingredientId: first.ingredientId,
@@ -80,10 +111,11 @@ export function shoppingList(needs: Need[], language: string): ShoppingItem[] {
         staple: first.staple,
         // Out of it for one meal is out of it for all.
         toCheck: first.staple && !group.some(({ confirmed }) => confirmed),
-        amounts: totals.map(roundUp),
-        vague: group.some(
-          ({ quantity, unit }) => quantity === null || unit === "pinch"
-        ),
+        amounts,
+        vague,
+        calculated: isCorrected ? calculated : null,
+        isRemoved: edit?.isRemoved ?? false,
+        isChecked: edit?.checkedFor === amountKey({ amounts, vague }),
         uses: group.flatMap(({ quantity, unit, from }) => {
           if (!("mealId" in from)) return []
           const { mealId, recipeId, title, recipeServings, servings } = from
@@ -102,6 +134,25 @@ export function shoppingList(needs: Need[], language: string): ShoppingItem[] {
         a.name.localeCompare(b.name, language) || a.key.localeCompare(b.key)
     )
 }
+
+/** What an item is checked off for: the same text for the same amounts. */
+export const amountKey = ({
+  amounts,
+  vague,
+}: Pick<ShoppingItem, "amounts" | "vague">): string =>
+  JSON.stringify([amounts.map(({ quantity, unit }) => [quantity, unit]), vague])
+
+/** What is left to buy once shopping is done. */
+export const leftovers = (
+  items: ShoppingItem[]
+): (Amount & Pick<ShoppingItem, "name">)[] =>
+  items
+    // Without an answer, a staple is not bought.
+    .filter((item) => !item.isChecked && !item.isRemoved && !item.toCheck)
+    .flatMap(({ name, amounts, vague }) => [
+      ...amounts.map((amount) => ({ name, ...amount })),
+      ...(vague ? [{ name, quantity: null, unit: null }] : []),
+    ])
 
 /** Aisle by aisle, as people walk through a store. Unfiled items come last. */
 export function byAisle(

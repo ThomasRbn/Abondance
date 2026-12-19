@@ -163,7 +163,9 @@ A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Co
 - Anyone can add an item that no recipe needs, food or not. One with the name of a catalog ingredient joins its total and its aisle, and is bought even when it is a staple.
 - Items added by hand at least twice are suggested, the most frequent first.
 - Uncertain stock is only deducted after confirmation.
-- Manual additions and corrections are kept when the list is recalculated.
+- Manual additions and corrections are kept when the list is recalculated, until shopping is done. A corrected quantity still shows what was calculated, and a removed item can be put back. Adding an item by hand drops what was changed for it.
+- An item can be checked off. It is unchecked by itself if the amount to buy changes afterwards.
+- **Once shopping is done**, the meals on the list no longer count, and unchecked items stay to buy. Replacing the recipe of such a meal makes it count again; changing its servings does not.
 - Items ordered but not yet picked up are not bought again.
 
 ### Choosing a product online

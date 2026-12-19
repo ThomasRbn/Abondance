@@ -1,11 +1,17 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react"
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createFormatter } from "@/lib/regional"
 import { overwriteGetLocale } from "@/paraglide/runtime"
 import type { ShoppingItem } from "@/shopping/list"
-import type { ExtraInput } from "@/shopping/shopping.schema"
+import type { EditInput, ExtraInput } from "@/shopping/shopping.schema"
 import { ShoppingList } from "./shopping-list"
 
 vi.mock("@tanstack/react-router", () => ({
@@ -35,6 +41,9 @@ const item = (changes: Partial<ShoppingItem>): ShoppingItem => ({
     { mealId: "m", recipeId: "pie", title: "Pie", quantity: 200, unit: "g" },
   ],
   extras: [],
+  calculated: null,
+  isRemoved: false,
+  isChecked: false,
   ...changes,
 })
 
@@ -43,6 +52,8 @@ const actions = () => ({
   setStaple: vi.fn(async (_: string, __: boolean) => {}),
   addExtra: vi.fn(async (_: ExtraInput) => {}),
   removeExtra: vi.fn(async (_: string) => {}),
+  edit: vi.fn(async (_: EditInput) => {}),
+  finish: vi.fn(async () => {}),
   refresh: vi.fn(async () => {}),
 })
 
@@ -168,7 +179,13 @@ it("adds an item, and keeps what was typed when it fails", async () => {
 it("removes what was added by hand, and puts it back", async () => {
   const user = userEvent.setup()
   const done = actions()
-  const extra = { id: "e", name: "Bin bags", quantity: null, unit: null }
+  const extra = {
+    id: "e",
+    name: "Bin bags",
+    quantity: null,
+    unit: null,
+    isLeftover: false,
+  }
   render(
     <ShoppingList
       suggestions={[]}
@@ -250,4 +267,171 @@ it("leaves the keyboard alone once someone went elsewhere", async () => {
   row?.focus()
   rerender(list([{ ...salt, toCheck: false }, leek]))
   expect(document.activeElement).toBe(row)
+})
+
+const show = (items: ShoppingItem[], done = actions()) => {
+  const list = (items: ShoppingItem[]) => (
+    <ShoppingList
+      suggestions={[]}
+      format={format}
+      actions={done}
+      items={items}
+    />
+  )
+  const { rerender } = render(list(items))
+  return { done, update: (items: ShoppingItem[]) => rerender(list(items)) }
+}
+
+it("checks items off at once, and sends every tap in order", async () => {
+  const user = userEvent.setup()
+  const answers: (() => void)[] = []
+  const { done, update } = show([item({ name: "Leek" }), item({ name: "Oil" })])
+  done.edit.mockImplementation(
+    () => new Promise<void>((resolve) => answers.push(resolve))
+  )
+  const leek = screen.getByRole<HTMLInputElement>("checkbox", {
+    name: "Got it: Leek",
+  })
+  const oil = screen.getByRole<HTMLInputElement>("checkbox", {
+    name: "Got it: Oil",
+  })
+  await user.click(leek)
+  await user.click(oil)
+  await user.click(oil)
+  expect([leek.checked, oil.checked]).toEqual([true, false])
+  expect(done.edit).toHaveBeenCalledTimes(1)
+  expect(done.edit).toHaveBeenLastCalledWith({
+    name: "Leek",
+    change: { type: "check", checkedFor: '[[[1.2,"kg"]],false]' },
+  })
+  done.refresh.mockImplementationOnce(async () =>
+    update([item({ name: "Leek", isChecked: true }), item({ name: "Oil" })])
+  )
+  for (const count of [1, 2, 3]) {
+    await waitFor(() => expect(answers).toHaveLength(count))
+    answers.at(-1)?.()
+  }
+  await waitFor(() => expect(done.refresh).toHaveBeenCalledTimes(3))
+  expect(
+    done.edit.mock.calls.map(([{ name, change }]) => [name, change.type])
+  ).toEqual([
+    ["Leek", "check"],
+    ["Oil", "check"],
+    ["Oil", "uncheck"],
+  ])
+  expect([leek.checked, oil.checked]).toEqual([true, false])
+  // The keyboard stays where it was.
+  expect(document.activeElement).toBe(oil)
+})
+
+it("unchecks an item that could not be saved", async () => {
+  const user = userEvent.setup()
+  const { done } = show([item({ name: "Leek" })])
+  done.edit.mockRejectedValueOnce(new Error("offline"))
+  const leek = screen.getByRole<HTMLInputElement>("checkbox")
+  await user.click(leek)
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toContain("failed")
+  )
+  expect(leek.checked).toBe(false)
+  await user.click(leek)
+  expect(done.edit).toHaveBeenCalledTimes(2)
+  expect(screen.getByRole("alert").textContent).toBe("")
+})
+
+it("changes a quantity, and goes back to the calculated one", async () => {
+  const user = userEvent.setup()
+  const { done, update } = show([item({ name: "Leek" })])
+  const change = { name: "Change the quantity: Leek" }
+  await user.click(screen.getByText("Leek"))
+  await user.click(screen.getByRole("button", change))
+  const quantity = within(
+    screen.getByRole("form", change)
+  ).getByLabelText<HTMLInputElement>("Quantity")
+  expect(document.activeElement).toBe(quantity)
+  // Typed the way the household writes numbers.
+  expect(quantity.value).toMatch(/^1[.,]2$/)
+  await user.clear(quantity)
+  await user.keyboard("{Enter}")
+  expect(quantity.getAttribute("aria-invalid")).toBe("true")
+  expect(done.edit).not.toHaveBeenCalled()
+  await user.type(quantity, "2{Enter}")
+  expect(done.edit).toHaveBeenLastCalledWith({
+    name: "Leek",
+    change: { type: "correct", amount: { quantity: 2, unit: "kg" } },
+  })
+  await waitFor(() => expect(screen.queryByRole("form", change)).toBeNull())
+  expect(document.activeElement).toBe(
+    screen.getByText("Leek").closest("summary")
+  )
+
+  update([
+    item({
+      name: "Leek",
+      amounts: [{ quantity: 2, unit: "kg" }],
+      calculated: { amounts: [{ quantity: 300, unit: "g" }], vague: false },
+    }),
+  ])
+  expect(screen.getByText(/^Calculated: 300/)).toBeTruthy()
+  await user.click(
+    screen.getByRole("button", { name: "Use the calculated quantity: Leek" })
+  )
+  expect(done.edit).toHaveBeenLastCalledWith({
+    name: "Leek",
+    change: { type: "correct", amount: null },
+  })
+})
+
+it("removes an ingredient, and puts it back", async () => {
+  const user = userEvent.setup()
+  const { done, update } = show([item({ name: "Leek" })])
+  await user.click(screen.getByText("Leek"))
+  await user.click(
+    screen.getByRole("button", { name: "Remove from the list: Leek" })
+  )
+  expect(done.edit).toHaveBeenLastCalledWith({
+    name: "Leek",
+    change: { type: "remove" },
+  })
+  update([item({ name: "Leek", isRemoved: true })])
+  expect(screen.queryByRole("checkbox")).toBeNull()
+  expect(screen.getByRole("heading", { name: "Removed" })).toBeTruthy()
+  await user.click(screen.getByRole("button", { name: "Undo" }))
+  expect(done.edit).toHaveBeenLastCalledWith({
+    name: "Leek",
+    change: { type: "restore" },
+  })
+  await user.click(screen.getByRole("button", { name: "Put back: Leek" }))
+  expect(done.edit).toHaveBeenCalledTimes(3)
+})
+
+it("ends the shopping, after saying what is left", async () => {
+  const user = userEvent.setup()
+  const { done } = show([
+    item({ name: "Leek", isChecked: true }),
+    item({ name: "Oil" }),
+    item({ name: "Salt", staple: true, toCheck: true }),
+    item({ name: "Flour", isRemoved: true }),
+  ])
+  const open = () =>
+    user.click(screen.getByRole("button", { name: "Shopping is done" }))
+  await open()
+  expect(screen.getByText(/The unchecked item will stay to buy/)).toBeTruthy()
+  await user.click(screen.getByRole("button", { name: "Cancel" }))
+  expect(done.finish).not.toHaveBeenCalled()
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+
+  await user.click(screen.getByRole("checkbox", { name: "Got it: Oil" }))
+  done.refresh.mockImplementation(async () => {})
+  await open()
+  done.finish.mockRejectedValueOnce(new Error("offline"))
+  const finish = screen.getByRole("button", { name: "Finish" })
+  await user.click(finish)
+  await waitFor(() =>
+    expect(screen.getByRole("alertdialog").textContent).toContain("failed")
+  )
+  await user.click(finish)
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  expect(done.finish).toHaveBeenCalledTimes(2)
+  expect(screen.getByRole("status").textContent).toBe("Shopping is done.")
 })

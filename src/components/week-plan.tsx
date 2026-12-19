@@ -130,10 +130,13 @@ export function WeekPlan({
                 className="h-11 font-semibold text-primary"
                 aria-disabled={busy}
                 onClick={() => {
-                  const { recipeId, date, servings, title } = removed
-                  void run(() => actions.add({ recipeId, date, servings }), {
-                    text: m.week_restored({ title }),
-                  })
+                  const { recipeId, date, servings, isShopped, title } = removed
+                  void run(
+                    () => actions.add({ recipeId, date, servings, isShopped }),
+                    {
+                      text: m.week_restored({ title }),
+                    }
+                  )
                 }}
               >
                 {m.week_undo()}
@@ -251,6 +254,7 @@ function Meal({
             </span>
             <span className="text-[13px] text-muted-foreground">
               {formatServings(meal.servings)}
+              {meal.isShopped && ` · ${m.week_shopped()}`}
             </span>
           </span>
         </Link>

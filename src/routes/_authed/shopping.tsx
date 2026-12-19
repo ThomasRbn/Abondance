@@ -11,6 +11,8 @@ import { today } from "@/meals/week"
 import { m } from "@/paraglide/messages"
 import {
   addExtraFn,
+  editItemFn,
+  finishShoppingFn,
   getShoppingList,
   removeExtraFn,
   setStapleFn,
@@ -33,6 +35,8 @@ function ShoppingPage() {
   const setStaple = useServerFn(setStapleFn)
   const addExtra = useServerFn(addExtraFn)
   const removeExtra = useServerFn(removeExtraFn)
+  const edit = useServerFn(editItemFn)
+  const finish = useServerFn(finishShoppingFn)
   const now = useToday(day)
   useEffect(() => {
     if (now !== day) void router.invalidate()
@@ -54,6 +58,8 @@ function ShoppingPage() {
               setStaple({ data: { ingredientId, staple } }),
             addExtra: (data) => addExtra({ data }),
             removeExtra: (id) => removeExtra({ data: { id } }),
+            edit: (data) => edit({ data }),
+            finish: () => finish({ data: { day } }),
             refresh: () => router.invalidate(),
           }}
         />

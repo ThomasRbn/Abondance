@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { stockAnswers } from "@/pantry/names"
 import { hasNumber, ingredientSchema, text } from "@/recipes/recipes.schema"
 
 /** Something to buy that no recipe asked for. */
@@ -30,6 +31,13 @@ export const editSchema = z.object({
   ]),
 })
 
+/** What someone found at home, for what the meals needed on the screen. */
+export const answerSchema = z.object({
+  name: ingredientSchema.shape.name,
+  answer: z.enum(stockAnswers),
+  askedFor: text(1000),
+})
+
 /** What was checked off on a device, perhaps a while ago without a network. */
 export const checksSchema = z
   .array(
@@ -41,6 +49,7 @@ export const checksSchema = z
   )
   .max(1000)
 
+export type AnswerInput = z.infer<typeof answerSchema>
 export type CheckInput = z.infer<typeof checksSchema>[number]
 export type EditInput = z.infer<typeof editSchema>
 export type ExtraInput = z.infer<typeof extraSchema>

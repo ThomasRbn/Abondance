@@ -127,6 +127,13 @@
       "when": 1798458182352,
       "tag": "0017_pantry_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798459342249,
+      "tag": "0018_stock_cards",
+      "breakpoints": true
     }
   ]
 }

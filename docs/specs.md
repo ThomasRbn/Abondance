@@ -211,10 +211,13 @@ The pantry must stay up to date with almost no typing. **No initial inventory is
 **"I have it / Not enough / No" cards**
 
 - Only ingredients needed for planned meals, with unknown or uncertain stock, are shown.
-- **I have it**: the need is covered, the item leaves the list and the product enters stock as approximate.
+- They come one at a time, above the list. "Later" moves to the next one.
+- **I have it**: the need is covered, the item leaves the list and the product enters stock as opened, unless it is already there.
 - **Not enough**: the full need stays on the list by default, with an editable quantity.
-- **No**: the full need stays on the list and stock is set to zero.
+- **No**: the full need stays on the list and stock is set to zero. What was measured and deducted stays: the question was about the rest.
 - Without an answer, the item stays on the list marked "unverified".
+- An answer can be undone, with what it changed in the pantry. It holds until shopping is done, for what the meals needed then: if they need another amount, or if the pantry says otherwise, the question comes back.
+- A staple keeps its own question, in "To check", and a corrected or removed item has none.
 
 **Ways in, from easiest to most manual**
 

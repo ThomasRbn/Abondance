@@ -10,8 +10,15 @@ export const levels = ["full", "opened", "almost_empty"] as const
 
 export type Level = (typeof levels)[number]
 
-/** Why the stock changed. */
-export const movementReasons = ["entry", "use", "correction"] as const
+/** Why the stock changed. "card" is an answer given from the shopping list. */
+export const movementReasons = ["entry", "use", "correction", "card"] as const
+
+export type MovementReason = (typeof movementReasons)[number]
+
+/** What someone found at home, when asked for the shopping. */
+export const stockAnswers = ["have", "not_enough", "none"] as const
+
+export type StockAnswer = (typeof stockAnswers)[number]
 
 /** Where most people keep what they buy in an aisle. */
 export function usualLocation(aisle: Aisle | null): Location {

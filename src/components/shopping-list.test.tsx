@@ -11,7 +11,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createFormatter } from "@/lib/regional"
 import { overwriteGetLocale } from "@/paraglide/runtime"
 import type { ShoppingItem } from "@/shopping/list"
-import type { EditInput, ExtraInput } from "@/shopping/shopping.schema"
+import type {
+  AnswerInput,
+  EditInput,
+  ExtraInput,
+} from "@/shopping/shopping.schema"
 import { ShoppingList } from "./shopping-list"
 
 vi.mock("@tanstack/react-router", () => ({
@@ -42,6 +46,8 @@ const item = (changes: Partial<ShoppingItem>): ShoppingItem => ({
   uses: [
     { mealId: "m", recipeId: "pie", title: "Pie", quantity: 200, unit: "g" },
   ],
+  askedFor: null,
+  answer: null,
   fromStock: [],
   extras: [],
   calculated: null,
@@ -55,6 +61,8 @@ const actions = () => ({
   setStaple: vi.fn(async (_: string, __: boolean) => {}),
   addExtra: vi.fn(async (_: ExtraInput) => {}),
   removeExtra: vi.fn(async (_: string) => {}),
+  answer: vi.fn(async (_: AnswerInput) => {}),
+  undoAnswer: vi.fn(async (_: string) => {}),
   edit: vi.fn(async (_: EditInput) => {}),
   check: vi.fn((_: ShoppingItem, __: boolean) => {}),
   finish: vi.fn(async () => {}),
@@ -461,4 +469,74 @@ it("does not take the keyboard back from someone who moved on", async () => {
   await waitFor(() => expect(done.refresh).toHaveBeenCalled())
   await user.keyboard("2")
   expect(document.activeElement).toBe(quantity)
+})
+
+it("asks what is at home, one item at a time", async () => {
+  const user = userEvent.setup()
+  const done = actions()
+  const asked = (name: string) => item({ name, askedFor: `for ${name}` })
+  const list = (...items: ShoppingItem[]) => (
+    <ShoppingList
+      suggestions={[]}
+      format={format}
+      actions={done}
+      items={[item({ name: "Known" }), ...items]}
+    />
+  )
+  const { rerender } = render(
+    list(asked("Leek"), asked("Rice"), { ...asked("Taken"), isChecked: true })
+  )
+  const card = screen.getByRole("region", { name: "Do you have any at home?" })
+  expect(within(card).getByText("2 items")).toBeTruthy()
+  expect(within(card).getByText("Leek")).toBeTruthy()
+  expect(screen.getAllByText("unverified")).toHaveLength(2)
+
+  // Put off, it comes back after the others.
+  const later = within(card).getByRole("button", { name: "Later" })
+  await user.click(later)
+  expect(within(card).getByText("Rice")).toBeTruthy()
+  await user.click(later)
+  expect(within(card).getByText("Leek")).toBeTruthy()
+
+  await user.click(
+    within(card).getByRole("button", { name: "Not enough: Leek" })
+  )
+  expect(done.answer).toHaveBeenCalledWith({
+    name: "Leek",
+    answer: "not_enough",
+    askedFor: "for Leek",
+  })
+  rerender(list(asked("Rice")))
+  // The same button, for the next one.
+  expect(document.activeElement?.getAttribute("aria-label")).toBe(
+    "Not enough: Rice"
+  )
+  expect(screen.queryByRole("button", { name: "Later" })).toBeNull()
+  await user.click(screen.getByRole("button", { name: "Undo" }))
+  expect(done.undoAnswer).toHaveBeenCalledWith("Leek")
+  rerender(list())
+  expect(screen.queryByRole("region", { name: /^Do you/ })).toBeNull()
+})
+
+it("lets someone buy what they said they had", async () => {
+  const user = userEvent.setup()
+  const done = actions()
+  render(
+    <ShoppingList
+      suggestions={[]}
+      format={format}
+      actions={done}
+      items={[
+        item({ name: "Leek", amounts: [], answer: "have" }),
+        // Some is still bought, for something else.
+        item({ name: "Rice", answer: "have" }),
+      ]}
+    />
+  )
+  for (const name of ["Leek", "Rice"]) {
+    await user.click(
+      screen.getByRole("button", { name: `Buy: ${name}`, hidden: true })
+    )
+    expect(done.undoAnswer).toHaveBeenLastCalledWith(name)
+  }
 })

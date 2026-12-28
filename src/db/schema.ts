@@ -24,6 +24,7 @@ import {
   levels,
   locations,
   movementReasons,
+  stockAnswers,
 } from "../pantry/names"
 import { photoKinds } from "../photos/sizes"
 import {
@@ -479,10 +480,20 @@ export const shoppingEdit = pgTable(
     unit: text({ enum: units }),
     /** The amounts it was checked off for: more to buy unchecks it. */
     checkedFor: text(),
+    /** What someone found at home. */
+    answer: text({ enum: stockAnswers }),
+    /** What the meals needed then: another need asks again. */
+    answeredFor: text(),
+    /** What the answer changed in the pantry, to undo it. */
+    movements: integer().array().notNull().default([]),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     check("shopping_edit_quantity_positive", sql`${table.quantity} > 0`),
+    check(
+      "shopping_edit_answer_with_need",
+      sql`num_nonnulls(${table.answer}, ${table.answeredFor}) in (0, 2)`
+    ),
   ]
 )
 

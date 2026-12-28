@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react"
 import { z } from "zod"
 import { aisles } from "@/ingredients/aisles"
 import { today } from "@/meals/week"
+import { stockAnswers } from "@/pantry/names"
 import { units } from "@/recipes/units"
 import { amountKey, type ShoppingItem } from "./list"
 import { type ShoppingData, syncShoppingFn } from "./shopping.functions"
@@ -35,6 +36,8 @@ const listSchema = z.object({
       isChecked: z.boolean(),
       // Absent from what an older version saved.
       fromStock: z.array(amount).default([]),
+      askedFor: z.string().nullable().default(null),
+      answer: z.enum(stockAnswers).nullable().default(null),
       uses: z.array(
         amount.extend({
           mealId: z.string(),

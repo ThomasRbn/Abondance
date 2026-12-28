@@ -19,12 +19,14 @@ import {
 } from "@/shopping/saved-list"
 import {
   addExtraFn,
+  answerStockFn,
   editItemFn,
   finishShoppingFn,
   getShoppingList,
   removeExtraFn,
   setStapleFn,
   setToBuyFn,
+  undoAnswerFn,
 } from "@/shopping/shopping.functions"
 
 export const Route = createFileRoute("/_authed/shopping")({
@@ -59,6 +61,8 @@ function ShoppingPage() {
   const addExtra = useServerFn(addExtraFn)
   const removeExtra = useServerFn(removeExtraFn)
   const edit = useServerFn(editItemFn)
+  const answer = useServerFn(answerStockFn)
+  const undoAnswer = useServerFn(undoAnswerFn)
   const finish = useServerFn(finishShoppingFn)
   const now = useToday(day)
   useEffect(() => {
@@ -90,6 +94,13 @@ function ShoppingPage() {
             addExtra: (data) => addExtra({ data }),
             removeExtra: (id) => removeExtra({ data: { id } }),
             edit: (data) => edit({ data }),
+            answer: async (data) => {
+              // Something changed in the meantime: the list says what.
+              if (!(await answer({ data: { ...data, day } }))) {
+                throw new Error("The need changed")
+              }
+            },
+            undoAnswer: (name) => undoAnswer({ data: { name } }),
             check: (item, isChecked) => {
               saveCheck(item, isChecked)
               void sync()

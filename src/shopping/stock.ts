@@ -11,6 +11,23 @@ type Total = ReturnType<typeof addUp>[number]
 const round = (value: number) => Math.round(value * 1000) / 1000
 
 /**
+ * Whether the pantry says how much there is of what is needed. Nothing at all
+ * says nothing: no inventory is asked for.
+ */
+export const isMeasured = (
+  stock: Amount[],
+  needs: Amount[],
+  equivalences: Equivalences
+) =>
+  stock.length > 0 &&
+  stock.every((home) =>
+    needs.every(
+      ({ quantity, unit }) =>
+        quantity !== null && convert(home, unit, equivalences) !== null
+    )
+  )
+
+/**
  * Takes what is needed from what is at home. What cannot be converted, or has
  * no quantity, is never taken: nobody knows whether it is enough.
  */

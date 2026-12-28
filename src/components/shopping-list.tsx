@@ -3,10 +3,12 @@ import { useEffect, useId, useRef, useState } from "react"
 import { AddExtra } from "@/components/add-extra"
 import { FinishShopping } from "@/components/finish-shopping"
 import {
+  BuyAfterAll,
   homeLabel,
   ShoppingItemRow,
   totalLabel,
 } from "@/components/shopping-item"
+import { StockCards } from "@/components/stock-cards"
 import { Button } from "@/components/ui/button"
 import { aisleLabel } from "@/ingredients/format"
 import type { Formatter } from "@/lib/regional"
@@ -17,7 +19,11 @@ import {
   leftovers,
   type ShoppingItem,
 } from "@/shopping/list"
-import type { EditInput, ExtraInput } from "@/shopping/shopping.schema"
+import type {
+  AnswerInput,
+  EditInput,
+  ExtraInput,
+} from "@/shopping/shopping.schema"
 
 export type ShoppingActions = {
   setToBuy: (ingredientId: string, toBuy: boolean) => Promise<unknown>
@@ -25,6 +31,9 @@ export type ShoppingActions = {
   addExtra: (extra: ExtraInput) => Promise<unknown>
   removeExtra: (id: string) => Promise<unknown>
   edit: (edit: EditInput) => Promise<unknown>
+  /** What is at home. */
+  answer: (answer: AnswerInput) => Promise<unknown>
+  undoAnswer: (name: string) => Promise<unknown>
   /** Shows at once, and is sent when it can be. */
   check: (item: ShoppingItem, isChecked: boolean) => void
   finish: () => Promise<unknown>
@@ -86,7 +95,12 @@ export function ShoppingList({
 
   async function run(
     action: () => Promise<unknown>,
-    done: { notice?: Notice; place?: Place }
+    done: {
+      notice?: Notice
+      place?: Place
+      /** The same button is for the next item. */
+      staysThere?: boolean
+    }
   ): Promise<boolean> {
     if (busy) return false
     setBusy(true)
@@ -98,7 +112,11 @@ export function ShoppingList({
       await action()
       await actions.refresh()
       // Someone who went elsewhere in the meantime stays there.
-      if ([pressed, document.body].includes(document.activeElement)) {
+      const staysThere = done.staysThere && pressed?.isConnected
+      if (
+        !staysThere &&
+        [pressed, document.body].includes(document.activeElement)
+      ) {
         top.current?.focus({ preventScroll: true })
       }
       setNotice(done.notice ?? null)
@@ -122,6 +140,8 @@ export function ShoppingList({
     run(() => actions.edit({ name: item.name, change: { type: "restore" } }), {
       place: { key: item.key, toCheck: item.toCheck },
     })
+  const buyAfterAll = ({ key, name }: ShoppingItem) =>
+    run(() => actions.undoAnswer(name), { place: { key, toCheck: false } })
   const left = new Set(leftovers(listed).map(({ name }) => name)).size
 
   return (
@@ -154,6 +174,24 @@ export function ShoppingList({
           </div>
         )}
       </div>
+      <StockCards
+        items={wanted.filter(
+          (item) => item.askedFor !== null && !item.isChecked
+        )}
+        format={format}
+        busy={busy}
+        onAnswer={(item, answer) => {
+          const { name, askedFor } = item
+          if (askedFor === null) return
+          void run(() => actions.answer({ name, answer, askedFor }), {
+            staysThere: true,
+            notice: {
+              text: m.shopping_card_noted({ name }),
+              undo: () => void buyAfterAll(item),
+            },
+          })
+        }}
+      />
       {toCheck.length > 0 && (
         <section
           aria-labelledby={checkId}
@@ -218,6 +256,7 @@ export function ShoppingList({
                   { place: { key: item.key, toCheck: true } }
                 )
               }
+              onBuyAfterAll={() => void buyAfterAll(item)}
               onRemoveExtra={({ id, name, quantity, unit }) =>
                 void run(() => actions.removeExtra(id), {
                   notice: {
@@ -276,6 +315,13 @@ export function ShoppingList({
                 <span className="shrink-0">
                   {homeLabel(item.fromStock, format)}
                 </span>
+                {item.answer === "have" && (
+                  <BuyAfterAll
+                    name={item.name}
+                    busy={busy}
+                    onClick={() => void buyAfterAll(item)}
+                  />
+                )}
               </li>
             ))}
           </AisleSection>

@@ -1,15 +1,4 @@
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  or,
-  sql,
-} from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm"
 import type { Database, Transaction } from "@/db/client"
 import {
   cartRun,
@@ -25,7 +14,9 @@ import {
   stockItem,
 } from "@/db/schema"
 import { ingredientKey } from "@/ingredients/key"
+import { convert } from "@/ingredients/quantities"
 import type { Day } from "@/meals/week"
+import { addStock, changeStock, undoMovement } from "@/pantry/pantry.server"
 import {
   type Edit,
   isCovered,
@@ -35,7 +26,12 @@ import {
   type Stock,
   shoppingList,
 } from "./list"
-import type { CheckInput, EditInput, ExtraInput } from "./shopping.schema"
+import type {
+  AnswerInput,
+  CheckInput,
+  EditInput,
+  ExtraInput,
+} from "./shopping.schema"
 
 /** Meals still to eat: without a date, or from a day on. */
 const isAhead = (from: Day) =>
@@ -121,12 +117,11 @@ export async function readShoppingList(
     [...needs, ...(await readExtras(db))],
     language,
     await readEdits(db),
-    await readMeasured(db)
+    await readStock(db)
   )
 }
 
-/** What is measured at home. A level such as "opened" says too little. */
-async function readMeasured(db: Database | Transaction): Promise<Stock[]> {
+async function readStock(db: Database | Transaction): Promise<Stock[]> {
   return db
     .select({
       key: sql<string>`coalesce(${ingredientName.ingredientId}::text, ${stockItem.key})`,
@@ -135,7 +130,7 @@ async function readMeasured(db: Database | Transaction): Promise<Stock[]> {
     })
     .from(stockItem)
     .leftJoin(ingredientName, eq(ingredientName.key, stockItem.key))
-    .where(and(eq(stockItem.isFinished, false), isNotNull(stockItem.quantity)))
+    .where(eq(stockItem.isFinished, false))
 }
 
 /** The last one wins when two ingredients were merged. */
@@ -147,6 +142,8 @@ async function readEdits(db: Database | Transaction): Promise<Edit[]> {
       quantity: shoppingEdit.quantity,
       unit: shoppingEdit.unit,
       checkedFor: shoppingEdit.checkedFor,
+      answer: shoppingEdit.answer,
+      answeredFor: shoppingEdit.answeredFor,
     })
     .from(shoppingEdit)
     .leftJoin(ingredientName, eq(ingredientName.key, shoppingEdit.key))
@@ -284,8 +281,7 @@ async function saveEdit(
   tx: Transaction,
   { name, change }: EditInput
 ): Promise<void> {
-  const key = ingredientKey(name)
-  const changes = ((): Partial<typeof shoppingEdit.$inferInsert> => {
+  const changes = ((): EditChanges => {
     switch (change.type) {
       case "remove":
         return { isRemoved: true }
@@ -299,17 +295,109 @@ async function saveEdit(
         return { checkedFor: null }
     }
   })()
+  await writeEdit(tx, name, changes)
+}
+
+type EditChanges = Partial<typeof shoppingEdit.$inferInsert>
+
+/** What was last changed for an item, whatever its name was. */
+async function currentEdit(tx: Transaction, key: string) {
   const [current] = await tx
     .select()
     .from(shoppingEdit)
     .where(inArray(shoppingEdit.key, await sameItem(tx, key)))
     .orderBy(desc(shoppingEdit.updatedAt), desc(shoppingEdit.key))
     .limit(1)
+  return current
+}
+
+async function writeEdit(
+  tx: Transaction,
+  name: string,
+  changes: EditChanges
+): Promise<void> {
+  const key = ingredientKey(name)
+  const current = await currentEdit(tx, key)
   const values = { ...current, ...changes, key, updatedAt: new Date() }
   await tx
     .insert(shoppingEdit)
     .values(values)
     .onConflictDoUpdate({ target: shoppingEdit.key, set: values })
+}
+
+/**
+ * Keeps what someone found at home. False when the meals need something else
+ * by now: the question is asked again.
+ */
+export function answerStock(
+  db: Database,
+  { name, answer, askedFor }: AnswerInput,
+  from: Day,
+  language: string
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await lockList(tx)
+    const names = await sameItem(tx, ingredientKey(name))
+    const [known] = await tx
+      .select({
+        id: ingredient.id,
+        pieceGrams: ingredient.pieceGrams,
+        gramsPer100Ml: ingredient.gramsPer100Ml,
+      })
+      .from(ingredientName)
+      .innerJoin(ingredient, eq(ingredient.id, ingredientName.ingredientId))
+      .where(eq(ingredientName.key, ingredientKey(name)))
+    const key = known?.id ?? ingredientKey(name)
+    const items = await readShoppingList(tx, from, language)
+    const item = items.find((item) => item.key === key)
+    if (!item || item.askedFor !== askedFor) return false
+    const packages = await tx
+      .select({
+        id: stockItem.id,
+        quantity: stockItem.quantity,
+        unit: stockItem.unit,
+      })
+      .from(stockItem)
+      .where(
+        and(eq(stockItem.isFinished, false), inArray(stockItem.key, names))
+      )
+    const movements: number[] = []
+    if (answer === "have" && packages.length === 0) {
+      // Nobody said that it was a new one.
+      const amount = { tracking: "approximate", level: "opened" } as const
+      const input = { name: item.name, amount, location: null }
+      movements.push(await addStock(tx, input, "card"))
+    }
+    if (answer === "none") {
+      const equivalences = known ?? { pieceGrams: null, gramsPer100Ml: null }
+      for (const { id, ...home } of packages) {
+        // Already counted: the question was about the rest.
+        if (item.uses.some(({ unit }) => convert(home, unit, equivalences))) {
+          continue
+        }
+        const change = { type: "finish" } as const
+        const movement = await changeStock(tx, { id, change }, "card")
+        if (movement !== null) movements.push(movement)
+      }
+    }
+    await writeEdit(tx, name, { answer, answeredFor: askedFor, movements })
+    return true
+  })
+}
+
+/** Forgets an answer. What changed in the pantry since then is left alone. */
+export async function undoAnswer(db: Database, name: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockList(tx)
+    const current = await currentEdit(tx, ingredientKey(name))
+    if (!current?.answer) return
+    for (const id of current.movements) await undoMovement(tx, id)
+    await writeEdit(tx, name, {
+      answer: null,
+      answeredFor: null,
+      movements: [],
+    })
+  })
 }
 
 /**

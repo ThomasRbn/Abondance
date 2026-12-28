@@ -1,7 +1,8 @@
 import { type Aisle, aisles } from "@/ingredients/aisles"
 import { type Amount, addUp, type Equivalences } from "@/ingredients/quantities"
+import type { StockAnswer } from "@/pantry/names"
 import { roundUp, scaleAmount } from "@/recipes/scale"
-import { takeFrom } from "./stock"
+import { isMeasured, takeFrom } from "./stock"
 
 /** What someone added by hand. */
 export type Extra = Amount & { id: string; name: string; isLeftover: boolean }
@@ -12,6 +13,9 @@ export type Edit = Amount & {
   key: string
   isRemoved: boolean
   checkedFor: string | null
+  answer: StockAnswer | null
+  /** What the meals needed then. */
+  answeredFor: string | null
 }
 
 /** The meal that needs an ingredient. */
@@ -25,7 +29,10 @@ type Use = {
   isShopped: boolean
 }
 
-/** What is measured at home, of an ingredient or of an unknown name. */
+/**
+ * What is at home, of an ingredient or of an unknown name. Without a quantity
+ * when nobody measured it.
+ */
 export type Stock = Amount & { key: string }
 
 /** An ingredient of a planned meal, or something added by hand. */
@@ -59,6 +66,13 @@ export type ShoppingItem = {
   isChecked: boolean
   /** Whether some is needed without saying how much. */
   vague: boolean
+  /**
+   * What the meals still need, when nobody knows whether it is at home. Null
+   * when there is nothing to ask.
+   */
+  askedFor: string | null
+  /** What someone found at home, for what the meals need now. */
+  answer: StockAnswer | null
   /** What the meals take from the pantry, and is not bought. */
   fromStock: Amount[]
   /** What it is for, in the order of the meals. */
@@ -75,6 +89,10 @@ const exactly = ({ quantity, unit, from }: Need): Amount => ({
       : quantity,
   unit,
 })
+
+/** Needed without saying how much. */
+const isVague = ({ quantity, unit }: Amount) =>
+  quantity === null || unit === "pinch"
 
 const isShopped = ({ from }: Need) => "mealId" in from && from.isShopped
 
@@ -103,31 +121,36 @@ export function shoppingList(
   return [...groups]
     .map(([key, group]): ShoppingItem => {
       const [first] = group
+      const edit = editOf.get(key)
+      const atHome = stock.filter((item) => item.key === key)
+      const forMeals = group.filter(({ from }) => "mealId" in from).map(exactly)
+      const byHand = group
+        .filter(({ from }) => !("mealId" in from))
+        .map(exactly)
       const free = takeFrom(
-        stock.filter((item) => item.key === key),
+        atHome,
         needs
           .filter((need) => need.key === key && isShopped(need))
           .map(exactly),
         first
       ).left
-      const { missing, taken } = takeFrom(
-        free,
-        group.filter(({ from }) => "mealId" in from).map(exactly),
-        first
-      )
-      const totals = addUp(
-        [
-          ...missing,
-          ...group.filter(({ from }) => !("mealId" in from)).map(exactly),
-        ],
-        first
-      )
-      const edit = editOf.get(key)
+      const { missing, taken } = takeFrom(free, forMeals, first)
+      const wanted = {
+        amounts: missing.map(roundUp),
+        vague: forMeals.some(isVague),
+      }
+      const isAnswered =
+        edit?.answer != null &&
+        edit.answeredFor === amountKey(wanted) &&
+        // The pantry may say otherwise since then.
+        (edit.answer !== "have" || atHome.length > 0) &&
+        (edit.answer !== "none" ||
+          atHome.every(({ quantity }) => quantity !== null))
+      const isFound = isAnswered && edit.answer === "have"
+      const toBuy = isFound ? byHand : [...missing, ...byHand]
       const calculated = {
-        amounts: totals.map(roundUp),
-        vague: group.some(
-          ({ quantity, unit }) => quantity === null || unit === "pinch"
-        ),
+        amounts: addUp(toBuy, first).map(roundUp),
+        vague: byHand.some(isVague) || (wanted.vague && !isFound),
       }
       const isCorrected = !!edit && edit.quantity !== null
       const { amounts, vague } = isCorrected
@@ -154,6 +177,17 @@ export function shoppingList(
         isChecked:
           !isCovered({ amounts, vague }) &&
           edit?.checkedFor === amountKey({ amounts, vague }),
+        // A staple has its own question, and a corrected amount is a choice.
+        askedFor:
+          first.staple ||
+          isAnswered ||
+          isCorrected ||
+          edit?.isRemoved ||
+          isCovered(wanted) ||
+          isMeasured(atHome, forMeals, first)
+            ? null
+            : amountKey(wanted),
+        answer: isAnswered ? edit.answer : null,
         fromStock: taken,
         uses: group.flatMap(({ quantity, unit, from }) => {
           if (!("mealId" in from)) return []
@@ -181,7 +215,7 @@ export const amountKey = ({
 }: Pick<ShoppingItem, "amounts" | "vague">): string =>
   JSON.stringify([amounts.map(({ quantity, unit }) => [quantity, unit]), vague])
 
-/** Whether the pantry has all that the meals need. */
+/** Whether there is nothing to buy: what the meals need is at home. */
 export const isCovered = ({
   amounts,
   vague,

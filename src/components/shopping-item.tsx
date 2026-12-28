@@ -37,6 +37,7 @@ export function ShoppingItemRow({
   onRemoveExtra,
   onRemove,
   onCorrect,
+  onBuyAfterAll,
 }: {
   item: ShoppingItem
   format: Formatter
@@ -47,6 +48,8 @@ export function ShoppingItemRow({
   onRemove: () => void
   /** Null for what was calculated. */
   onCorrect: (amount: Amount | null) => Promise<boolean>
+  /** What was found at home is not there, or not enough. */
+  onBuyAfterAll: () => void
 }) {
   const { ingredientId, calculated } = item
   const [correcting, setCorrecting] = useState(false)
@@ -80,6 +83,11 @@ export function ShoppingItemRow({
         >
           <span className="min-w-0 flex-1 font-medium wrap-anywhere">
             {item.name}
+            {item.askedFor !== null && !item.isChecked && (
+              <span className="block text-[13px] font-normal text-muted-foreground">
+                {m.shopping_unverified()}
+              </span>
+            )}
           </span>
           <span className="max-w-1/2 text-right font-semibold">
             {totalLabel(item, format)}
@@ -127,12 +135,19 @@ export function ShoppingItemRow({
               </Button>
             </li>
           ))}
-          {item.fromStock.length > 0 && (
+          {(item.fromStock.length > 0 || item.answer === "have") && (
             <li className="flex min-h-11 items-center gap-3 text-sm text-muted-foreground">
               <span className="min-w-0 flex-1">{m.shopping_at_home()}</span>
               <span className="shrink-0">
                 {homeLabel(item.fromStock, format)}
               </span>
+              {item.answer === "have" && (
+                <BuyAfterAll
+                  name={item.name}
+                  busy={busy}
+                  onClick={onBuyAfterAll}
+                />
+              )}
             </li>
           )}
         </ul>
@@ -204,6 +219,29 @@ export function ShoppingItemRow({
         )}
       </details>
     </li>
+  )
+}
+
+/** Takes back "I have it". */
+export function BuyAfterAll({
+  name,
+  busy,
+  onClick,
+}: {
+  name: string
+  busy: boolean
+  onClick: () => void
+}) {
+  return (
+    <Button
+      variant="ghost"
+      className="-mr-3 h-11 text-primary"
+      aria-label={m.shopping_buy_named({ name })}
+      aria-disabled={busy}
+      onClick={onClick}
+    >
+      {m.shopping_buy()}
+    </Button>
   )
 }
 

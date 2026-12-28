@@ -124,6 +124,8 @@ describe("shoppingList", () => {
         calculated: null,
         isRemoved: false,
         isChecked: false,
+        askedFor: "[[[3,null]],false]",
+        answer: null,
         fromStock: [],
         uses: [
           {
@@ -148,6 +150,8 @@ describe("shoppingList", () => {
         calculated: null,
         isRemoved: false,
         isChecked: false,
+        askedFor: '[[[1.2,"kg"]],false]',
+        answer: null,
         fromStock: [],
         uses: [
           {
@@ -353,6 +357,8 @@ describe("what is at home", () => {
       quantity: 1,
       unit: "kg" as const,
       checkedFor: null,
+      answer: null,
+      answeredFor: null,
     }
     const items = shoppingList([need()], "en", [edit], [home(300)])
     expect(items).toMatchObject([
@@ -372,6 +378,8 @@ describe("what people change", () => {
     quantity: null,
     unit: null,
     checkedFor: null,
+    answer: null,
+    answeredFor: null,
     ...changes,
   })
   const listWith = (changes: Partial<Edit>, ...needs: Need[]) =>
@@ -410,6 +418,81 @@ describe("what people change", () => {
     expect(
       listWith({ checkedFor, quantity: 2, unit: "kg" })[0]?.isChecked
     ).toBe(false)
+  })
+
+  describe("asked what is at home", () => {
+    const answeredFor = amountKey({ ...hundred, vague: false })
+    const some: Stock = { key: "flour", quantity: null, unit: null }
+    const grams = (quantity: number): Stock => ({
+      ...some,
+      quantity,
+      unit: "g",
+    })
+    const ask = (stock: Stock[], changes: Partial<Edit>, ...needs: Need[]) =>
+      shoppingList(
+        needs.length > 0 ? needs : [need()],
+        "en",
+        [edit(changes)],
+        stock
+      )[0]
+
+    it("asks when nothing says how much there is", () => {
+      expect(ask([], {})?.askedFor).toBe(answeredFor)
+      expect(ask([some], {})?.askedFor).toBe(answeredFor)
+      // Pieces cannot be compared with grams.
+      expect(ask([{ ...some, quantity: 3 }], {})?.askedFor).toBe(answeredFor)
+      // Neither can "some".
+      const vague = need({ quantity: null, unit: null })
+      expect(ask([grams(300)], {}, vague)?.askedFor).toBe("[[],true]")
+      // What is measured counts, and the rest is asked about.
+      expect(ask([grams(40), some], {})?.askedFor).toBe('[[[60,"g"]],false]')
+    })
+
+    it("does not ask about what is known, chosen or not for a meal", () => {
+      for (const item of [
+        ask([grams(40)], {}),
+        ask([grams(300)], {}),
+        ask([], { isRemoved: true }),
+        ask([], { quantity: 2, unit: "kg" }),
+        ask([], {}, need({ staple: true, confirmed: true })),
+        ask([], {}, byHand({ quantity: 1 })),
+      ]) {
+        expect(item?.askedFor, JSON.stringify(item)).toBeNull()
+      }
+    })
+
+    it("buys nothing for the meals once it was found", () => {
+      const have = { answer: "have", answeredFor } as const
+      expect(ask([some], have)).toMatchObject({
+        amounts: [],
+        vague: false,
+        askedFor: null,
+        answer: "have",
+      })
+      expect(
+        ask([some], have, need(), byHand({ quantity: 5, unit: "g" }))
+      ).toMatchObject({ amounts: [{ quantity: 5, unit: "g" }], answer: "have" })
+      // More is needed, or the pantry has none left: asked again.
+      expect(ask([some], have, need(), need({ mealId: "m2" }))).toMatchObject({
+        amounts: [{ quantity: 200, unit: "g" }],
+        answer: null,
+      })
+      expect(ask([], have)).toMatchObject({ askedFor: answeredFor, ...hundred })
+    })
+
+    it("buys everything after the other answers", () => {
+      for (const answer of ["not_enough", "none"] as const) {
+        expect(ask([], { answer, answeredFor })).toMatchObject({
+          ...hundred,
+          askedFor: null,
+          answer,
+        })
+      }
+      // Some was put away since then.
+      expect(ask([some], { answer: "none", answeredFor })?.askedFor).toBe(
+        answeredFor
+      )
+    })
   })
 
   it("keeps what was not bought for the next time", () => {

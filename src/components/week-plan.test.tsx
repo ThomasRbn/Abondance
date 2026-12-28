@@ -8,7 +8,15 @@ import {
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { MealResult, PlannedMeal, Week } from "@/meals/meals.schema"
+import { createFormatter } from "@/lib/regional"
+import type {
+  CookMeal,
+  CookResult,
+  MealResult,
+  PlannedMeal,
+  UncookResult,
+  Week,
+} from "@/meals/meals.schema"
 import { addDays } from "@/meals/week"
 import { overwriteGetLocale } from "@/paraglide/runtime"
 import { AddToWeek } from "./add-to-week"
@@ -36,6 +44,7 @@ const meal = (changes: Partial<PlannedMeal> = {}): PlannedMeal => ({
   date: "2026-12-15",
   servings: 2,
   isShopped: false,
+  used: null,
   title: "Soup",
   photoId: null,
   ...changes,
@@ -56,9 +65,23 @@ function show(meals: PlannedMeal[], result: MealResult = ok) {
     add: vi.fn(async () => result),
     update: vi.fn(async () => result),
     remove: vi.fn(async (_: string) => {}),
+    cook: vi.fn(async (_: CookMeal): Promise<CookResult> => ({ ok: true })),
+    uncook: vi.fn(
+      async (_: string, __?: string | null): Promise<UncookResult> => ({
+        ok: true,
+        isComplete: true,
+      })
+    ),
     refresh: vi.fn(async () => {}),
   }
-  render(<WeekPlan week={weekOf(meals)} today="2026-12-16" actions={actions} />)
+  render(
+    <WeekPlan
+      week={weekOf(meals)}
+      today="2026-12-16"
+      format={createFormatter("en", { region: "FR", currency: "EUR" })}
+      actions={actions}
+    />
+  )
   return { user: userEvent.setup(), ...actions }
 }
 const button = (name: string) => screen.getByRole("button", { name })
@@ -72,6 +95,71 @@ describe("WeekPlan", () => {
     expect(screen.getAllByRole("region")).toHaveLength(8)
     expect(section(/Day 16/).textContent).toContain("Today")
     expect(section(/Day 15/).textContent).not.toContain("Today")
+  })
+
+  it("cooks a meal with one tap, and undoes it", async () => {
+    const { user, cook, uncook } = show([
+      meal({ date: null }),
+      meal({ id: "b", title: "Cake", date: "2026-12-17" }),
+    ])
+    // Not before its day.
+    expect(
+      screen.queryByRole("button", { name: "I cooked it: Cake" })
+    ).toBeNull()
+    await user.click(button("I cooked it: Soup"))
+    expect(cook).toHaveBeenCalledExactlyOnceWith({ id: "a" })
+    expect(screen.getByText("Cooked: Soup")).toBeTruthy()
+    await user.click(button("Undo"))
+    // Back where it was.
+    expect(uncook).toHaveBeenCalledExactlyOnceWith("a", null)
+    expect(screen.getByText("To cook: Soup")).toBeTruthy()
+  })
+
+  it("corrects what a cooked meal used", async () => {
+    const used = [
+      { name: "Flour", quantity: 200, unit: "g" as const },
+      { name: "Egg", quantity: 3, unit: null },
+      { name: "Milk", quantity: 0, unit: "ml" as const },
+    ]
+    const { user, cook } = show([meal({ used, isShopped: true })])
+    expect(screen.getByText(/· cooked$/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /^I cooked/ })).toBeNull()
+    await user.click(button("Change the meal: Soup"))
+    await user.click(button("One serving more"))
+    const field = (name: string) =>
+      screen.getByLabelText<HTMLInputElement>(name)
+    expect(field("Flour").value).toBe("300")
+    expect(field("Egg").value).toBe("4,5")
+    expect(field("Milk").value).toBe("0")
+    await user.clear(field("Egg"))
+    await user.click(button("Save"))
+    expect(cook).not.toHaveBeenCalled()
+    expect(field("Egg").getAttribute("aria-invalid")).toBe("true")
+    await user.type(field("Egg"), "0")
+    await user.click(button("Save"))
+    expect(cook).toHaveBeenCalledExactlyOnceWith({
+      id: "a",
+      servings: 3,
+      used: [
+        { ...used[0], quantity: 300 },
+        { ...used[1], quantity: 0 },
+        used[2],
+      ],
+    })
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull()
+  })
+
+  it("says when the pantry changed too much", async () => {
+    const { user, cook, uncook } = show([meal({ used: [] })])
+    cook.mockResolvedValueOnce({ ok: false, error: "STOCK_CHANGED" })
+    await user.click(button("Change the meal: Soup"))
+    await user.click(button("Save"))
+    expect(screen.getByText(/^The pantry has changed/)).toBeTruthy()
+    uncook.mockResolvedValueOnce({ ok: true, isComplete: false })
+    await user.click(button("Change the meal: Soup"))
+    await user.click(button("Not cooked"))
+    expect(uncook).toHaveBeenCalledExactlyOnceWith("a", undefined)
+    expect(screen.getByText(/check what is left/)).toBeTruthy()
   })
 
   it("moves a meal and changes its servings", async () => {

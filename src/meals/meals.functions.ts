@@ -3,7 +3,8 @@ import { z } from "zod"
 import { requireCurrentSession } from "@/auth/session.server"
 import { getDb } from "@/db/index.server"
 import { getLocale } from "@/paraglide/runtime"
-import { addMealSchema, updateMealSchema } from "./meals.schema"
+import { cookMeal, uncookMeal } from "./cooking.server"
+import { addMealSchema, cookMealSchema, updateMealSchema } from "./meals.schema"
 import { addMeal, readWeek, removeMeal, updateMeal } from "./meals.server"
 import { daySchema } from "./week"
 
@@ -26,6 +27,20 @@ export const updateMealFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await requireCurrentSession()
     return updateMeal(getDb(), data)
+  })
+
+export const cookMealFn = createServerFn({ method: "POST" })
+  .validator(cookMealSchema.extend({ today: daySchema }))
+  .handler(async ({ data: { today, ...meal } }) => {
+    await requireCurrentSession()
+    return cookMeal(getDb(), meal, today)
+  })
+
+export const uncookMealFn = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.uuid(), date: daySchema.nullable().optional() }))
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    return uncookMeal(getDb(), data.id, data.date)
   })
 
 export const removeMealFn = createServerFn({ method: "POST" })

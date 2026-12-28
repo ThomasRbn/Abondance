@@ -1,7 +1,12 @@
-import { PlusIcon, SlidersHorizontalIcon } from "@phosphor-icons/react"
+import {
+  CookingPotIcon,
+  PlusIcon,
+  SlidersHorizontalIcon,
+} from "@phosphor-icons/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { useEffect, useId, useRef, useState } from "react"
+import { CookedForm } from "@/components/cooked-form"
 import { RecipeTile } from "@/components/recipe-tile"
 import { ServingsStepper } from "@/components/servings-stepper"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -10,11 +15,15 @@ import {
   NativeSelectOptGroup,
   NativeSelectOption,
 } from "@/components/ui/native-select"
+import type { Formatter } from "@/lib/regional"
 import type {
   AddMeal,
+  CookMeal,
+  CookResult,
   MealResult,
   NamedDay,
   PlannedMeal,
+  UncookResult,
   UpdateMeal,
   Week,
 } from "@/meals/meals.schema"
@@ -26,19 +35,28 @@ export type MealActions = {
   add: (meal: AddMeal) => Promise<MealResult>
   update: (meal: UpdateMeal) => Promise<MealResult>
   remove: (id: string) => Promise<unknown>
+  cook: (meal: CookMeal) => Promise<CookResult>
+  /** With a date, puts it back there. */
+  uncook: (id: string, date?: Day | null) => Promise<UncookResult>
   refresh: () => Promise<void>
 }
 
-type Notice = { text: string; removed?: PlannedMeal; failed?: boolean }
+type Notice = {
+  text: string
+  failed?: boolean
+  undo?: () => void
+}
 
 /** The meals of a week, day by day, after those that have no day yet. */
 export function WeekPlan({
   week,
   today,
+  format,
   actions,
 }: {
   week: Week
   today: Day
+  format: Formatter
   actions: MealActions
 }) {
   const [editing, setEditing] = useState<string | null>(null)
@@ -54,19 +72,52 @@ export function WeekPlan({
   }, [notice])
 
   /** Does one thing at a time, then shows the week as it now is. */
-  async function run(action: () => Promise<MealResult | null>, done: Notice) {
+  async function run(
+    action: () => Promise<MealResult | CookResult | null>,
+    done: Notice
+  ) {
     if (busy) return
     setBusy(true)
     try {
       const result = await action()
-      const isGone = result !== null && !result.ok
       setEditing(null)
       await actions.refresh()
-      setNotice(isGone ? { text: m.week_meal_gone(), failed: true } : done)
+      if (!result || result.ok) setNotice(done)
+      else {
+        const text =
+          result.error === "STOCK_CHANGED"
+            ? m.week_stock_changed()
+            : m.week_meal_gone()
+        setNotice({ text, failed: true })
+      }
     } catch {
       setNotice({ text: m.week_failed(), failed: true })
     }
     setBusy(false)
+  }
+
+  const cook = (meal: PlannedMeal, changes: Omit<CookMeal, "id"> = {}) =>
+    run(() => actions.cook({ id: meal.id, ...changes }), {
+      text: m.week_cooked({ title: meal.title }),
+      // A correction is undone by another one.
+      ...(!meal.used && { undo: () => void uncook(meal, meal.date) }),
+    })
+
+  async function uncook(meal: PlannedMeal, date?: Day | null) {
+    const done: Notice = { text: m.week_uncooked({ title: meal.title }) }
+    await run(async () => {
+      const result = await actions.uncook(meal.id, date)
+      if (!result.ok) return result
+      if (!result.isComplete) done.text = m.week_uncooked_partly()
+      return null
+    }, done)
+  }
+
+  const restore = (removed: PlannedMeal) => {
+    const { recipeId, date, servings, isShopped, title } = removed
+    return run(() => actions.add({ recipeId, date, servings, isShopped }), {
+      text: m.week_restored({ title }),
+    })
   }
 
   const list = (meals: PlannedMeal[]) => (
@@ -76,6 +127,10 @@ export function WeekPlan({
           <Meal
             meal={meal}
             week={week}
+            format={format}
+            canCook={!meal.used && (meal.date === null || meal.date <= today)}
+            onCook={(changes) => void cook(meal, changes)}
+            onUncook={() => void uncook(meal)}
             open={editing === meal.id}
             busy={busy}
             onToggle={() =>
@@ -96,7 +151,10 @@ export function WeekPlan({
                   await actions.remove(meal.id)
                   return null
                 },
-                { text: m.week_removed({ title: meal.title }), removed: meal }
+                {
+                  text: m.week_removed({ title: meal.title }),
+                  undo: () => void restore(meal),
+                }
               )
             }
           />
@@ -105,7 +163,6 @@ export function WeekPlan({
     </ul>
   )
 
-  const removed = notice?.removed
   return (
     <div className="flex flex-col gap-6 pb-8">
       <div
@@ -124,20 +181,12 @@ export function WeekPlan({
             <p className="flex min-h-11 min-w-0 flex-1 items-center wrap-anywhere">
               {notice.text}
             </p>
-            {removed && (
+            {notice.undo && (
               <Button
                 variant="ghost"
                 className="h-11 font-semibold text-primary"
                 aria-disabled={busy}
-                onClick={() => {
-                  const { recipeId, date, servings, isShopped, title } = removed
-                  void run(
-                    () => actions.add({ recipeId, date, servings, isShopped }),
-                    {
-                      text: m.week_restored({ title }),
-                    }
-                  )
-                }}
+                onClick={notice.undo}
               >
                 {m.week_undo()}
               </Button>
@@ -219,19 +268,27 @@ function DaySection({
 function Meal({
   meal,
   week,
+  format,
+  canCook,
   open,
   busy,
   onToggle,
   onSave,
   onRemove,
+  onCook,
+  onUncook,
 }: {
   meal: PlannedMeal
   week: Week
+  format: Formatter
+  canCook: boolean
   open: boolean
   busy: boolean
   onToggle: () => void
   onSave: (changes: { date: Day | null; servings: number }) => void
   onRemove: () => void
+  onCook: (changes?: Omit<CookMeal, "id">) => void
+  onUncook: () => void
 }) {
   const id = useId()
   return (
@@ -254,10 +311,24 @@ function Meal({
             </span>
             <span className="text-[13px] text-muted-foreground">
               {formatServings(meal.servings)}
-              {meal.isShopped && ` · ${m.week_shopped()}`}
+              {meal.used
+                ? ` · ${m.week_is_cooked()}`
+                : meal.isShopped && ` · ${m.week_shopped()}`}
             </span>
           </span>
         </Link>
+        {canCook && (
+          <Button
+            variant="ghost"
+            className="size-11 text-primary"
+            aria-label={m.week_cook_named({ title: meal.title })}
+            title={m.week_cook()}
+            aria-disabled={busy}
+            onClick={() => onCook()}
+          >
+            <CookingPotIcon aria-hidden="true" className="size-5" />
+          </Button>
+        )}
         <Button
           variant="ghost"
           className="size-11"
@@ -269,7 +340,17 @@ function Meal({
           <SlidersHorizontalIcon aria-hidden="true" className="size-5" />
         </Button>
       </div>
-      {open && (
+      {open && meal.used && (
+        <CookedForm
+          id={id}
+          meal={meal}
+          format={format}
+          busy={busy}
+          onSave={onCook}
+          onUncook={onUncook}
+        />
+      )}
+      {open && !meal.used && (
         <MealForm
           id={id}
           meal={meal}

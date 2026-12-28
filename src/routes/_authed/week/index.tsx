@@ -6,10 +6,13 @@ import { useCallback, useEffect } from "react"
 import { MainPage } from "@/components/main-page"
 import { buttonVariants } from "@/components/ui/button"
 import { WeekPlan } from "@/components/week-plan"
+import { useFormatter } from "@/lib/use-formatter"
 import {
   addMealFn,
+  cookMealFn,
   getWeek,
   removeMealFn,
+  uncookMealFn,
   updateMealFn,
 } from "@/meals/meals.functions"
 import { useToday } from "@/meals/use-today"
@@ -37,6 +40,9 @@ function WeekPage() {
   const add = useServerFn(addMealFn)
   const update = useServerFn(updateMealFn)
   const remove = useServerFn(removeMealFn)
+  const cook = useServerFn(cookMealFn)
+  const uncook = useServerFn(uncookMealFn)
+  const format = useFormatter()
   const refresh = useCallback(() => router.invalidate(), [router])
   const now = useToday(asked ? "" : week.day)
   useEffect(() => {
@@ -86,10 +92,13 @@ function WeekPage() {
         key={week.days[0]?.date}
         week={week}
         today={now}
+        format={format}
         actions={{
           add: (data) => add({ data }),
           update: (data) => update({ data }),
           remove: (id) => remove({ data: { id } }),
+          cook: (data) => cook({ data: { ...data, today: now } }),
+          uncook: (id, date) => uncook({ data: { id, date } }),
           refresh,
         }}
       />

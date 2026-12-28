@@ -37,6 +37,7 @@ export async function readWeek(
       date: plannedMeal.date,
       servings: plannedMeal.servings,
       isShopped: sql<boolean>`${plannedMeal.shoppedAt} is not null`,
+      used: plannedMeal.used,
       title: recipe.title,
       photoId: recipe.photoId,
     })

@@ -396,6 +396,9 @@ export const recipeStep = pgTable(
   ]
 )
 
+/** What a meal used of an ingredient. Zero when it did without. */
+export type CookedUse = { name: string; quantity: number; unit: Unit | null }
+
 /** A recipe that the household intends to cook. */
 export const plannedMeal = pgTable(
   "planned_meal",
@@ -410,6 +413,10 @@ export const plannedMeal = pgTable(
     servings: integer().notNull(),
     /** When its shopping was done: it no longer counts in the list. */
     shoppedAt: timestamp({ withTimezone: true }),
+    /** When it was taken out of the pantry: it no longer needs anything. */
+    cookedAt: timestamp({ withTimezone: true }),
+    /** What it used, as calculated or corrected. Null until it is cooked. */
+    used: jsonb().$type<CookedUse[]>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })
       .notNull()
@@ -611,8 +618,13 @@ export const stockMovement = pgTable(
     after: jsonb().$type<StockState>().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     undoneAt: timestamp({ withTimezone: true }),
+    /** The meal that used it. */
+    mealId: uuid().references(() => plannedMeal.id, { onDelete: "set null" }),
   },
-  (table) => [index("stock_movement_item").on(table.itemId)]
+  (table) => [
+    index("stock_movement_item").on(table.itemId),
+    index("stock_movement_meal").on(table.mealId),
+  ]
 )
 
 /** An AI service, online or local, that speaks the OpenAI protocol. */

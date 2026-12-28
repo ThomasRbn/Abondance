@@ -35,7 +35,10 @@ import type {
 
 /** Meals still to eat: without a date, or from a day on. */
 const isAhead = (from: Day) =>
-  or(isNull(plannedMeal.date), gte(plannedMeal.date, from))
+  and(
+    isNull(plannedMeal.cookedAt),
+    or(isNull(plannedMeal.date), gte(plannedMeal.date, from))
+  )
 
 /** Those to shop for. */
 const isToShop = (from: Day) =>
@@ -217,7 +220,10 @@ export async function addExtra(
 }
 
 /** Every name of the ingredient that has this one, or this one alone. */
-async function sameItem(tx: Transaction, key: string): Promise<string[]> {
+export async function sameItem(
+  tx: Transaction,
+  key: string
+): Promise<string[]> {
   const rows = await tx
     .select({ key: ingredientName.key })
     .from(ingredientName)

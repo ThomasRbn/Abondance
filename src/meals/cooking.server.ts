@@ -199,6 +199,7 @@ async function open(
   const packages = await packagesOf(tx, name)
   const full = packages.find(({ level }) => level === "full")
   if (!full) {
+    // Opened already says that nobody knows how much is left.
     if (packages.some(({ level }) => level === "opened")) return
     for (const { id, level } of packages) {
       if (level || ranShort) await doubt(tx, id, mealId)

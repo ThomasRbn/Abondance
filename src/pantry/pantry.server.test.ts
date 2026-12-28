@@ -68,6 +68,24 @@ describe.skipIf(!testDatabaseUrl)("the pantry", () => {
     ])
   })
 
+  it("keeps an old product in doubt until someone looks at it", async () => {
+    const { db } = connection
+    await add("Riz", { amount: grams(500) })
+    expect((await only()).isUncertain).toBe(false)
+    await db.update(stockItem).set({ updatedAt: new Date("2025-01-01") })
+    expect((await only()).isUncertain).toBe(true)
+    const confirmed = await change({ type: "confirm" })
+    expect(await only()).toMatchObject({
+      isUncertain: false,
+      amount: grams(500),
+    })
+    // Undoing it writes the item now, but nobody has looked.
+    expect(await undo(confirmed)).toBe(true)
+    expect((await only()).isUncertain).toBe(true)
+    await change({ type: "use", level: "opened" })
+    expect((await only()).isUncertain).toBe(false)
+  })
+
   it("puts things where they usually go", async () => {
     const { db } = connection
     await createIngredient(db, {

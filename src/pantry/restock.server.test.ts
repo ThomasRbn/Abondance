@@ -119,6 +119,13 @@ describe.skipIf(!testDatabaseUrl)("restock levels", () => {
     expect(await low()).toEqual([])
   })
 
+  it("suggests what is too little even when it is in doubt", async () => {
+    await put("Riz", 100)
+    await connection.db.update(stockItem).set({ isUncertain: true })
+    await set("Riz", less)
+    expect(await low()).toEqual(["Riz"])
+  })
+
   it("has one level for all the names of an ingredient", async () => {
     const { db } = connection
     await createIngredient(db, {

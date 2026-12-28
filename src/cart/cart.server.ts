@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, isNull } from "drizzle-orm"
-import type { Database } from "@/db/client"
+import type { Database, Transaction } from "@/db/client"
 import { cartLine, cartRun, settings, store } from "@/db/schema"
 import type { Day } from "@/meals/week"
 import { amountKey, toBuy } from "@/shopping/list"
@@ -12,7 +12,9 @@ import type { CartRun, ReportInput } from "./cart.schema"
 import { isBought } from "./names"
 
 /** The last cart of the shopping that is going on. */
-export async function readCartRun(db: Database): Promise<CartRun | null> {
+export async function readCartRun(
+  db: Database | Transaction
+): Promise<CartRun | null> {
   const [run] = await db
     .select({
       id: cartRun.id,
@@ -87,16 +89,10 @@ export async function saveReport(
   return db.transaction(async (tx) => {
     // Before the run: whoever ends the shopping does it in this order too.
     await lockList(tx)
-    const [run] = await tx
-      .select({ id: cartRun.id })
-      .from(cartRun)
-      .where(and(eq(cartRun.id, runId), isNull(cartRun.closedAt)))
-      .for("update")
-    if (!run) return false
-    const known = await tx
-      .select()
-      .from(cartLine)
-      .where(eq(cartLine.runId, runId))
+    // Only the last one: an older page may still show another cart.
+    const run = await readCartRun(tx)
+    if (run?.id !== runId) return false
+    const known = run.lines
     const inputs = new Map(lines.map((line) => [line.position, line]))
     if (
       lines.length !== known.length ||

@@ -145,6 +145,9 @@ describe.skipIf(!testDatabaseUrl)("the online cart", () => {
     await start()
     expect((await current()).lines.map(({ name }) => name)).toEqual(["Oil"])
     expect(await db.select().from(cartRun)).toHaveLength(2)
+    // From a page that still shows the first one.
+    expect(await save(id, "missing", "added")).toBe(false)
+    expect(await checked()).toEqual(["Leek"])
   })
 
   it("closes with the shopping, so that the next one starts afresh", async () => {
@@ -179,11 +182,28 @@ describe.skipIf(!testDatabaseUrl)("the online cart", () => {
   it("holds when people start and save at once", async () => {
     await start()
     const { id } = await current()
-    const results = await Promise.all([
-      ...Array.from({ length: 8 }, () => save(id, "added", "missing")),
-      finishShopping(connection.db, today, "en"),
-      ...Array.from({ length: 4 }, () => start()),
+    const { db } = connection
+    const [saves] = await Promise.all([
+      Promise.all(
+        Array.from({ length: 8 }, () => save(id, "added", "missing"))
+      ),
+      finishShopping(db, today, "en"),
+      Promise.all(Array.from({ length: 4 }, () => start())),
     ])
-    expect(results).toHaveLength(13)
+    // Whatever the order: a saved cart was bought, and any other changed nothing.
+    const isSaved = saves.includes(true)
+    const left = isSaved ? ["Oil"] : ["Leek", "Oil"]
+    const items = await db.select({ name: extraItem.name }).from(extraItem)
+    expect(items.map(({ name }) => name).sort()).toEqual(left)
+    expect(await checked()).toEqual([])
+    const runs = await db.select().from(cartRun)
+    const first = runs.find((run) => run.id === id)
+    expect(first?.doneAt instanceof Date).toBe(isSaved)
+    if (first) expect(first.closedAt).not.toBeNull()
+    // One cart at most is left open, for what is still to buy.
+    const open = runs.filter(({ closedAt }) => closedAt === null)
+    expect(open.length).toBeLessThanOrEqual(1)
+    const run = await readCartRun(db)
+    if (run) expect(run.lines.map(({ name }) => name)).toEqual(left)
   })
 })

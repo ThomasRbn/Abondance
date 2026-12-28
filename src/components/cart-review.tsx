@@ -83,12 +83,16 @@ function readDraft(draft: Draft): LineInput | { problem: string } {
   if (draft.price.trim() && (price === null || price > limits.price)) {
     return { problem: m.cart_error_price() }
   }
+  const count = draft.count.trim() ? Number(draft.count) : null
+  if (!lineInputSchema.shape.count.safeParse(count).success) {
+    return { problem: m.cart_error_count({ max: limits.count }) }
+  }
   const line = lineInputSchema.safeParse({
     ...draft,
     product: draft.product.trim() || null,
     brand: draft.brand.trim() || null,
     size: draft.size.trim() || null,
-    count: draft.count.trim() ? Number(draft.count) : null,
+    count,
     price,
   })
   return line.success ? line.data : { problem: m.cart_error_product() }

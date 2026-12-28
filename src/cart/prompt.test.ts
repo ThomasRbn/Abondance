@@ -77,10 +77,18 @@ it("follows the quantity preferences", () => {
   expect(strict).toContain("Do not take a larger size")
 })
 
-it("shows a report that can be read back", () => {
-  const result = readReport(prompt(), run)
+it("shows an example that does not count until it is filled in", () => {
+  const copied = readReport(prompt(), run)
+  expect(copied.ok && copied.lines[0]).toMatchObject({
+    status: "to_decide",
+    problem: "unreadable",
+  })
+  const filled = prompt().replace('"product": "…"', '"product": "Leeks"')
+  const result = readReport(filled, run)
   expect(result.ok && result.lines[0]).toMatchObject({
     status: "added",
+    product: "Leeks",
+    brand: null,
     count: 2,
     price: 1.99,
     problem: null,

@@ -299,6 +299,8 @@ test("reads in the background, and tries again", async ({ page }) => {
 test("reads the pages of a PDF", async ({ page }) => {
   const errors: string[] = []
   page.on("console", (message) => {
+    // Playwright says that it blocks the service worker, as we asked.
+    if (message.text().startsWith("Service Worker registration blocked")) return
     if (message.type() !== "log") errors.push(message.text())
   })
   page.on("pageerror", (error) => errors.push(error.message))

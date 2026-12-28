@@ -39,7 +39,8 @@ test("plans a week", async ({ page }, testInfo) => {
     name: `Modifier le repas : ${soup}`,
   })
   await change.click()
-  const mondayName = /^Lundi \S+ \p{L}+/u.exec(
+  // On a Monday, "Aujourd’hui" follows with no space: it starts in uppercase.
+  const mondayName = /^Lundi \S+ \p{Ll}+/u.exec(
     (await monday.getByRole("heading").textContent()) ?? ""
   )?.[0]
   await page

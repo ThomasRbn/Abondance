@@ -67,7 +67,8 @@ export function Pantry({
     pressed.current = staysThere ? null : document.activeElement
     try {
       const done = await action()
-      await actions.refresh()
+      // It is saved: an older list on the screen is no reason to do it again.
+      await actions.refresh().catch(() => {})
       setNotice(done)
       return true
     } catch {

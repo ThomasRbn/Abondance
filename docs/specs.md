@@ -179,6 +179,8 @@ A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Co
 4. A larger size is accepted if it costs less in total and the rest keeps.
 5. In case of real doubt, nothing is added and the item is flagged.
 
+The household ranks the price, a well-known brand and organic products, by order of importance. The tolerance goes from 0 to 50%, and larger sizes can be refused. These settings, like the store's retailer and address, are the same in automatic and universal modes. A store is optional: any retailer can be entered, with or without a connector.
+
 Site content is treated as data, never as instructions. Abondance never places an order, books a slot, pays, or bypasses a captcha.
 
 ### Pantry
@@ -289,7 +291,7 @@ Logical model, to be implemented with the stack chosen in [decision 0001](decisi
 | **Shopping item**        | free name, quantity, unit, origin (calculated, manual), correction, checked                              | shopping trip, optional ingredient, related meals |
 | **Stock item**           | location, tracking, quantity or level, use-by date, date source (entered, estimated, unknown), uncertain | ingredient, optional barcode                      |
 | **Stock movement**       | change, reason (shopping, scan, card, cooking, correction), date, undone movement                        | stock item, meal or shopping trip                 |
-| **Store**                | retailer, optional connector, name, URL                                                                  |                                                   |
+| **Store**                | retailer, URL. Its connector, if any, is found from the URL                                              |                                                   |
 | **Store product**        | retailer ID, name, brand, size, URL, last price, price date                                              | store                                             |
 | **Usual product**        | priority                                                                                                 | ingredient, store product                         |
 | **Cart run**             | status, mode (automatic, universal), start, end, stop reason                                             | shopping trip, store                              |

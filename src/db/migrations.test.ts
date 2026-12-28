@@ -87,11 +87,15 @@ describe.skipIf(!testDatabaseUrl)("migrations", () => {
       "select column_name from information_schema.columns where table_name = 'settings' order by column_name"
     )
     expect(columns.map((c) => c.column_name)).toEqual([
+      "allow_larger",
       "created_at",
       "currency",
       "default_servings",
       "id",
+      "priorities",
       "region",
+      "store_id",
+      "tolerance",
       "updated_at",
     ])
   })

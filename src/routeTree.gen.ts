@@ -24,6 +24,7 @@ import { Route as AuthedRecipesLinkRouteImport } from './routes/_authed/recipes/
 import { Route as AuthedRecipesNewRouteImport } from './routes/_authed/recipes/new'
 import { Route as AuthedRecipesTransferRouteImport } from './routes/_authed/recipes/transfer'
 import { Route as AuthedSettingsAiRouteImport } from './routes/_authed/settings_.ai'
+import { Route as AuthedSettingsStoreRouteImport } from './routes/_authed/settings_.store'
 import { Route as AuthedWeekIndexRouteImport } from './routes/_authed/week/index'
 import { Route as AuthedWeekAddRouteImport } from './routes/_authed/week/add'
 import { Route as ApiRecipesExportRouteImport } from './routes/api/recipes.export'
@@ -109,6 +110,11 @@ const AuthedSettingsAiRoute = AuthedSettingsAiRouteImport.update({
   path: '/settings/ai',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedSettingsStoreRoute = AuthedSettingsStoreRouteImport.update({
+  id: '/settings_/store',
+  path: '/settings/store',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedWeekIndexRoute = AuthedWeekIndexRouteImport.update({
   id: '/week/',
   path: '/week/',
@@ -172,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/recipes/new': typeof AuthedRecipesNewRoute
   '/recipes/transfer': typeof AuthedRecipesTransferRoute
   '/settings/ai': typeof AuthedSettingsAiRoute
+  '/settings/store': typeof AuthedSettingsStoreRoute
   '/week/add': typeof AuthedWeekAddRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/api/recipes/read': typeof ApiRecipesReadRoute
@@ -197,6 +204,7 @@ export interface FileRoutesByTo {
   '/recipes/new': typeof AuthedRecipesNewRoute
   '/recipes/transfer': typeof AuthedRecipesTransferRoute
   '/settings/ai': typeof AuthedSettingsAiRoute
+  '/settings/store': typeof AuthedSettingsStoreRoute
   '/week/add': typeof AuthedWeekAddRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/api/recipes/read': typeof ApiRecipesReadRoute
@@ -224,6 +232,7 @@ export interface FileRoutesById {
   '/_authed/recipes/new': typeof AuthedRecipesNewRoute
   '/_authed/recipes/transfer': typeof AuthedRecipesTransferRoute
   '/_authed/settings_/ai': typeof AuthedSettingsAiRoute
+  '/_authed/settings_/store': typeof AuthedSettingsStoreRoute
   '/_authed/week/add': typeof AuthedWeekAddRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/api/recipes/read': typeof ApiRecipesReadRoute
@@ -251,6 +260,7 @@ export interface FileRouteTypes {
     | '/recipes/new'
     | '/recipes/transfer'
     | '/settings/ai'
+    | '/settings/store'
     | '/week/add'
     | '/api/recipes/export'
     | '/api/recipes/read'
@@ -276,6 +286,7 @@ export interface FileRouteTypes {
     | '/recipes/new'
     | '/recipes/transfer'
     | '/settings/ai'
+    | '/settings/store'
     | '/week/add'
     | '/api/recipes/export'
     | '/api/recipes/read'
@@ -302,6 +313,7 @@ export interface FileRouteTypes {
     | '/_authed/recipes/new'
     | '/_authed/recipes/transfer'
     | '/_authed/settings_/ai'
+    | '/_authed/settings_/store'
     | '/_authed/week/add'
     | '/api/recipes/export'
     | '/api/recipes/read'
@@ -432,6 +444,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettingsAiRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/settings_/store': {
+      id: '/_authed/settings_/store'
+      path: '/settings/store'
+      fullPath: '/settings/store'
+      preLoaderRoute: typeof AuthedSettingsStoreRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/week/': {
       id: '/_authed/week/'
       path: '/week'
@@ -509,6 +528,7 @@ interface AuthedRouteChildren {
   AuthedRecipesNewRoute: typeof AuthedRecipesNewRoute
   AuthedRecipesTransferRoute: typeof AuthedRecipesTransferRoute
   AuthedSettingsAiRoute: typeof AuthedSettingsAiRoute
+  AuthedSettingsStoreRoute: typeof AuthedSettingsStoreRoute
   AuthedWeekAddRoute: typeof AuthedWeekAddRoute
   AuthedIngredientsIndexRoute: typeof AuthedIngredientsIndexRoute
   AuthedWeekIndexRoute: typeof AuthedWeekIndexRoute
@@ -528,6 +548,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedRecipesNewRoute: AuthedRecipesNewRoute,
   AuthedRecipesTransferRoute: AuthedRecipesTransferRoute,
   AuthedSettingsAiRoute: AuthedSettingsAiRoute,
+  AuthedSettingsStoreRoute: AuthedSettingsStoreRoute,
   AuthedWeekAddRoute: AuthedWeekAddRoute,
   AuthedIngredientsIndexRoute: AuthedIngredientsIndexRoute,
   AuthedWeekIndexRoute: AuthedWeekIndexRoute,
@@ -552,12 +573,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

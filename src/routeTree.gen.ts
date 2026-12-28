@@ -25,6 +25,7 @@ import { Route as AuthedRecipesNewRouteImport } from './routes/_authed/recipes/n
 import { Route as AuthedRecipesTransferRouteImport } from './routes/_authed/recipes/transfer'
 import { Route as AuthedSettingsAiRouteImport } from './routes/_authed/settings_.ai'
 import { Route as AuthedSettingsStoreRouteImport } from './routes/_authed/settings_.store'
+import { Route as AuthedShoppingOnlineRouteImport } from './routes/_authed/shopping_.online'
 import { Route as AuthedWeekIndexRouteImport } from './routes/_authed/week/index'
 import { Route as AuthedWeekAddRouteImport } from './routes/_authed/week/add'
 import { Route as ApiRecipesExportRouteImport } from './routes/api/recipes.export'
@@ -115,6 +116,11 @@ const AuthedSettingsStoreRoute = AuthedSettingsStoreRouteImport.update({
   path: '/settings/store',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedShoppingOnlineRoute = AuthedShoppingOnlineRouteImport.update({
+  id: '/shopping_/online',
+  path: '/shopping/online',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedWeekIndexRoute = AuthedWeekIndexRouteImport.update({
   id: '/week/',
   path: '/week/',
@@ -179,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/recipes/transfer': typeof AuthedRecipesTransferRoute
   '/settings/ai': typeof AuthedSettingsAiRoute
   '/settings/store': typeof AuthedSettingsStoreRoute
+  '/shopping/online': typeof AuthedShoppingOnlineRoute
   '/week/add': typeof AuthedWeekAddRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/api/recipes/read': typeof ApiRecipesReadRoute
@@ -205,6 +212,7 @@ export interface FileRoutesByTo {
   '/recipes/transfer': typeof AuthedRecipesTransferRoute
   '/settings/ai': typeof AuthedSettingsAiRoute
   '/settings/store': typeof AuthedSettingsStoreRoute
+  '/shopping/online': typeof AuthedShoppingOnlineRoute
   '/week/add': typeof AuthedWeekAddRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/api/recipes/read': typeof ApiRecipesReadRoute
@@ -233,6 +241,7 @@ export interface FileRoutesById {
   '/_authed/recipes/transfer': typeof AuthedRecipesTransferRoute
   '/_authed/settings_/ai': typeof AuthedSettingsAiRoute
   '/_authed/settings_/store': typeof AuthedSettingsStoreRoute
+  '/_authed/shopping_/online': typeof AuthedShoppingOnlineRoute
   '/_authed/week/add': typeof AuthedWeekAddRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/api/recipes/read': typeof ApiRecipesReadRoute
@@ -261,6 +270,7 @@ export interface FileRouteTypes {
     | '/recipes/transfer'
     | '/settings/ai'
     | '/settings/store'
+    | '/shopping/online'
     | '/week/add'
     | '/api/recipes/export'
     | '/api/recipes/read'
@@ -287,6 +297,7 @@ export interface FileRouteTypes {
     | '/recipes/transfer'
     | '/settings/ai'
     | '/settings/store'
+    | '/shopping/online'
     | '/week/add'
     | '/api/recipes/export'
     | '/api/recipes/read'
@@ -314,6 +325,7 @@ export interface FileRouteTypes {
     | '/_authed/recipes/transfer'
     | '/_authed/settings_/ai'
     | '/_authed/settings_/store'
+    | '/_authed/shopping_/online'
     | '/_authed/week/add'
     | '/api/recipes/export'
     | '/api/recipes/read'
@@ -451,6 +463,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettingsStoreRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/shopping_/online': {
+      id: '/_authed/shopping_/online'
+      path: '/shopping/online'
+      fullPath: '/shopping/online'
+      preLoaderRoute: typeof AuthedShoppingOnlineRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/week/': {
       id: '/_authed/week/'
       path: '/week'
@@ -529,6 +548,7 @@ interface AuthedRouteChildren {
   AuthedRecipesTransferRoute: typeof AuthedRecipesTransferRoute
   AuthedSettingsAiRoute: typeof AuthedSettingsAiRoute
   AuthedSettingsStoreRoute: typeof AuthedSettingsStoreRoute
+  AuthedShoppingOnlineRoute: typeof AuthedShoppingOnlineRoute
   AuthedWeekAddRoute: typeof AuthedWeekAddRoute
   AuthedIngredientsIndexRoute: typeof AuthedIngredientsIndexRoute
   AuthedWeekIndexRoute: typeof AuthedWeekIndexRoute
@@ -549,6 +569,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedRecipesTransferRoute: AuthedRecipesTransferRoute,
   AuthedSettingsAiRoute: AuthedSettingsAiRoute,
   AuthedSettingsStoreRoute: AuthedSettingsStoreRoute,
+  AuthedShoppingOnlineRoute: AuthedShoppingOnlineRoute,
   AuthedWeekAddRoute: AuthedWeekAddRoute,
   AuthedIngredientsIndexRoute: AuthedIngredientsIndexRoute,
   AuthedWeekIndexRoute: AuthedWeekIndexRoute,

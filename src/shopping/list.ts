@@ -142,17 +142,18 @@ export const amountKey = ({
 }: Pick<ShoppingItem, "amounts" | "vague">): string =>
   JSON.stringify([amounts.map(({ quantity, unit }) => [quantity, unit]), vague])
 
+/** What is not in the basket yet. Without an answer, a staple is not bought. */
+export const toBuy = (items: ShoppingItem[]) =>
+  items.filter((item) => !item.isChecked && !item.isRemoved && !item.toCheck)
+
 /** What is left to buy once shopping is done. */
 export const leftovers = (
   items: ShoppingItem[]
 ): (Amount & Pick<ShoppingItem, "name">)[] =>
-  items
-    // Without an answer, a staple is not bought.
-    .filter((item) => !item.isChecked && !item.isRemoved && !item.toCheck)
-    .flatMap(({ name, amounts, vague }) => [
-      ...amounts.map((amount) => ({ name, ...amount })),
-      ...(vague ? [{ name, quantity: null, unit: null }] : []),
-    ])
+  toBuy(items).flatMap(({ name, amounts, vague }) => [
+    ...amounts.map((amount) => ({ name, ...amount })),
+    ...(vague ? [{ name, quantity: null, unit: null }] : []),
+  ])
 
 /** Aisle by aisle, as people walk through a store. Unfiled items come last. */
 export function byAisle(

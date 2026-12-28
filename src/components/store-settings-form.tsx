@@ -12,6 +12,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { m } from "@/paraglide/messages"
+import { priorityLabels } from "@/store/labels"
 import { type Priority, priorities } from "@/store/names"
 import {
   type StoreSettings,
@@ -19,11 +20,6 @@ import {
   tolerances,
 } from "@/store/store.schema"
 
-const priorityLabels: Record<Priority, () => string> = {
-  price: m.store_priority_price,
-  brand: m.store_priority_brand,
-  organic: m.store_priority_organic,
-}
 const rankLabels = [
   m.store_priority_first,
   m.store_priority_second,

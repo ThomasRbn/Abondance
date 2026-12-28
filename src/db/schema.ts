@@ -15,7 +15,9 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 import { aiTasks } from "../ai/names"
+import { cartModes, lineStatuses } from "../cart/names"
 import { aisles } from "../ingredients/aisles"
+import type { Amount } from "../ingredients/quantities"
 import { photoKinds } from "../photos/sizes"
 import {
   type ImportError,
@@ -474,6 +476,52 @@ export const shoppingEdit = pgTable(
   },
   (table) => [
     check("shopping_edit_quantity_positive", sql`${table.quantity} > 0`),
+  ]
+)
+
+/** One attempt to fill an online cart with what is on the list. */
+export const cartRun = pgTable("cart_run", {
+  id: uuid().primaryKey().defaultRandom(),
+  storeId: uuid()
+    .notNull()
+    .references(() => store.id),
+  mode: text({ enum: cartModes }).notNull(),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  /** When its report was last saved. */
+  doneAt: timestamp({ withTimezone: true }),
+  /** When its shopping was done: the list is now about something else. */
+  closedAt: timestamp({ withTimezone: true }),
+})
+
+/** An item to find, as the list was then, and what became of it. */
+export const cartLine = pgTable(
+  "cart_line",
+  {
+    runId: uuid()
+      .notNull()
+      .references(() => cartRun.id, { onDelete: "cascade" }),
+    /** From 1. */
+    position: integer().notNull(),
+    name: text().notNull(),
+    amounts: jsonb().$type<Amount[]>().notNull(),
+    vague: boolean().notNull(),
+    /** Null until there is a report. */
+    status: text({ enum: lineStatuses }),
+    product: text(),
+    brand: text(),
+    size: text(),
+    /** How many of the product. */
+    count: integer(),
+    /** Of one, in the household's currency. */
+    price: numeric({ precision: 9, scale: 2, mode: "number" }),
+    url: text(),
+    reason: text(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.runId, table.position] }),
+    check("cart_line_name_not_blank", sql`btrim(${table.name}) <> ''`),
+    check("cart_line_count_positive", sql`${table.count} > 0`),
+    check("cart_line_price_not_negative", sql`${table.price} >= 0`),
   ]
 )
 

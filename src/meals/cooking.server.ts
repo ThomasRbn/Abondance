@@ -166,7 +166,8 @@ async function take(tx: Transaction, mealId: string, use: CookedUse) {
     if (!available || home.quantity === null) continue
     const part = Math.min(1, rest / available)
     await takeOut(tx, home.id, home.quantity * part, mealId)
-    rest -= available * part
+    // A trace left by floating point is nothing more to take.
+    rest = Math.round((rest - available * part) * 1000) / 1000
   }
   if (rest > 0) await open(tx, mealId, use.name)
 }

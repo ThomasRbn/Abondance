@@ -115,6 +115,14 @@ describe.skipIf(!testDatabaseUrl)("cooking", () => {
     expect(await pantry()).toEqual(["Egg 1", "Flour 150g", "Flour 500g"])
   })
 
+  it("leaves a full package closed when the measured one was enough", async () => {
+    // 200 out of 289 leaves a trace in floating point.
+    await put("Flour", grams(289))
+    await put("Flour", full)
+    await cook(await plan())
+    expect(await pantry()).toEqual(["Flour 89g", "Flour full"])
+  })
+
   it("does nothing without stock, or with one it cannot compare", async () => {
     await put("Flour", { tracking: "exact", quantity: 1, unit: null })
     const id = await plan()

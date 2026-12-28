@@ -33,8 +33,6 @@ test("asks what is at home, without holding up the list", async ({
     return answer
   }
   await expect(row(corn)).toContainText("non vérifié")
-  await reach(corn)
-  await page.screenshot({ path: testInfo.outputPath("cards.png") })
   const have = await reach(corn)
   await have.click()
   await expect(row(corn)).toHaveCount(0)

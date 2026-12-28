@@ -237,6 +237,13 @@ The pantry must stay up to date with almost no typing. **No initial inventory is
 
 A barcode identifies a product and often its size, but **contains neither the use-by date nor what is left** in an opened package. An unknown barcode is linked manually once, then remembered.
 
+- The same code counts once while it stays in front of the camera, and again after a second out of sight. The camera goes on while a product is looked for.
+- The code is read on the device. Only a code the household never scanned is sent to Open Food Facts, without anything else, at most 15 times a minute as they ask. The answer is kept: a known product needs neither them nor the Internet.
+- The product takes the name of the ingredient that has its exact name, its generic name or its most precise category. Otherwise it keeps its own name, which can be corrected for good.
+- Its size becomes its quantity when it can be read. Otherwise it is full.
+- A store's own code (starting with 2 or 02) often contains a weight or a price: it is neither looked for nor remembered.
+- The camera needs HTTPS. Without it, the code under the bars can be typed.
+
 **Quantities**
 
 - A package enters stock with its size, when known.
@@ -316,7 +323,7 @@ Logical model, to be implemented with the stack chosen in [decision 0001](decisi
 | **Shopping item**        | free name, quantity, unit, origin (calculated, manual), correction, checked                                             | shopping trip, optional ingredient, related meals |
 | **Stock item**           | name, location, quantity or level (full, opened, almost empty), finished, uncertain. Later: use-by date, date source    | ingredient, optional barcode                      |
 | **Restock level**        | name, amount or almost empty, date of the last answer                                                                   | ingredient or free name                           |
-| **Stock movement**       | state before and after, reason (entry, use, correction, card, cooking; later shopping, scan), date, date undone         | stock item, meal or shopping trip                 |
+| **Stock movement**       | state before and after, reason (entry, use, correction, card, cooking, shopping, scan), date, date undone               | stock item, meal or shopping trip                 |
 | **Store**                | retailer, URL. Its connector, if any, is found from the URL                                                             |                                                   |
 | **Store product**        | retailer ID, name, brand, size, URL, last price, price date                                                             | store                                             |
 | **Usual product**        | priority                                                                                                                | ingredient, store product                         |
@@ -351,4 +358,4 @@ Logical model, to be implemented with the stack chosen in [decision 0001](decisi
 
 ## 10. License
 
-Abondance is released under the AGPL-3.0 license. Open Food Facts data has its own license, whose attribution requirements must be followed (#46).
+Abondance is released under the AGPL-3.0 license. Open Food Facts data has its own license, the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/): the scan page credits them, and what comes from them stays in its own table, with its source. Anyone who publishes that table must share it under the same license.

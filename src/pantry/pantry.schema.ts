@@ -2,6 +2,7 @@ import { z } from "zod"
 import type { Aisle } from "@/ingredients/aisles"
 import { ingredientSchema } from "@/recipes/recipes.schema"
 import { units } from "@/recipes/units"
+import { barcodeOf } from "./barcode"
 import { levels, locations } from "./names"
 
 const { name } = ingredientSchema.shape
@@ -28,6 +29,36 @@ export const entrySchema = z.object({
 })
 
 export type EntryInput = z.infer<typeof entrySchema>
+
+export const barcodeSchema = z.string().transform((text, context) => {
+  const code = barcodeOf(text)
+  if (code) return code
+  context.addIssue({ code: "custom", message: "Not a barcode" })
+  return z.NEVER
+})
+
+/** Says what a scanned code is. */
+export const linkSchema = z
+  .object({
+    code: barcodeSchema,
+    name,
+    /** What a full one contains. */
+    quantity: quantity.nullable(),
+    unit: z.enum(units).nullable(),
+    /** What the scan did, when it was wrong. */
+    movement: z.number().int().min(1).max(2_147_483_647).nullable(),
+  })
+  .refine(({ quantity, unit }) => quantity !== null || unit === null)
+
+export type LinkInput = z.infer<typeof linkSchema>
+
+export type ScanResult =
+  | { status: "added"; name: string; amount: StockAmount; movement: number }
+  | {
+      status: "unknown"
+      /** A store's own code cannot be remembered. */
+      reason: "not_found" | "unavailable" | "store"
+    }
 
 export const changeSchema = z.object({
   id: z.uuid(),

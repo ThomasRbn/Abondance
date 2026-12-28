@@ -19,6 +19,7 @@ import { cartModes, lineStatuses } from "../cart/names"
 import { aisles } from "../ingredients/aisles"
 import type { Amount } from "../ingredients/quantities"
 import {
+  barcodeSources,
   type Level,
   type Location,
   levels,
@@ -632,6 +633,32 @@ export const stockItem = pgTable(
       "stock_item_quantity_or_level",
       sql`num_nonnulls(${table.quantity}, ${table.level}) = 1 and (${table.unit} is null or ${table.quantity} is not null)`
     ),
+  ]
+)
+
+/**
+ * What a scanned code is, remembered to need nobody the next time. Apart from
+ * the rest: what comes from Open Food Facts has its own license.
+ */
+export const barcode = pgTable(
+  "barcode",
+  {
+    /** See pantry/barcode.ts. */
+    code: text().primaryKey(),
+    /** What it is called in the pantry. */
+    name: text().notNull(),
+    /** What is written on the package. */
+    product: text(),
+    brand: text(),
+    /** What a full one contains. */
+    quantity: numeric({ precision: 9, scale: 3, mode: "number" }),
+    unit: text({ enum: units }),
+    source: text({ enum: barcodeSources }).notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("barcode_name_not_blank", sql`btrim(${table.name}) <> ''`),
+    check("barcode_quantity_positive", sql`${table.quantity} > 0`),
   ]
 )
 

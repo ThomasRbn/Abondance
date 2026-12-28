@@ -462,5 +462,10 @@
   "shopping_finish_left_other": "The meals on this list will no longer count. The {count} unchecked items will stay to buy.",
   "shopping_finish_confirm": "Finish",
   "shopping_finished": "Shopping is done.",
+  "shopping_offline": "Abondance cannot be reached. You can still check items off: they are kept on this device, and sent as soon as possible. The rest has to wait for a network.",
+  "load_error_title": "This page could not be opened",
+  "load_error_description": "Check your connection. Without a network, only the shopping list opens.",
+  "load_error_list": "Open the shopping list",
+  "load_error_retry": "Try again",
   "week_shopped": "shopping done"
 }

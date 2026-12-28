@@ -1,11 +1,12 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
-import { requireCurrentSession } from "@/auth/session.server"
+import { getCurrentUser, requireCurrentSession } from "@/auth/session.server"
 import { getDb } from "@/db/index.server"
 import { setStaple } from "@/ingredients/ingredients.server"
-import { daySchema } from "@/meals/week"
+import { type Day, daySchema } from "@/meals/week"
 import { getLocale } from "@/paraglide/runtime"
-import { editSchema, extraSchema } from "./shopping.schema"
+import type { ShoppingItem } from "./list"
+import { checksSchema, editSchema, extraSchema } from "./shopping.schema"
 import {
   addExtra,
   editItem,
@@ -13,15 +14,40 @@ import {
   readShoppingList,
   readSuggestions,
   removeExtra,
+  saveChecks,
   setToBuy,
 } from "./shopping.server"
+
+export type ShoppingData = {
+  day: Day
+  items: ShoppingItem[]
+  /** Names often added by hand. */
+  suggestions: string[]
+  /** When it was read, on the server: the later of two lists is right. */
+  readAt: number
+}
+
+async function readShopping(day: Day): Promise<ShoppingData> {
+  const readAt = Date.now()
+  const items = await readShoppingList(getDb(), day, getLocale())
+  const suggestions = await readSuggestions(getDb(), items)
+  return { day, items, suggestions, readAt }
+}
 
 export const getShoppingList = createServerFn({ method: "GET" })
   .validator(z.object({ day: daySchema }))
   .handler(async ({ data: { day } }) => {
     await requireCurrentSession()
-    const items = await readShoppingList(getDb(), day, getLocale())
-    return { day, items, suggestions: await readSuggestions(getDb(), items) }
+    return readShopping(day)
+  })
+
+/** Takes what a device checked off, and returns the list. Null: signed out. */
+export const syncShoppingFn = createServerFn({ method: "POST" })
+  .validator(z.object({ day: daySchema, checks: checksSchema }))
+  .handler(async ({ data: { day, checks } }): Promise<ShoppingData | null> => {
+    if (!(await getCurrentUser())) return null
+    await saveChecks(getDb(), checks, day, getLocale())
+    return readShopping(day)
   })
 
 export const addExtraFn = createServerFn({ method: "POST" })

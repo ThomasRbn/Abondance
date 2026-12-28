@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { cn } from "cn"
-import { useEffect } from "react"
+import { useEffect, useMemo } from "react"
 import { MainPage } from "@/components/main-page"
 import { ShoppingList } from "@/components/shopping-list"
 import { buttonVariants } from "@/components/ui/button"
@@ -9,6 +9,13 @@ import { useFormatter } from "@/lib/use-formatter"
 import { useToday } from "@/meals/use-today"
 import { today } from "@/meals/week"
 import { m } from "@/paraglide/messages"
+import {
+  saveCheck,
+  saveList,
+  syncList,
+  useSavedList,
+  withChecks,
+} from "@/shopping/saved-list"
 import {
   addExtraFn,
   editItemFn,
@@ -28,8 +35,23 @@ export const Route = createFileRoute("/_authed/shopping")({
 })
 
 function ShoppingPage() {
-  const { day, items, suggestions } = Route.useLoaderData()
+  const loaded = Route.useLoaderData()
+  const { list, checks, isOffline } = useSavedList()
+  useEffect(() => saveList(loaded), [loaded])
+  // The page itself may come from the device, with an older list.
+  const { day, suggestions, ...latest } =
+    list && list.readAt > loaded.readAt ? list : loaded
+  const items = useMemo(
+    () => withChecks(latest.items, checks),
+    [latest.items, checks]
+  )
   const router = useRouter()
+  async function sync() {
+    const result = await syncList()
+    // Goes to the sign-in page.
+    if (result === "signed-out") await router.invalidate()
+    return result
+  }
   const format = useFormatter()
   const setToBuy = useServerFn(setToBuyFn)
   const setStaple = useServerFn(setStapleFn)
@@ -39,14 +61,22 @@ function ShoppingPage() {
   const finish = useServerFn(finishShoppingFn)
   const now = useToday(day)
   useEffect(() => {
-    if (now !== day) void router.invalidate()
-  }, [now, day, router])
+    if (now !== day) void syncList()
+  }, [now, day])
   return (
     <MainPage title={m.shopping_title()} className="max-w-3xl">
       <div className="flex flex-col gap-3 pb-8">
         <p className="text-sm text-muted-foreground">
           {m.shopping_description()}
         </p>
+        {isOffline && (
+          <p
+            role="status"
+            className="rounded-2xl bg-warning-soft px-4 py-3 text-sm text-warning-ink"
+          >
+            {m.shopping_offline()}
+          </p>
+        )}
         <ShoppingList
           items={items}
           suggestions={suggestions}
@@ -59,8 +89,16 @@ function ShoppingPage() {
             addExtra: (data) => addExtra({ data }),
             removeExtra: (id) => removeExtra({ data: { id } }),
             edit: (data) => edit({ data }),
-            finish: () => finish({ data: { day } }),
-            refresh: () => router.invalidate(),
+            check: (item, isChecked) => {
+              saveCheck(item, isChecked)
+              void sync()
+            },
+            finish: async () => {
+              // What is still unchecked there would stay to buy.
+              if ((await sync()) !== "done") throw new Error("Offline")
+              await finish({ data: { day } })
+            },
+            refresh: sync,
           }}
         />
       </div>

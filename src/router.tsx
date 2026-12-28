@@ -1,4 +1,5 @@
 import { createRouter as createTanStackRouter } from "@tanstack/react-router"
+import { LoadError } from "@/components/load-error"
 import { routeTree } from "./routeTree.gen"
 
 export function getRouter() {
@@ -8,6 +9,7 @@ export function getRouter() {
     scrollRestoration: true,
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
+    defaultErrorComponent: LoadError,
   })
 
   return router

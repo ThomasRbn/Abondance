@@ -6,12 +6,7 @@ import { Button } from "@/components/ui/button"
 import { aisleLabel } from "@/ingredients/format"
 import type { Formatter } from "@/lib/regional"
 import { m } from "@/paraglide/messages"
-import {
-  amountKey,
-  byAisle,
-  leftovers,
-  type ShoppingItem,
-} from "@/shopping/list"
+import { byAisle, leftovers, type ShoppingItem } from "@/shopping/list"
 import type { EditInput, ExtraInput } from "@/shopping/shopping.schema"
 
 export type ShoppingActions = {
@@ -20,8 +15,10 @@ export type ShoppingActions = {
   addExtra: (extra: ExtraInput) => Promise<unknown>
   removeExtra: (id: string) => Promise<unknown>
   edit: (edit: EditInput) => Promise<unknown>
+  /** Shows at once, and is sent when it can be. */
+  check: (item: ShoppingItem, isChecked: boolean) => void
   finish: () => Promise<unknown>
-  refresh: () => Promise<void>
+  refresh: () => Promise<unknown>
 }
 
 type Notice = { text: string; undo?: () => void }
@@ -51,36 +48,6 @@ export function ShoppingList({
   const listed = items.filter((item) => !item.isRemoved)
   const removed = items.filter((item) => item.isRemoved)
   const toCheck = listed.filter((item) => item.toCheck)
-
-  // People check off faster than the server answers: each tap shows at once,
-  // and they are sent one after the other.
-  const [ticks, setTicks] = useState<Record<string, boolean>>({})
-  const queue = useRef(Promise.resolve())
-  const isChecked = (item: ShoppingItem) => ticks[item.key] ?? item.isChecked
-  function check(item: ShoppingItem, next: boolean) {
-    const { key, name } = item
-    setTicks((all) => ({ ...all, [key]: next }))
-    setFailed(false)
-    queue.current = queue.current.then(async () => {
-      try {
-        await actions.edit({
-          name,
-          change: next
-            ? { type: "check", checkedFor: amountKey(item) }
-            : { type: "uncheck" },
-        })
-        await actions.refresh()
-      } catch {
-        setFailed(true)
-      }
-      // Unless it was pressed again in the meantime.
-      setTicks(({ [key]: last, ...others }) =>
-        last === next || last === undefined
-          ? others
-          : { ...others, [key]: last }
-      )
-    })
-  }
 
   // The item moves, with its button: the keyboard's place follows it.
   const [place, setPlace] = useState<Place | null>(null)
@@ -116,7 +83,6 @@ export function ShoppingList({
     setPlace(null)
     const pressed = document.activeElement
     try {
-      await queue.current
       await action()
       await actions.refresh()
       // Someone who went elsewhere in the meantime stays there.
@@ -128,6 +94,8 @@ export function ShoppingList({
       return true
     } catch {
       setFailed(true)
+      // Says so when the device is offline.
+      void actions.refresh()
       return false
     } finally {
       setBusy(false)
@@ -142,11 +110,7 @@ export function ShoppingList({
     run(() => actions.edit({ name: item.name, change: { type: "restore" } }), {
       place: { key: item.key, toCheck: item.toCheck },
     })
-  const left = new Set(
-    leftovers(
-      listed.map((item) => ({ ...item, isChecked: isChecked(item) }))
-    ).map(({ name }) => name)
-  ).size
+  const left = new Set(leftovers(listed).map(({ name }) => name)).size
 
   return (
     <div ref={top} tabIndex={-1} className="flex flex-col gap-6 outline-none">
@@ -232,8 +196,7 @@ export function ShoppingList({
               item={item}
               format={format}
               busy={busy}
-              isChecked={isChecked(item)}
-              onCheck={(next) => check(item, next)}
+              onCheck={(next) => actions.check(item, next)}
               onAsk={(ingredientId) =>
                 void run(
                   () =>

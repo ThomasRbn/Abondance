@@ -20,7 +20,7 @@ import {
   type ShoppingItem,
   shoppingList,
 } from "./list"
-import type { EditInput, ExtraInput } from "./shopping.schema"
+import type { CheckInput, EditInput, ExtraInput } from "./shopping.schema"
 
 /** Meals to shop for: without a date, or from a day on. */
 const isAhead = (from: Day) =>
@@ -198,8 +198,49 @@ async function sameItem(tx: Transaction, key: string): Promise<string[]> {
 }
 
 /** Changes one item of the list, until shopping is done. */
-export async function editItem(
+export async function editItem(db: Database, edit: EditInput): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockList(tx)
+    await saveEdit(tx, edit)
+  })
+}
+
+/**
+ * Saves what a device checked off, perhaps a while ago. What left the list in
+ * the meantime is ignored: it would come back already checked the next time.
+ */
+export async function saveChecks(
   db: Database,
+  checks: CheckInput[],
+  from: Day,
+  language: string
+): Promise<void> {
+  if (checks.length === 0) return
+  await db.transaction(async (tx) => {
+    await lockList(tx)
+    const listed = new Set(
+      (await readShoppingList(tx, from, language)).map(({ key }) => key)
+    )
+    for (const { name, checkedFor } of checks) {
+      const key = ingredientKey(name)
+      const [known] = await tx
+        .select({ id: ingredientName.ingredientId })
+        .from(ingredientName)
+        .where(eq(ingredientName.key, key))
+      if (!listed.has(known?.id ?? key)) continue
+      await saveEdit(tx, {
+        name,
+        change:
+          checkedFor === null
+            ? { type: "uncheck" }
+            : { type: "check", checkedFor },
+      })
+    }
+  })
+}
+
+async function saveEdit(
+  tx: Transaction,
   { name, change }: EditInput
 ): Promise<void> {
   const key = ingredientKey(name)
@@ -217,20 +258,17 @@ export async function editItem(
         return { checkedFor: null }
     }
   })()
-  await db.transaction(async (tx) => {
-    await lockList(tx)
-    const [current] = await tx
-      .select()
-      .from(shoppingEdit)
-      .where(inArray(shoppingEdit.key, await sameItem(tx, key)))
-      .orderBy(desc(shoppingEdit.updatedAt), desc(shoppingEdit.key))
-      .limit(1)
-    const values = { ...current, ...changes, key, updatedAt: new Date() }
-    await tx
-      .insert(shoppingEdit)
-      .values(values)
-      .onConflictDoUpdate({ target: shoppingEdit.key, set: values })
-  })
+  const [current] = await tx
+    .select()
+    .from(shoppingEdit)
+    .where(inArray(shoppingEdit.key, await sameItem(tx, key)))
+    .orderBy(desc(shoppingEdit.updatedAt), desc(shoppingEdit.key))
+    .limit(1)
+  const values = { ...current, ...changes, key, updatedAt: new Date() }
+  await tx
+    .insert(shoppingEdit)
+    .values(values)
+    .onConflictDoUpdate({ target: shoppingEdit.key, set: values })
 }
 
 /**

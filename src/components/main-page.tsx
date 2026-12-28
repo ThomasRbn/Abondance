@@ -8,6 +8,7 @@ import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { buttonVariants } from "@/components/ui/button"
 import { m } from "@/paraglide/messages"
+import { useSavedList } from "@/shopping/saved-list"
 
 const tabs = [
   { to: "/", label: m.recipes_title, Icon: BookOpenIcon },
@@ -29,6 +30,7 @@ export function MainPage({
   className?: string
   children: React.ReactNode
 }) {
+  const { isOffline } = useSavedList()
   return (
     <div className="flex min-h-svh flex-col md:flex-row">
       <main
@@ -60,6 +62,8 @@ export function MainPage({
           <Link
             key={to}
             to={to}
+            // Without a network, only the service worker has a page to show.
+            reloadDocument={isOffline}
             activeOptions={{ exact: to === "/", includeSearch: false }}
             className="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-xs font-medium text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/30 aria-[current=page]:font-semibold aria-[current=page]:text-primary md:min-h-16 md:flex-none lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-[15px] lg:aria-[current=page]:bg-primary-soft"
           >

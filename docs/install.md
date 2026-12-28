@@ -110,6 +110,8 @@ abondance.example.com {
 
 If the proxy runs on another machine, set `ABONDANCE_ADDRESS=0.0.0.0`, and allow only the proxy to reach the port with the server's firewall.
 
+HTTPS is also what lets the app be installed on a phone, with "Add to home screen", and the shopping list open without a network. Over plain HTTP, browsers refuse both.
+
 ## Update
 
 ```bash

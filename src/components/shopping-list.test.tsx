@@ -53,6 +53,7 @@ const actions = () => ({
   addExtra: vi.fn(async (_: ExtraInput) => {}),
   removeExtra: vi.fn(async (_: string) => {}),
   edit: vi.fn(async (_: EditInput) => {}),
+  check: vi.fn((_: ShoppingItem, __: boolean) => {}),
   finish: vi.fn(async () => {}),
   refresh: vi.fn(async () => {}),
 })
@@ -282,61 +283,24 @@ const show = (items: ShoppingItem[], done = actions()) => {
   return { done, update: (items: ShoppingItem[]) => rerender(list(items)) }
 }
 
-it("checks items off at once, and sends every tap in order", async () => {
+it("checks items off, even while something else is being saved", async () => {
   const user = userEvent.setup()
-  const answers: (() => void)[] = []
   const { done, update } = show([item({ name: "Leek" }), item({ name: "Oil" })])
-  done.edit.mockImplementation(
-    () => new Promise<void>((resolve) => answers.push(resolve))
+  done.finish.mockImplementation(() => new Promise(() => {}))
+  await user.click(screen.getByRole("button", { name: "Shopping is done" }))
+  await user.click(screen.getByRole("button", { name: "Finish" }))
+  const oil = () =>
+    screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Got it: Oil",
+      hidden: true,
+    })
+  oil().click()
+  expect(done.check).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ name: "Oil" }),
+    true
   )
-  const leek = screen.getByRole<HTMLInputElement>("checkbox", {
-    name: "Got it: Leek",
-  })
-  const oil = screen.getByRole<HTMLInputElement>("checkbox", {
-    name: "Got it: Oil",
-  })
-  await user.click(leek)
-  await user.click(oil)
-  await user.click(oil)
-  expect([leek.checked, oil.checked]).toEqual([true, false])
-  expect(done.edit).toHaveBeenCalledTimes(1)
-  expect(done.edit).toHaveBeenLastCalledWith({
-    name: "Leek",
-    change: { type: "check", checkedFor: '[[[1.2,"kg"]],false]' },
-  })
-  done.refresh.mockImplementationOnce(async () =>
-    update([item({ name: "Leek", isChecked: true }), item({ name: "Oil" })])
-  )
-  for (const count of [1, 2, 3]) {
-    await waitFor(() => expect(answers).toHaveLength(count))
-    answers.at(-1)?.()
-  }
-  await waitFor(() => expect(done.refresh).toHaveBeenCalledTimes(3))
-  expect(
-    done.edit.mock.calls.map(([{ name, change }]) => [name, change.type])
-  ).toEqual([
-    ["Leek", "check"],
-    ["Oil", "check"],
-    ["Oil", "uncheck"],
-  ])
-  expect([leek.checked, oil.checked]).toEqual([true, false])
-  // The keyboard stays where it was.
-  expect(document.activeElement).toBe(oil)
-})
-
-it("unchecks an item that could not be saved", async () => {
-  const user = userEvent.setup()
-  const { done } = show([item({ name: "Leek" })])
-  done.edit.mockRejectedValueOnce(new Error("offline"))
-  const leek = screen.getByRole<HTMLInputElement>("checkbox")
-  await user.click(leek)
-  await waitFor(() =>
-    expect(screen.getByRole("alert").textContent).toContain("failed")
-  )
-  expect(leek.checked).toBe(false)
-  await user.click(leek)
-  expect(done.edit).toHaveBeenCalledTimes(2)
-  expect(screen.getByRole("alert").textContent).toBe("")
+  update([item({ name: "Leek" }), item({ name: "Oil", isChecked: true })])
+  expect(oil().checked).toBe(true)
 })
 
 it("changes a quantity, and goes back to the calculated one", async () => {

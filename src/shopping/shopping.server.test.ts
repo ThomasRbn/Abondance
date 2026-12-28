@@ -24,6 +24,7 @@ import {
   readShoppingList,
   readSuggestions,
   removeExtra,
+  saveChecks,
   setToBuy,
 } from "./shopping.server"
 
@@ -413,6 +414,64 @@ describe.skipIf(!testDatabaseUrl)("readShoppingList", () => {
     await removeMeal(db, id)
     await addMeal(db, { recipeId: pie, date: null, isShopped: true })
     expect(await items()).toEqual([])
+  })
+
+  it("takes what a device checked off without a network", async () => {
+    await plan(pie, null)
+    await extra("Café", 2)
+    await check("Café")
+    const checked = (await items()).map((item) => ({
+      name: item.name,
+      checkedFor: item.name === "Café" ? null : amountKey(item),
+    }))
+    const save = () => saveChecks(connection.db, checked, today, "fr")
+    const states = async () =>
+      (await items()).map(({ name, isChecked }) => [name, isChecked])
+    // Sent twice when the answer was lost.
+    for (const _ of [1, 2]) {
+      await save()
+      expect(await states()).toEqual([
+        ["Café", false],
+        ["Farine", true],
+        ["Oignons", true],
+      ])
+    }
+  })
+
+  it("applies late checks to what is left, not to the next shopping", async () => {
+    await plan(pie, null)
+    await extra("Café", 2)
+    const before = await items()
+    await check("Café")
+    // Someone else finished before this device was back online.
+    await finish()
+    await saveChecks(
+      connection.db,
+      before.map((item) => ({
+        name: item.name,
+        checkedFor: amountKey(item),
+      })),
+      today,
+      "fr"
+    )
+    expect(await items()).toMatchObject([
+      { name: "Farine", isChecked: true },
+      { name: "Oignons", isChecked: true },
+    ])
+    expect(await connection.db.$count(shoppingEdit)).toBe(2)
+  })
+
+  it("does not check off more than was seen in the store", async () => {
+    await plan(soup, null)
+    const [onions] = await items()
+    if (!onions) throw new Error("Nothing to buy")
+    await plan(pie, null)
+    const checks = [{ name: "Oignons", checkedFor: amountKey(onions) }]
+    await saveChecks(connection.db, checks, today, "fr")
+    expect(await items()).toMatchObject([
+      { name: "Farine" },
+      { name: "Oignons", isChecked: false },
+    ])
   })
 
   it("loses nothing that is added while shopping is being done", async () => {

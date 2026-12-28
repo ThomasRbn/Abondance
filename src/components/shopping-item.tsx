@@ -28,7 +28,6 @@ export function ShoppingItemRow({
   item,
   format,
   busy,
-  isChecked,
   onCheck,
   onAsk,
   onRemoveExtra,
@@ -38,7 +37,6 @@ export function ShoppingItemRow({
   item: ShoppingItem
   format: Formatter
   busy: boolean
-  isChecked: boolean
   onCheck: (isChecked: boolean) => void
   onAsk: (ingredientId: string) => void
   onRemoveExtra: (extra: Extra) => void
@@ -63,7 +61,7 @@ export function ShoppingItemRow({
           type="checkbox"
           className="size-5 accent-primary"
           aria-label={m.shopping_bought({ name: item.name })}
-          checked={isChecked}
+          checked={item.isChecked}
           onChange={(event) => onCheck(event.target.checked)}
         />
       </label>
@@ -73,7 +71,7 @@ export function ShoppingItemRow({
           data-item={item.key}
           className={cn(
             "flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-lg py-2 text-[15px] outline-none focus-visible:ring-3 focus-visible:ring-ring/30 [&::-webkit-details-marker]:hidden",
-            isChecked && "text-muted-foreground line-through"
+            item.isChecked && "text-muted-foreground line-through"
           )}
         >
           <span className="min-w-0 flex-1 font-medium wrap-anywhere">

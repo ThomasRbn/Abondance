@@ -20,11 +20,28 @@ export const Route = createRootRoute({
       {
         title: "Abondance",
       },
+      {
+        name: "theme-color",
+        content: "#F6F4EF",
+      },
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
+      },
+      {
+        rel: "manifest",
+        href: "/manifest.json",
+      },
+      {
+        rel: "icon",
+        href: "/icon.svg",
+        type: "image/svg+xml",
+      },
+      {
+        rel: "apple-touch-icon",
+        href: "/icon-180.png",
       },
     ],
   }),

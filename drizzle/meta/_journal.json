@@ -106,6 +106,13 @@
       "when": 1797712761536,
       "tag": "0014_shopping_done",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798454999527,
+      "tag": "0015_store_settings",
+      "breakpoints": true
     }
   ]
 }

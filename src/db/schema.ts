@@ -24,6 +24,22 @@ import {
 } from "../recipes/import-status"
 import { recipeStatuses } from "../recipes/status"
 import { units } from "../recipes/units"
+import { priorities } from "../store/names"
+
+/** An online store, kept once used: what it sells is linked to it. */
+export const store = pgTable(
+  "store",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** As the household calls it: any retailer will do. */
+    retailer: text().notNull(),
+    url: text().notNull().unique(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("store_retailer_not_blank", sql`btrim(${table.retailer}) <> ''`),
+  ]
+)
 
 /** Household settings. An installation serves one household, so this table holds a single row. */
 export const settings = pgTable(
@@ -35,6 +51,17 @@ export const settings = pgTable(
     currency: text().notNull().default("EUR"),
     /** ISO 3166-1 alpha-2 code. Sets date order and number style. */
     region: text().notNull().default("FR"),
+    /** Null: no online shopping. */
+    storeId: uuid().references(() => store.id, { onDelete: "set null" }),
+    /** What matters when choosing a product, the most important first. */
+    priorities: text({ enum: priorities })
+      .array()
+      .notNull()
+      .default([...priorities]),
+    /** How much less than needed is still enough, in percent. */
+    tolerance: integer().notNull().default(20),
+    /** Whether to take more than needed when it costs less and keeps. */
+    allowLarger: boolean().notNull().default(true),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })
       .notNull()
@@ -47,6 +74,11 @@ export const settings = pgTable(
       "settings_default_servings_range",
       sql`${table.defaultServings} between 1 and 50`
     ),
+    check(
+      "settings_priorities_once_each",
+      sql`cardinality(${table.priorities}) = 3 and ${table.priorities} @> '{price,brand,organic}'`
+    ),
+    check("settings_tolerance_range", sql`${table.tolerance} between 0 and 50`),
     check("settings_currency_format", sql`${table.currency} ~ '^[A-Z]{3}$'`),
     check("settings_region_format", sql`${table.region} ~ '^[A-Z]{2}$'`),
   ]

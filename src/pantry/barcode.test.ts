@@ -60,6 +60,14 @@ it("counts a pass once, and the next one again", () => {
   expect(film(["b", "a", "a"], 3)).toEqual(["a"])
 })
 
+it("counts the next pass on a phone that reads slowly", () => {
+  const passes = createPasses()
+  expect(passes(["a"], 0)).toEqual(["a"])
+  expect(passes([], 500)).toEqual([])
+  expect(passes([], 1000)).toEqual([])
+  expect(passes(["a"], 1500)).toEqual(["a"])
+})
+
 it("does not count again what was there before the page slept", () => {
   const passes = createPasses()
   expect(passes(["a"], 0)).toEqual(["a"])

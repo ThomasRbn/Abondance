@@ -11,6 +11,7 @@ import { act } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createFormatter } from "@/lib/regional"
 import type { ScanResult } from "@/pantry/pantry.schema"
+import { m } from "@/paraglide/messages"
 import { overwriteGetLocale } from "@/paraglide/runtime"
 import { type ScanActions, ScanSession } from "./scan-session"
 
@@ -159,7 +160,7 @@ it("tries again when the network or the service failed", async () => {
   actions.undo.mockRejectedValueOnce(new Error("offline"))
   await user.click(button("Undo: Rice"))
   expect(rows()).toHaveLength(1)
-  expect(screen.getByRole("alert").textContent).not.toBe("")
+  expect(screen.getByRole("alert").textContent).toBe(m.week_failed())
 })
 
 it("takes a typed code, and says when it is wrong", async () => {

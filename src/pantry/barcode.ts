@@ -24,8 +24,8 @@ export const isStoreCode = (code: string) =>
 
 /** How long a code must be out of sight before it counts again. */
 const gap = 1000
-/** A longer time between two images says nothing: the page was asleep. */
-const longestFrame = 300
+/** After a longer time between two images, the page was asleep. */
+const asleep = 3000
 
 /**
  * Tells passes apart. A code counts once as long as it stays in front of the
@@ -36,7 +36,9 @@ export function createPasses() {
   const away = new Map<string, number>()
   let last: number | null = null
   return (seen: string[], now: number): string[] => {
-    const elapsed = last === null ? 0 : Math.min(now - last, longestFrame)
+    const time = last === null ? 0 : now - last
+    // Nobody knows what passed in the meantime.
+    const elapsed = time > asleep ? 0 : time
     last = now
     for (const [code, time] of away) {
       if (seen.includes(code)) continue

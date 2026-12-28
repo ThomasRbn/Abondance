@@ -19,6 +19,8 @@ export function BarcodeCamera({ onCode }: { onCode: (code: string) => void }) {
   const video = useRef<HTMLVideoElement>(null)
   const latest = useRef(onCode)
   latest.current = onCode
+  // Kept when the camera stops: what is still there was already counted.
+  const passes = useRef(createPasses())
   const [isVisible, setIsVisible] = useState(true)
   const [isReady, setIsReady] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
@@ -58,14 +60,13 @@ export function BarcodeCamera({ onCode }: { onCode: (code: string) => void }) {
         await Promise.all([element.play(), loadReader()])
         if (isOver) return
         setIsReady(true)
-        const passes = createPasses()
         const canvas = document.createElement("canvas")
         const context = canvas.getContext("2d", { willReadFrequently: true })
         const look = async () => {
           const image = context && visiblePart(element, context)
           const codes = image ? await readCodes(image) : []
           if (isOver) return
-          for (const code of passes(codes, performance.now())) {
+          for (const code of passes.current(codes, performance.now())) {
             // Not on iOS, where the list alone says so.
             navigator.vibrate?.(50)
             latest.current(code)

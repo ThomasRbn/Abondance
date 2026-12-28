@@ -18,6 +18,13 @@ import { aiTasks } from "../ai/names"
 import { cartModes, lineStatuses } from "../cart/names"
 import { aisles } from "../ingredients/aisles"
 import type { Amount } from "../ingredients/quantities"
+import {
+  type Level,
+  type Location,
+  levels,
+  locations,
+  movementReasons,
+} from "../pantry/names"
 import { photoKinds } from "../photos/sizes"
 import {
   type ImportError,
@@ -25,7 +32,7 @@ import {
   type Reading,
 } from "../recipes/import-status"
 import { recipeStatuses } from "../recipes/status"
-import { units } from "../recipes/units"
+import { type Unit, units } from "../recipes/units"
 import { priorities } from "../store/names"
 
 /** An online store, kept once used: what it sells is linked to it. */
@@ -533,6 +540,69 @@ export const extraHabit = pgTable("extra_habit", {
   times: integer().notNull().default(1),
   lastAddedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 })
+
+/** What can change about something at home. */
+export type StockState = {
+  name: string
+  location: Location
+  /** Measured, or not: then it has a level. */
+  quantity: number | null
+  unit: Unit | null
+  level: Level | null
+  isFinished: boolean
+}
+
+/**
+ * Something at home. Its name finds its ingredient when the stock is read, so
+ * the catalog can change freely. Finished, it stays for its history.
+ */
+export const stockItem = pgTable(
+  "stock_item",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** See ingredients/key.ts. */
+    key: text().notNull(),
+    name: text().notNull(),
+    location: text({ enum: locations }).notNull(),
+    quantity: numeric({ precision: 9, scale: 3, mode: "number" }),
+    unit: text({ enum: units }),
+    level: text({ enum: levels }),
+    isFinished: boolean().notNull().default(false),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("stock_item_key").on(table.key),
+    check("stock_item_name_not_blank", sql`btrim(${table.name}) <> ''`),
+    check("stock_item_quantity_positive", sql`${table.quantity} > 0`),
+    check(
+      "stock_item_quantity_or_level",
+      sql`num_nonnulls(${table.quantity}, ${table.level}) = 1 and (${table.unit} is null or ${table.quantity} is not null)`
+    ),
+  ]
+)
+
+/** A change of the stock: the only way it changes, so that it can be undone. */
+export const stockMovement = pgTable(
+  "stock_movement",
+  {
+    /** In the order they happened. */
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    itemId: uuid()
+      .notNull()
+      .references(() => stockItem.id, { onDelete: "cascade" }),
+    reason: text({ enum: movementReasons }).notNull(),
+    /** Null when it was put away. */
+    before: jsonb().$type<StockState>(),
+    after: jsonb().$type<StockState>().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    undoneAt: timestamp({ withTimezone: true }),
+  },
+  (table) => [index("stock_movement_item").on(table.itemId)]
+)
 
 /** An AI service, online or local, that speaks the OpenAI protocol. */
 export const aiProvider = pgTable(

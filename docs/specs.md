@@ -193,6 +193,9 @@ Site content is treated as data, never as instructions. Abondance never places a
 
 - **Exact** tracking (quantity and unit) or **approximate** tracking (full, opened, almost empty).
 - Every change goes through a movement, which enables history and undo.
+- A movement can be undone as long as the product has not changed since.
+- A product added by name alone is full, and goes where it was the last time, or where products of its aisle usually go.
+- Opening a measured product makes it approximate: nobody knows what is left in it.
 - Stock never goes negative. If a quantity is missing, it is set to zero and the product is marked uncertain.
 - The same groceries can only be added to stock once.
 - A use-by date is optional and records whether it was entered or estimated.
@@ -295,8 +298,8 @@ Logical model, to be implemented with the stack chosen in [decision 0001](decisi
 | **Planned meal**         | optional date, servings, status (planned, cooked)                                                                       | recipe                                            |
 | **Shopping trip**        | status (in progress, ordered, picked up), dates                                                                         | items, cart runs                                  |
 | **Shopping item**        | free name, quantity, unit, origin (calculated, manual), correction, checked                                             | shopping trip, optional ingredient, related meals |
-| **Stock item**           | location, tracking, quantity or level, use-by date, date source (entered, estimated, unknown), uncertain                | ingredient, optional barcode                      |
-| **Stock movement**       | change, reason (shopping, scan, card, cooking, correction), date, undone movement                                       | stock item, meal or shopping trip                 |
+| **Stock item**           | name, location, quantity or level (full, opened, almost empty), finished. Later: use-by date, date source, uncertain    | ingredient, optional barcode                      |
+| **Stock movement**       | state before and after, reason (entry, use, correction; later shopping, scan, card, cooking), date, date undone         | stock item, meal or shopping trip                 |
 | **Store**                | retailer, URL. Its connector, if any, is found from the URL                                                             |                                                   |
 | **Store product**        | retailer ID, name, brand, size, URL, last price, price date                                                             | store                                             |
 | **Usual product**        | priority                                                                                                                | ingredient, store product                         |

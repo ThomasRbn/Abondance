@@ -29,7 +29,11 @@ export const movementReasons = [
   "card",
   "cooking",
   "shopping",
+  "scan",
 ] as const
+
+/** Who said what a barcode is. */
+export const barcodeSources = ["open_food_facts", "manual"] as const
 
 export type MovementReason = (typeof movementReasons)[number]
 

@@ -3,9 +3,12 @@ import { z } from "zod"
 import { requireCurrentSession } from "@/auth/session.server"
 import { getDb } from "@/db/index.server"
 import { getLocale } from "@/paraglide/runtime"
+import { linkBarcode, scanBarcode } from "./barcodes.server"
 import {
+  barcodeSchema,
   changeSchema,
   entrySchema,
+  linkSchema,
   putAwaySchema,
   restockSchema,
 } from "./pantry.schema"
@@ -36,6 +39,28 @@ export const getPurchases = createServerFn({ method: "GET" }).handler(
     return listPurchases(getDb())
   }
 )
+
+/** What people may add, to type less. */
+export const getKnownNames = createServerFn({ method: "GET" }).handler(
+  async () => {
+    await requireCurrentSession()
+    return knownNames(getDb(), getLocale())
+  }
+)
+
+export const scanBarcodeFn = createServerFn({ method: "POST" })
+  .validator(z.object({ code: barcodeSchema }))
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    return scanBarcode(getDb(), data.code, getLocale())
+  })
+
+export const linkBarcodeFn = createServerFn({ method: "POST" })
+  .validator(linkSchema)
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    return linkBarcode(getDb(), data)
+  })
 
 export const putAwayFn = createServerFn({ method: "POST" })
   .validator(putAwaySchema)

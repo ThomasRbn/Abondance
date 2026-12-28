@@ -1,5 +1,6 @@
-import { CaretRightIcon } from "@phosphor-icons/react"
+import { BarcodeIcon, CaretRightIcon } from "@phosphor-icons/react"
 import { Link } from "@tanstack/react-router"
+import { cn } from "cn"
 import { useEffect, useId, useRef, useState } from "react"
 import { RestockForm, RestockList } from "@/components/restock"
 import {
@@ -9,7 +10,7 @@ import {
   StockFields,
   stockDraftOf,
 } from "@/components/stock-fields"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import type { Formatter } from "@/lib/regional"
@@ -140,6 +141,13 @@ export function Pantry({
           <CaretRightIcon aria-hidden="true" className="size-5 shrink-0" />
         </Link>
       )}
+      <Link
+        to="/pantry/scan"
+        className={cn(buttonVariants({ variant: "outline" }), "h-13")}
+      >
+        <BarcodeIcon aria-hidden="true" />
+        {m.scan_open()}
+      </Link>
       <AddStock names={names} busy={busy} onAdd={add} />
       <p role="alert" className="text-sm text-destructive empty:hidden">
         {failed && m.week_failed()}

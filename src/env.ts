@@ -22,6 +22,10 @@ const envSchema = z
     APP_ROLE: optionalNonEmpty.pipe(z.enum(["web", "worker"]).optional()),
     /** Where photos and other files go, unless S3 is set up. */
     DATA_DIR: optionalNonEmpty,
+    /** Another address for Open Food Facts, such as a mirror. */
+    OPEN_FOOD_FACTS_URL: optionalNonEmpty.pipe(
+      z.url({ protocol: /^https?$/ }).optional()
+    ),
     S3_ENDPOINT: optionalNonEmpty.pipe(
       z.url({ protocol: /^https?$/ }).optional()
     ),

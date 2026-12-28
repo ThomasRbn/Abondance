@@ -30,5 +30,7 @@ it("does not guess", () => {
   ]) {
     expect(boughtAmount(size, 1), String(size)).toBeNull()
   }
+  expect(boughtAmount("x0", 2)).toBeNull()
+  expect(boughtAmount("x999", 999)).toBeNull()
   expect(boughtAmount("500 g", null)).toBeNull()
 })

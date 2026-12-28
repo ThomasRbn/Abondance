@@ -16,12 +16,14 @@ import { ShoppingList } from "./shopping-list"
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
+    to,
     params,
     children,
   }: {
-    params: { recipeId: string }
+    to: string
+    params?: { recipeId: string }
     children: React.ReactNode
-  }) => <a href={`/recipes/${params.recipeId}`}>{children}</a>,
+  }) => <a href={params ? `/recipes/${params.recipeId}` : to}>{children}</a>,
 }))
 
 beforeEach(() => overwriteGetLocale(() => "en"))
@@ -40,6 +42,7 @@ const item = (changes: Partial<ShoppingItem>): ShoppingItem => ({
   uses: [
     { mealId: "m", recipeId: "pie", title: "Pie", quantity: 200, unit: "g" },
   ],
+  fromStock: [],
   extras: [],
   calculated: null,
   isRemoved: false,
@@ -56,6 +59,39 @@ const actions = () => ({
   check: vi.fn((_: ShoppingItem, __: boolean) => {}),
   finish: vi.fn(async () => {}),
   refresh: vi.fn(async () => {}),
+})
+
+it("sets aside what is at home, and says what was taken from it", () => {
+  const fromStock = [{ quantity: 300, unit: "g" as const }]
+  render(
+    <ShoppingList
+      suggestions={[]}
+      format={format}
+      actions={actions()}
+      items={[
+        item({ fromStock }),
+        item({ name: "Rice", amounts: [], fromStock }),
+        item({
+          name: "Sugar",
+          calculated: { amounts: [], vague: false },
+          fromStock,
+        }),
+      ]}
+    />
+  )
+  const home = screen.getByRole("region", { name: "Already at home" })
+  expect(within(home).getAllByRole("listitem")).toHaveLength(1)
+  expect(within(home).getByText("Rice")).toBeTruthy()
+  expect(within(home).getByText("300 g")).toBeTruthy()
+  expect(screen.queryByRole("checkbox", { name: /Rice/ })).toBeNull()
+  // In the details of the two others.
+  expect(screen.getAllByText("Already at home")).toHaveLength(3)
+  expect(screen.getByText(/^Calculated: nothing/)).toBeTruthy()
+  expect(
+    screen
+      .getByRole("link", { name: "Correct the pantry" })
+      .getAttribute("href")
+  ).toBe("/pantry")
 })
 
 it("says how much to buy, and for which recipes", () => {

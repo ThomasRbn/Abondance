@@ -4,9 +4,12 @@ import {
   byAisle,
   type Edit,
   type Extra,
+  isCovered,
   leftovers,
   type Need,
+  type Stock,
   shoppingList,
+  toBuy,
 } from "./list"
 
 const meal = {
@@ -15,6 +18,7 @@ const meal = {
   title: "Cake",
   recipeServings: 4,
   servings: 4,
+  isShopped: false,
 }
 type Changes = Partial<Omit<Need, "from"> & typeof meal>
 const need = ({
@@ -23,6 +27,7 @@ const need = ({
   title = meal.title,
   recipeServings = meal.recipeServings,
   servings = meal.servings,
+  isShopped = meal.isShopped,
   ...changes
 }: Changes = {}): Need => ({
   key: "flour",
@@ -36,7 +41,7 @@ const need = ({
   pieceGrams: null,
   gramsPer100Ml: null,
   ...changes,
-  from: { mealId, recipeId, title, recipeServings, servings },
+  from: { mealId, recipeId, title, recipeServings, servings, isShopped },
 })
 const byHand = (extra: Partial<Extra>, changes: Changes = {}): Need => {
   const from = {
@@ -119,6 +124,7 @@ describe("shoppingList", () => {
         calculated: null,
         isRemoved: false,
         isChecked: false,
+        fromStock: [],
         uses: [
           {
             mealId: "m1",
@@ -142,6 +148,7 @@ describe("shoppingList", () => {
         calculated: null,
         isRemoved: false,
         isChecked: false,
+        fromStock: [],
         uses: [
           {
             mealId: "m1",
@@ -258,6 +265,103 @@ describe("shoppingList", () => {
 
   it("is empty without meals", () => {
     expect(shoppingList([], "en")).toEqual([])
+  })
+})
+
+describe("what is at home", () => {
+  const home = (quantity: number, changes: Partial<Stock> = {}): Stock => ({
+    key: "flour",
+    quantity,
+    unit: "g",
+    ...changes,
+  })
+  const listWith = (stock: Stock[], ...needs: Need[]) =>
+    shoppingList(needs, "en", [], stock)
+
+  it("buys only what is missing, and says what is taken", () => {
+    const [item] = listWith([home(300)], need({ quantity: 700 }))
+    expect(item).toMatchObject({
+      amounts: [{ quantity: 400, unit: "g" }],
+      fromStock: [{ quantity: 300, unit: "g" }],
+      uses: [{ quantity: 700 }],
+    })
+  })
+
+  it("counts it once for all the meals", () => {
+    const needs = [need({ quantity: 200 }), need({ quantity: 200 })]
+    expect(listWith([home(300)], ...needs)).toMatchObject([
+      { amounts: [{ quantity: 100, unit: "g" }] },
+    ])
+    // The other meal goes: what it needed is free again.
+    const [alone] = listWith([home(300)], need({ quantity: 200 }))
+    expect(alone && isCovered(alone)).toBe(true)
+  })
+
+  it("keeps the share of a meal already shopped for", () => {
+    const shopped = need({ mealId: "m0", quantity: 700, isShopped: true })
+    expect(listWith([home(300)], shopped)).toEqual([])
+    expect(listWith([home(300)], shopped, need())).toMatchObject([
+      {
+        amounts: [{ quantity: 100, unit: "g" }],
+        fromStock: [],
+        uses: [{ mealId: "m1" }],
+      },
+    ])
+    expect(listWith([home(760)], shopped, need())).toMatchObject([
+      { amounts: [{ quantity: 40, unit: "g" }] },
+    ])
+  })
+
+  it("rounds what is missing, not what is needed", () => {
+    expect(
+      listWith([home(100)], need({ quantity: 206 }), need({ quantity: 100 }))
+    ).toMatchObject([{ amounts: [{ quantity: 210, unit: "g" }] }])
+  })
+
+  it("ignores another ingredient", () => {
+    expect(listWith([home(300, { key: "egg" })], need())).toMatchObject([
+      { amounts: [{ quantity: 100, unit: "g" }], fromStock: [] },
+    ])
+  })
+
+  it("still buys what was added by hand", () => {
+    expect(
+      listWith([home(300)], need(), byHand({ quantity: 50, unit: "g" }))
+    ).toMatchObject([{ amounts: [{ quantity: 50, unit: "g" }] }])
+    expect(
+      listWith([home(300)], byHand({ quantity: 50, unit: "g" }))
+    ).toMatchObject([{ amounts: [{ quantity: 50, unit: "g" }], fromStock: [] }])
+    const [vague] = listWith([home(300)], need(), byHand({}))
+    expect(vague && isCovered(vague)).toBe(false)
+  })
+
+  it("neither buys, asks about nor leaves over what is covered", () => {
+    const items = listWith([home(300)], need({ staple: true }))
+    expect(items).toMatchObject([{ amounts: [], vague: false, toCheck: false }])
+    expect(toBuy(items)).toEqual([])
+    expect(leftovers(items)).toEqual([])
+    // A staple with too little left is still asked about.
+    expect(
+      listWith([home(30)], need({ staple: true })).map((item) => item.toCheck)
+    ).toEqual([true])
+  })
+
+  it("follows a correction all the same", () => {
+    const edit = {
+      key: "flour",
+      isRemoved: false,
+      quantity: 1,
+      unit: "kg" as const,
+      checkedFor: null,
+    }
+    const items = shoppingList([need()], "en", [edit], [home(300)])
+    expect(items).toMatchObject([
+      {
+        amounts: [{ quantity: 1, unit: "kg" }],
+        calculated: { amounts: [], vague: false },
+      },
+    ])
+    expect(toBuy(items)).toHaveLength(1)
   })
 })
 

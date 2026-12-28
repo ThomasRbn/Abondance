@@ -54,3 +54,61 @@ test("puts a product away, uses it and finishes it", async ({
   await expect(row).toHaveCount(0)
   expect(errors).toEqual([])
 })
+
+test("buys only what the pantry does not have", async ({ page }, testInfo) => {
+  const suffix = testInfo.project.name
+  const grain = `Quinoa ${suffix}`
+  const title = `Salade tiède ${suffix}`
+  await signInAsDefault(page)
+  await page.goto("/recipes/new")
+  await page.waitForLoadState("networkidle")
+  await page.getByLabel("Titre", { exact: true }).fill(title)
+  await page.getByLabel("Nom", { exact: true }).fill(grain)
+  await page.getByLabel("Quantité", { exact: true }).fill("700")
+  await page.getByLabel("Unité", { exact: true }).selectOption("g")
+  await page.getByRole("button", { name: "Enregistrer" }).click()
+  await page.getByRole("button", { name: "Ajouter à la semaine" }).click()
+  await expect(page.getByText("Ajoutée", { exact: true })).toBeVisible()
+
+  const putAway = async (quantity: string) => {
+    await page.goto("/pantry")
+    await page.waitForLoadState("networkidle")
+    const form = page.getByRole("form", { name: "Ajouter un produit" })
+    await form.getByRole("combobox", { name: "Ajouter un produit" }).fill(grain)
+    await form.getByLabel("Reste").selectOption("exact")
+    await form.getByLabel("Quantité", { exact: true }).fill(quantity)
+    await form.getByLabel("Unité", { exact: true }).selectOption("g")
+    await form.getByRole("button", { name: "Ajouter", exact: true }).click()
+    await expect(page.getByRole("status")).toContainText(grain)
+    await page.goto("/shopping")
+    await page.waitForLoadState("networkidle")
+  }
+  const row = page.locator("summary", { hasText: grain })
+  await putAway("300")
+  await expect(row).toHaveText(/400\sg$/)
+  await row.click()
+  await expect(page.getByText("Déjà à la maison")).toBeVisible()
+
+  await putAway("450")
+  await expect(row).toHaveCount(0)
+  const home = page.getByRole("region", { name: "Déjà à la maison" })
+  await expect(home.getByRole("listitem")).toHaveText([/700\sg$/])
+
+  // Leaves nothing for the next test.
+  await page.getByRole("link", { name: "Corriger la réserve" }).click()
+  for (const left of [1, 0]) {
+    await page
+      .getByRole("button", { name: `Fini : ${grain}` })
+      .first()
+      .click()
+    await expect(
+      page.getByRole("button", { name: `Fini : ${grain}` })
+    ).toHaveCount(left)
+  }
+  await page.getByRole("link", { name: "Semaine", exact: true }).click()
+  await page
+    .getByRole("button", { name: `Modifier le repas : ${title}` })
+    .click()
+  await page.getByRole("button", { name: "Retirer" }).click()
+  await expect(page.getByRole("status")).toContainText("Repas retiré")
+})

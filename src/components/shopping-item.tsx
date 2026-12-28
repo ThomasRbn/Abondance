@@ -8,7 +8,7 @@ import type { Amount } from "@/ingredients/quantities"
 import type { Formatter } from "@/lib/regional"
 import { m } from "@/paraglide/messages"
 import { formatQuantity } from "@/recipes/format"
-import type { Extra, ShoppingItem } from "@/shopping/list"
+import { type Extra, isCovered, type ShoppingItem } from "@/shopping/list"
 
 /** "350 g + 2", and whether more is needed without saying how much. */
 export function totalLabel(
@@ -22,6 +22,10 @@ export function totalLabel(
     : // "Bin bags" says enough.
       uses.length > 0 && m.shopping_no_amount()
 }
+
+/** What the meals take from the pantry. */
+export const homeLabel = (amounts: Amount[], format: Formatter) =>
+  amounts.map((amount) => formatQuantity(amount, format)).join(" + ")
 
 /** Checked off with one tap. Opens to show what needs it, and to change it. */
 export function ShoppingItemRow({
@@ -123,14 +127,23 @@ export function ShoppingItemRow({
               </Button>
             </li>
           ))}
+          {item.fromStock.length > 0 && (
+            <li className="flex min-h-11 items-center gap-3 text-sm text-muted-foreground">
+              <span className="min-w-0 flex-1">{m.shopping_at_home()}</span>
+              <span className="shrink-0">
+                {homeLabel(item.fromStock, format)}
+              </span>
+            </li>
+          )}
         </ul>
         {calculated && (
           <p className="flex min-h-11 items-center gap-3 text-sm text-muted-foreground">
             <span className="min-w-0 flex-1">
               {m.shopping_calculated({
-                amount:
-                  totalLabel({ ...calculated, uses: item.uses }, format) ||
-                  m.shopping_no_amount(),
+                amount: isCovered(calculated)
+                  ? m.shopping_calculated_nothing()
+                  : totalLabel({ ...calculated, uses: item.uses }, format) ||
+                    m.shopping_no_amount(),
               })}
             </span>
             <Button

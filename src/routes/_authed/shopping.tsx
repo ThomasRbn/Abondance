@@ -9,6 +9,7 @@ import { useFormatter } from "@/lib/use-formatter"
 import { useToday } from "@/meals/use-today"
 import { today } from "@/meals/week"
 import { m } from "@/paraglide/messages"
+import { toBuy } from "@/shopping/list"
 import {
   saveCheck,
   saveList,
@@ -101,6 +102,14 @@ function ShoppingPage() {
             refresh: sync,
           }}
         />
+        {!isOffline && toBuy(items).length > 0 && (
+          <Link
+            to="/shopping/online"
+            className={cn(buttonVariants({ variant: "outline" }), "h-13")}
+          >
+            {m.cart_open()}
+          </Link>
+        )}
       </div>
       {items.length === 0 && (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">

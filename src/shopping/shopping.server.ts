@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm"
 import type { Database, Transaction } from "@/db/client"
 import {
+  cartRun,
   extraHabit,
   extraItem,
   ingredient,
@@ -30,7 +31,7 @@ const isAhead = (from: Day) =>
   )
 
 /** One change at a time, so that nothing slips in while shopping is done. */
-const lockList = (tx: Transaction) =>
+export const lockList = (tx: Transaction) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext('abondance.shopping'))`)
 
 /**
@@ -210,7 +211,7 @@ export async function editItem(db: Database, edit: EditInput): Promise<void> {
  * the meantime is ignored: it would come back already checked the next time.
  */
 export async function saveChecks(
-  db: Database,
+  db: Database | Transaction,
   checks: CheckInput[],
   from: Day,
   language: string
@@ -299,6 +300,11 @@ export async function finishShopping(
     const left = leftovers(items)
     await tx.delete(extraItem)
     await tx.delete(shoppingEdit)
+    // Their reports are about this shopping, not the next one.
+    await tx
+      .update(cartRun)
+      .set({ closedAt: sql`now()` })
+      .where(isNull(cartRun.closedAt))
     if (left.length > 0) {
       await tx.insert(extraItem).values(
         left.map((item) => ({

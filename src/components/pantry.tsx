@@ -1,6 +1,7 @@
 import { CaretRightIcon } from "@phosphor-icons/react"
 import { Link } from "@tanstack/react-router"
 import { useEffect, useId, useRef, useState } from "react"
+import { RestockForm, RestockList } from "@/components/restock"
 import {
   LocationField,
   newStock,
@@ -14,7 +15,13 @@ import { Input } from "@/components/ui/input"
 import type { Formatter } from "@/lib/regional"
 import { amountLabel, locationLabels } from "@/pantry/labels"
 import { type Location, locations } from "@/pantry/names"
-import type { ChangeInput, EntryInput, StockItem } from "@/pantry/pantry.schema"
+import type {
+  ChangeInput,
+  EntryInput,
+  Restock,
+  RestockInput,
+  StockItem,
+} from "@/pantry/pantry.schema"
 import { m } from "@/paraglide/messages"
 import { limits } from "@/recipes/recipes.schema"
 
@@ -25,6 +32,8 @@ export type PantryActions = {
   change: (change: ChangeInput) => Promise<number | null>
   /** False when the item has changed since. */
   undo: (movement: number) => Promise<boolean>
+  /** Chooses when to buy a product again. */
+  restock: (input: RestockInput) => Promise<unknown>
   refresh: () => Promise<void>
 }
 
@@ -35,6 +44,7 @@ export function Pantry({
   items,
   names,
   toPutAway,
+  restock,
   format,
   actions,
 }: {
@@ -43,6 +53,8 @@ export function Pantry({
   names: string[]
   /** How many purchases wait. */
   toPutAway: number
+  /** The products to buy again. */
+  restock: Restock[]
   format: Formatter
   actions: PantryActions
 }) {
@@ -99,6 +111,14 @@ export function Pantry({
       return movement === null
         ? { text: m.pantry_gone({ name: item.name }) }
         : { text, movement }
+    })
+  const setRestock = (input: RestockInput) =>
+    run(async () => {
+      await actions.restock(input)
+      const { name, rule } = input
+      return {
+        text: rule ? m.restock_saved({ name }) : m.restock_removed({ name }),
+      }
     })
   const undo = (movement: number) =>
     run(async () => ({
@@ -170,11 +190,19 @@ export function Pantry({
               item={item}
               format={format}
               busy={busy}
+              rule={restock.find(({ key }) => key === item.key) ?? null}
               onChange={(next, text) => change(item, next, text)}
+              onRestock={setRestock}
             />
           )}
         />
       ))}
+      <RestockList
+        restock={restock}
+        format={format}
+        busy={busy}
+        onRemove={(name) => void setRestock({ name, rule: null })}
+      />
     </div>
   )
 }
@@ -315,12 +343,17 @@ function StockRow({
   item,
   format,
   busy,
+  rule,
   onChange,
+  onRestock,
 }: {
   item: StockItem
   format: Formatter
   busy: boolean
+  /** When it is to buy again. */
+  rule: Restock | null
   onChange: (change: ChangeInput["change"], text: string) => Promise<boolean>
+  onRestock: (input: RestockInput) => Promise<boolean>
 }) {
   const { name, amount } = item
   const id = useId()
@@ -389,6 +422,27 @@ function StockRow({
           {m.pantry_finish()}
         </Button>
       </div>
+      {item.isUncertain && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm font-medium text-warning-ink">
+            {m.pantry_uncertain()}
+          </p>
+          <Button
+            variant="ghost"
+            className="h-11 px-3 text-primary"
+            aria-label={m.pantry_confirm_named({ name })}
+            aria-disabled={busy}
+            onClick={() =>
+              void onChange(
+                { type: "confirm" },
+                m.pantry_confirm_named({ name })
+              )
+            }
+          >
+            {m.pantry_confirm()}
+          </Button>
+        </div>
+      )}
       {isOpen && (
         <CorrectStock
           id={`${id}-form`}
@@ -403,6 +457,15 @@ function StockRow({
             const text = m.pantry_corrected({ name: change.name })
             if (await onChange(change, text)) setIsOpen(false)
           }}
+        />
+      )}
+      {isOpen && (
+        <RestockForm
+          name={name}
+          rule={rule}
+          format={format}
+          busy={busy}
+          onSave={onRestock}
         />
       )}
     </li>

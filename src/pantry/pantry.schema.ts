@@ -37,11 +37,35 @@ export const changeSchema = z.object({
       level: z.enum(["opened", "almost_empty"]),
     }),
     z.object({ type: z.literal("finish") }),
+    /** Still there, as the pantry says. */
+    z.object({ type: z.literal("confirm") }),
     z.object({ type: z.literal("correct"), name, amount, location }),
   ]),
 })
 
 export type ChangeInput = z.infer<typeof changeSchema>
+
+export const restockSchema = z.object({
+  name,
+  /** Below an amount, or almost empty without one. Null to stop. */
+  rule: z
+    .object({ quantity: quantity.nullable(), unit: z.enum(units).nullable() })
+    .refine(({ quantity, unit }) => quantity !== null || unit === null)
+    .nullable(),
+})
+
+/** What to do about a product that is running out. */
+export const restockAnswerSchema = z.object({ name, buy: z.boolean() })
+
+export type RestockAnswer = z.infer<typeof restockAnswerSchema>
+
+export type RestockInput = z.infer<typeof restockSchema>
+
+export type Restock = NonNullable<RestockInput["rule"]> & {
+  /** That of the stock items it is about. */
+  key: string
+  name: string
+}
 
 /** What became of what was bought. */
 export const putAwaySchema = z
@@ -72,8 +96,12 @@ export type Purchase = {
 
 export type StockItem = {
   id: string
+  /** The same for every package of an ingredient. */
+  key: string
   name: string
   aisle: Aisle | null
   location: z.infer<typeof location>
   amount: StockAmount
+  /** Old, or in doubt: someone has to look. */
+  isUncertain: boolean
 }

@@ -16,11 +16,18 @@ import {
 import { ingredientKey } from "@/ingredients/key"
 import { convert } from "@/ingredients/quantities"
 import type { Day } from "@/meals/week"
-import { addStock, changeStock, undoMovement } from "@/pantry/pantry.server"
+import {
+  addStock,
+  changeStock,
+  isInDoubt,
+  undoMovement,
+} from "@/pantry/pantry.server"
 import { recordPurchases } from "@/pantry/purchases.server"
 import {
+  amountKey,
   type Edit,
   isCovered,
+  isVague,
   leftovers,
   type Need,
   type ShoppingItem,
@@ -126,15 +133,24 @@ export async function readShoppingList(
 }
 
 async function readStock(db: Database | Transaction): Promise<Stock[]> {
-  return db
+  const rows = await db
     .select({
       key: sql<string>`coalesce(${ingredientName.ingredientId}::text, ${stockItem.key})`,
       quantity: stockItem.quantity,
       unit: stockItem.unit,
+      location: stockItem.location,
+      isUncertain: stockItem.isUncertain,
+      updatedAt: stockItem.updatedAt,
     })
     .from(stockItem)
     .leftJoin(ingredientName, eq(ingredientName.key, stockItem.key))
     .where(eq(stockItem.isFinished, false))
+  // What is in doubt is asked about, never counted.
+  return rows.map(({ key, quantity, unit, ...item }) =>
+    isInDoubt(item)
+      ? { key, quantity: null, unit: null }
+      : { key, quantity, unit }
+  )
 }
 
 /** The last one wins when two ingredients were merged. */
@@ -194,7 +210,7 @@ async function readExtras(db: Database | Transaction): Promise<Need[]> {
 
 /** Adds something to buy that no recipe asked for. */
 export async function addExtra(
-  db: Database,
+  db: Database | Transaction,
   { isAgain, ...input }: ExtraInput
 ): Promise<void> {
   const key = ingredientKey(input.name)
@@ -222,7 +238,7 @@ export async function addExtra(
 
 /** Every name of the ingredient that has this one, or this one alone. */
 export async function sameItem(
-  tx: Transaction,
+  tx: Database | Transaction,
   key: string
 ): Promise<string[]> {
   const rows = await tx
@@ -363,6 +379,9 @@ export function answerStock(
         id: stockItem.id,
         quantity: stockItem.quantity,
         unit: stockItem.unit,
+        location: stockItem.location,
+        isUncertain: stockItem.isUncertain,
+        updatedAt: stockItem.updatedAt,
       })
       .from(stockItem)
       .where(
@@ -375,11 +394,39 @@ export function answerStock(
       const input = { name: item.name, amount, location: null }
       movements.push(await addStock(tx, input, "card"))
     }
+    const doubtful = packages.filter(isInDoubt)
+    if (answer === "have" && doubtful.length > 0) {
+      const confirmed = await confirmStock(
+        tx,
+        doubtful.map(({ id }) => id),
+        async () => {
+          // With them counted, no amount is missing.
+          const answeredFor = amountKey({
+            amounts: [],
+            vague: item.uses.some(isVague),
+          })
+          await writeEdit(tx, name, { answer, answeredFor })
+          const after = await readShoppingList(tx, from, language)
+          return after.some((item) => item.key === key && item.answer !== null)
+            ? answeredFor
+            : null
+        }
+      )
+      if (confirmed) {
+        const { movements, answeredFor } = confirmed
+        await writeEdit(tx, name, { answer, answeredFor, movements })
+        return true
+      }
+    }
     if (answer === "none") {
       const equivalences = known ?? { pieceGrams: null, gramsPer100Ml: null }
-      for (const { id, ...home } of packages) {
+      for (const home of packages) {
+        const { id } = home
         // Already counted: the question was about the rest.
-        if (item.uses.some(({ unit }) => convert(home, unit, equivalences))) {
+        if (
+          !isInDoubt(home) &&
+          item.uses.some(({ unit }) => convert(home, unit, equivalences))
+        ) {
           continue
         }
         const change = { type: "finish" } as const
@@ -393,6 +440,35 @@ export function answerStock(
     return true
   })
 }
+
+/**
+ * Says that packages are as the pantry knows them. Leaves them in doubt when
+ * that is not enough for the meals: the amounts are wrong.
+ */
+async function confirmStock(
+  tx: Transaction,
+  ids: string[],
+  check: () => Promise<string | null>
+): Promise<{ movements: number[]; answeredFor: string } | null> {
+  try {
+    return await tx.transaction(async (inner) => {
+      const movements: number[] = []
+      for (const id of ids) {
+        const change = { type: "confirm" } as const
+        const movement = await changeStock(inner, { id, change }, "card")
+        if (movement !== null) movements.push(movement)
+      }
+      const answeredFor = await check()
+      if (!answeredFor) throw new NotEnough()
+      return { movements, answeredFor }
+    })
+  } catch (error) {
+    if (error instanceof NotEnough) return null
+    throw error
+  }
+}
+
+class NotEnough extends Error {}
 
 /** Forgets an answer. What changed in the pantry since then is left alone. */
 export async function undoAnswer(db: Database, name: string): Promise<void> {

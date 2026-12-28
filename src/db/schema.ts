@@ -596,6 +596,8 @@ export type StockState = {
   unit: Unit | null
   level: Level | null
   isFinished: boolean
+  /** Absent from the oldest movements. */
+  isUncertain?: boolean
 }
 
 /**
@@ -614,6 +616,8 @@ export const stockItem = pgTable(
     unit: text({ enum: units }),
     level: text({ enum: levels }),
     isFinished: boolean().notNull().default(false),
+    /** What was cooked says otherwise. See also isOld in pantry/names.ts. */
+    isUncertain: boolean().notNull().default(false),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })
       .notNull()
@@ -628,6 +632,24 @@ export const stockItem = pgTable(
       "stock_item_quantity_or_level",
       sql`num_nonnulls(${table.quantity}, ${table.level}) = 1 and (${table.unit} is null or ${table.quantity} is not null)`
     ),
+  ]
+)
+
+/** A product to buy again when little is left. Found by name, like the stock. */
+export const restock = pgTable(
+  "restock",
+  {
+    key: text().primaryKey(),
+    name: text().notNull(),
+    /** Below this amount. Null for almost empty. */
+    quantity: numeric({ precision: 9, scale: 3, mode: "number" }),
+    unit: text({ enum: units }),
+    /** When someone last answered the suggestion. */
+    settledAt: timestamp({ withTimezone: true }),
+  },
+  (table) => [
+    check("restock_name_not_blank", sql`btrim(${table.name}) <> ''`),
+    check("restock_quantity_positive", sql`${table.quantity} > 0`),
   ]
 )
 

@@ -41,6 +41,7 @@ const list = (readAt: number, ...items: ShoppingItem[]): ShoppingData => ({
   day: "2026-12-19",
   readAt,
   suggestions: [],
+  restock: [],
   items,
 })
 const sent = () =>

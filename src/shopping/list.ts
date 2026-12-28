@@ -91,7 +91,7 @@ const exactly = ({ quantity, unit, from }: Need): Amount => ({
 })
 
 /** Needed without saying how much. */
-const isVague = ({ quantity, unit }: Amount) =>
+export const isVague = ({ quantity, unit }: Amount) =>
   quantity === null || unit === "pinch"
 
 const isShopped = ({ from }: Need) => "mealId" in from && from.isShopped

@@ -7,6 +7,7 @@ import {
   addStockFn,
   changeStockFn,
   getPantry,
+  setRestockFn,
   undoMovementFn,
 } from "@/pantry/pantry.functions"
 import { m } from "@/paraglide/messages"
@@ -21,9 +22,10 @@ export const Route = createFileRoute("/_authed/pantry")({
 
 function PantryPage() {
   const router = useRouter()
-  const { items, names, toPutAway } = Route.useLoaderData()
+  const { items, names, toPutAway, restock } = Route.useLoaderData()
   const add = useServerFn(addStockFn)
   const change = useServerFn(changeStockFn)
+  const setRestock = useServerFn(setRestockFn)
   const undo = useServerFn(undoMovementFn)
   return (
     <MainPage title={m.pantry_title()} className="max-w-3xl">
@@ -31,11 +33,13 @@ function PantryPage() {
         items={items}
         names={names}
         toPutAway={toPutAway}
+        restock={restock}
         format={useFormatter()}
         actions={{
           add: (data) => add({ data }),
           change: (data) => change({ data }),
           undo: (id) => undo({ data: { id } }),
+          restock: (data) => setRestock({ data }),
           refresh: () => router.invalidate({ sync: true }),
         }}
       />

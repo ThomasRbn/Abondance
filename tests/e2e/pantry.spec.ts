@@ -39,7 +39,7 @@ test("puts a product away, uses it and finishes it", async ({
   await row.getByLabel("Reste").selectOption("exact")
   await row.getByLabel("Quantité", { exact: true }).fill("1,5")
   await row.getByLabel("Unité").selectOption("kg")
-  await row.getByRole("button", { name: "Enregistrer" }).click()
+  await row.getByRole("button", { name: "Enregistrer", exact: true }).click()
   const fridge = page.getByRole("region", { name: "Réfrigérateur" })
   await expect(fridge.getByText(name)).toBeVisible()
   await page.reload()

@@ -9,6 +9,7 @@ import {
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createFormatter } from "@/lib/regional"
+import type { RestockAnswer } from "@/pantry/pantry.schema"
 import { overwriteGetLocale } from "@/paraglide/runtime"
 import type { ShoppingItem } from "@/shopping/list"
 import type {
@@ -60,6 +61,7 @@ const actions = () => ({
   setToBuy: vi.fn(async (_: string, __: boolean) => {}),
   setStaple: vi.fn(async (_: string, __: boolean) => {}),
   addExtra: vi.fn(async (_: ExtraInput) => {}),
+  answerRestock: vi.fn(async (_: RestockAnswer) => {}),
   removeExtra: vi.fn(async (_: string) => {}),
   answer: vi.fn(async (_: AnswerInput) => {}),
   undoAnswer: vi.fn(async (_: string) => {}),
@@ -74,6 +76,7 @@ it("sets aside what is at home, and says what was taken from it", () => {
   render(
     <ShoppingList
       suggestions={[]}
+      restock={[]}
       format={format}
       actions={actions()}
       items={[
@@ -106,6 +109,7 @@ it("says how much to buy, and for which recipes", () => {
   render(
     <ShoppingList
       suggestions={[]}
+      restock={[]}
       format={format}
       actions={actions()}
       items={[
@@ -142,6 +146,7 @@ it("asks before buying a staple", async () => {
   render(
     <ShoppingList
       suggestions={[]}
+      restock={[]}
       format={format}
       actions={done}
       items={[
@@ -174,6 +179,7 @@ it("adds an item, and keeps what was typed when it fails", async () => {
   render(
     <ShoppingList
       suggestions={["Coffee"]}
+      restock={[]}
       format={format}
       actions={done}
       items={[]}
@@ -234,6 +240,7 @@ it("removes what was added by hand, and puts it back", async () => {
   render(
     <ShoppingList
       suggestions={[]}
+      restock={[]}
       format={format}
       actions={done}
       items={[
@@ -271,6 +278,7 @@ it("keeps the keyboard on the item that moves", async () => {
   const list = (toCheck: boolean) => (
     <ShoppingList
       suggestions={[]}
+      restock={[]}
       format={format}
       actions={done}
       items={[item({ name: "Leek" }), item({ ...salt, toCheck })]}
@@ -299,6 +307,7 @@ it("leaves the keyboard alone once someone went elsewhere", async () => {
   const list = (items: ShoppingItem[]) => (
     <ShoppingList
       suggestions={[]}
+      restock={[]}
       format={format}
       actions={done}
       items={items}
@@ -318,6 +327,7 @@ const show = (items: ShoppingItem[], done = actions()) => {
   const list = (items: ShoppingItem[]) => (
     <ShoppingList
       suggestions={[]}
+      restock={[]}
       format={format}
       actions={done}
       items={items}
@@ -452,6 +462,7 @@ it("does not take the keyboard back from someone who moved on", async () => {
   render(
     <ShoppingList
       suggestions={[]}
+      restock={[]}
       format={format}
       actions={done}
       items={[item({ name: "Salt", staple: true, toCheck: true })]}
@@ -480,6 +491,7 @@ it("asks what is at home, one item at a time", async () => {
   const list = (...items: ShoppingItem[]) => (
     <ShoppingList
       suggestions={[]}
+      restock={[]}
       format={format}
       actions={done}
       items={[item({ name: "Known" }), ...items]}
@@ -526,6 +538,7 @@ it("lets someone buy what they said they had", async () => {
   render(
     <ShoppingList
       suggestions={[]}
+      restock={[]}
       format={format}
       actions={done}
       items={[
@@ -541,4 +554,30 @@ it("lets someone buy what they said they had", async () => {
     )
     expect(done.undoAnswer).toHaveBeenLastCalledWith(name)
   }
+})
+
+it("suggests what is running out, to add or not", async () => {
+  const user = userEvent.setup()
+  const calls = actions()
+  render(
+    <ShoppingList
+      suggestions={[]}
+      restock={["Coffee", "Rice"]}
+      format={format}
+      actions={calls}
+      items={[]}
+    />
+  )
+  const low = within(screen.getByRole("region", { name: "Running out" }))
+  await user.click(low.getByRole("button", { name: "Add: Coffee" }))
+  expect(calls.answerRestock).toHaveBeenLastCalledWith({
+    name: "Coffee",
+    buy: true,
+  })
+  expect(screen.getByRole("status").textContent).toContain("Coffee")
+  await user.click(low.getByRole("button", { name: "Ignore: Rice" }))
+  expect(calls.answerRestock).toHaveBeenLastCalledWith({
+    name: "Rice",
+    buy: false,
+  })
 })

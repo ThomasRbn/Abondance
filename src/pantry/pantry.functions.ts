@@ -3,7 +3,12 @@ import { z } from "zod"
 import { requireCurrentSession } from "@/auth/session.server"
 import { getDb } from "@/db/index.server"
 import { getLocale } from "@/paraglide/runtime"
-import { changeSchema, entrySchema, putAwaySchema } from "./pantry.schema"
+import {
+  changeSchema,
+  entrySchema,
+  putAwaySchema,
+  restockSchema,
+} from "./pantry.schema"
 import {
   addStock,
   changeStock,
@@ -12,15 +17,17 @@ import {
   undoMovement,
 } from "./pantry.server"
 import { countPurchases, listPurchases, putAway } from "./purchases.server"
+import { listRestock, setRestock } from "./restock.server"
 
 export const getPantry = createServerFn({ method: "GET" }).handler(async () => {
   await requireCurrentSession()
-  const [items, names, toPutAway] = await Promise.all([
+  const [items, names, toPutAway, restock] = await Promise.all([
     listStock(getDb(), getLocale()),
     knownNames(getDb(), getLocale()),
     countPurchases(getDb()),
+    listRestock(getDb(), getLocale()),
   ])
-  return { items, names, toPutAway }
+  return { items, names, toPutAway, restock }
 })
 
 export const getPurchases = createServerFn({ method: "GET" }).handler(
@@ -49,6 +56,14 @@ export const changeStockFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await requireCurrentSession()
     return changeStock(getDb(), data)
+  })
+
+export const setRestockFn = createServerFn({ method: "POST" })
+  .validator(restockSchema)
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    await setRestock(getDb(), data)
+    return { ok: true }
   })
 
 export const undoMovementFn = createServerFn({ method: "POST" })

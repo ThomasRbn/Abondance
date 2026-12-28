@@ -3,7 +3,10 @@ import { z } from "zod"
 import { getCurrentUser, requireCurrentSession } from "@/auth/session.server"
 import { getDb } from "@/db/index.server"
 import { setStaple } from "@/ingredients/ingredients.server"
+import { ingredientKey } from "@/ingredients/key"
 import { type Day, daySchema } from "@/meals/week"
+import { restockAnswerSchema } from "@/pantry/pantry.schema"
+import { answerRestock, readRestock } from "@/pantry/restock.server"
 import { getLocale } from "@/paraglide/runtime"
 import type { ShoppingItem } from "./list"
 import {
@@ -30,6 +33,8 @@ export type ShoppingData = {
   items: ShoppingItem[]
   /** Names often added by hand. */
   suggestions: string[]
+  /** Names of what is running out at home. */
+  restock: string[]
   /** When it was read, on the server: the later of two lists is right. */
   readAt: number
 }
@@ -38,7 +43,18 @@ async function readShopping(day: Day): Promise<ShoppingData> {
   const readAt = Date.now()
   const items = await readShoppingList(getDb(), day, getLocale())
   const suggestions = await readSuggestions(getDb(), items)
-  return { day, items, suggestions, readAt }
+  const restock = await readRestock(getDb(), items)
+  const isRestock = new Set(restock.map(ingredientKey))
+  return {
+    day,
+    items,
+    // Suggested once is enough.
+    suggestions: suggestions.filter(
+      (name) => !isRestock.has(ingredientKey(name))
+    ),
+    restock,
+    readAt,
+  }
 }
 
 export const getShoppingList = createServerFn({ method: "GET" })
@@ -62,6 +78,14 @@ export const addExtraFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await requireCurrentSession()
     await addExtra(getDb(), data)
+    return { ok: true }
+  })
+
+export const answerRestockFn = createServerFn({ method: "POST" })
+  .validator(restockAnswerSchema)
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    await answerRestock(getDb(), data)
     return { ok: true }
   })
 

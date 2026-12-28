@@ -19,6 +19,7 @@ import {
 } from "@/shopping/saved-list"
 import {
   addExtraFn,
+  answerRestockFn,
   answerStockFn,
   editItemFn,
   finishShoppingFn,
@@ -42,7 +43,7 @@ function ShoppingPage() {
   const { list, checks, isOffline } = useSavedList()
   useEffect(() => saveList(loaded), [loaded])
   // The page itself may come from the device, with an older list.
-  const { day, suggestions, ...latest } =
+  const { day, suggestions, restock, ...latest } =
     list && list.readAt > loaded.readAt ? list : loaded
   const items = useMemo(
     () => withChecks(latest.items, checks),
@@ -59,6 +60,7 @@ function ShoppingPage() {
   const setToBuy = useServerFn(setToBuyFn)
   const setStaple = useServerFn(setStapleFn)
   const addExtra = useServerFn(addExtraFn)
+  const answerRestock = useServerFn(answerRestockFn)
   const removeExtra = useServerFn(removeExtraFn)
   const edit = useServerFn(editItemFn)
   const answer = useServerFn(answerStockFn)
@@ -85,6 +87,7 @@ function ShoppingPage() {
         <ShoppingList
           items={items}
           suggestions={suggestions}
+          restock={restock}
           format={format}
           actions={{
             setToBuy: (ingredientId, toBuy) =>
@@ -92,6 +95,7 @@ function ShoppingPage() {
             setStaple: (ingredientId, staple) =>
               setStaple({ data: { ingredientId, staple } }),
             addExtra: (data) => addExtra({ data }),
+            answerRestock: (data) => answerRestock({ data }),
             removeExtra: (id) => removeExtra({ data: { id } }),
             edit: (data) => edit({ data }),
             answer: async (data) => {

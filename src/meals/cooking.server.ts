@@ -17,7 +17,13 @@ import {
   convert,
   type Equivalences,
 } from "@/ingredients/quantities"
-import { changeStock, giveBack, takeOut } from "@/pantry/pantry.server"
+import {
+  changeStock,
+  doubt,
+  giveBack,
+  isInDoubt,
+  takeOut,
+} from "@/pantry/pantry.server"
 import { scaleAmount } from "@/recipes/scale"
 import { lockList, sameItem } from "@/shopping/shopping.server"
 import type { CookMeal, CookResult, UncookResult } from "./meals.schema"
@@ -133,19 +139,26 @@ export function cookMeal(
 /** Leaves everything as it was. */
 class StockChanged extends Error {}
 
-/** What is at home of an ingredient, oldest first. */
+/**
+ * What is at home of an ingredient, oldest first. Nothing is taken from what is
+ * in doubt until someone has looked.
+ */
 async function packagesOf(tx: Transaction, name: string) {
   const names = await sameItem(tx, ingredientKey(name))
-  return tx
+  const packages = await tx
     .select({
       id: stockItem.id,
       quantity: stockItem.quantity,
       unit: stockItem.unit,
       level: stockItem.level,
+      location: stockItem.location,
+      isUncertain: stockItem.isUncertain,
+      updatedAt: stockItem.updatedAt,
     })
     .from(stockItem)
     .where(and(eq(stockItem.isFinished, false), inArray(stockItem.key, names)))
     .orderBy(asc(stockItem.createdAt), asc(stockItem.id))
+  return packages.filter((item) => !isInDoubt(item))
 }
 
 /** Takes an amount from what is measured, down to nothing at worst. */
@@ -169,15 +182,30 @@ async function take(tx: Transaction, mealId: string, use: CookedUse) {
     // A trace left by floating point is nothing more to take.
     rest = Math.round((rest - available * part) * 1000) / 1000
   }
-  if (rest > 0) await open(tx, mealId, use.name)
+  if (rest > 0) await open(tx, mealId, use.name, true)
 }
 
-/** A full package that was used is opened. */
-async function open(tx: Transaction, mealId: string, name: string) {
-  const full = (await packagesOf(tx, name)).find(
-    ({ level }) => level === "full"
-  )
-  if (!full) return
+/**
+ * A full package that was used is opened. Without one, nobody knows whether
+ * some is left of what was almost empty.
+ */
+async function open(
+  tx: Transaction,
+  mealId: string,
+  name: string,
+  /** What is measured was not enough, or could not be compared. */
+  ranShort = false
+) {
+  const packages = await packagesOf(tx, name)
+  const full = packages.find(({ level }) => level === "full")
+  if (!full) {
+    // Opened already says that nobody knows how much is left.
+    if (packages.some(({ level }) => level === "opened")) return
+    for (const { id, level } of packages) {
+      if (level || ranShort) await doubt(tx, id, mealId)
+    }
+    return
+  }
   const change = { type: "use", level: "opened" } as const
   await changeStock(tx, { id: full.id, change }, "cooking", mealId)
 }

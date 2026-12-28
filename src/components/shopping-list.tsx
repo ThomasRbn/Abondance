@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router"
 import { useEffect, useId, useRef, useState } from "react"
 import { AddExtra } from "@/components/add-extra"
 import { FinishShopping } from "@/components/finish-shopping"
+import { RestockSuggestions } from "@/components/restock"
 import {
   BuyAfterAll,
   homeLabel,
@@ -12,6 +13,7 @@ import { StockCards } from "@/components/stock-cards"
 import { Button } from "@/components/ui/button"
 import { aisleLabel } from "@/ingredients/format"
 import type { Formatter } from "@/lib/regional"
+import type { RestockAnswer } from "@/pantry/pantry.schema"
 import { m } from "@/paraglide/messages"
 import {
   byAisle,
@@ -29,6 +31,8 @@ export type ShoppingActions = {
   setToBuy: (ingredientId: string, toBuy: boolean) => Promise<unknown>
   setStaple: (ingredientId: string, staple: boolean) => Promise<unknown>
   addExtra: (extra: ExtraInput) => Promise<unknown>
+  /** Whether to buy what is running out. */
+  answerRestock: (answer: RestockAnswer) => Promise<unknown>
   removeExtra: (id: string) => Promise<unknown>
   edit: (edit: EditInput) => Promise<unknown>
   /** What is at home. */
@@ -49,12 +53,15 @@ type Place = Pick<ShoppingItem, "key" | "toCheck">
 export function ShoppingList({
   items,
   suggestions,
+  restock,
   format,
   actions,
 }: {
   items: ShoppingItem[]
   /** Names often added by hand. */
   suggestions: string[]
+  /** Names of what is running out at home. */
+  restock: string[]
   format: Formatter
   actions: ShoppingActions
 }) {
@@ -174,6 +181,19 @@ export function ShoppingList({
           </div>
         )}
       </div>
+      <RestockSuggestions
+        names={restock}
+        busy={busy}
+        onAnswer={(name, buy) =>
+          void run(() => actions.answerRestock({ name, buy }), {
+            notice: {
+              text: buy
+                ? m.shopping_added({ name })
+                : m.restock_ignored({ name }),
+            },
+          })
+        }
+      />
       <StockCards
         items={wanted.filter(
           (item) => item.askedFor !== null && !item.isChecked

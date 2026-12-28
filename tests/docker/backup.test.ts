@@ -747,6 +747,12 @@ describe.skipIf(!imagesBuilt)("backup and restore", () => {
         ok(await stack.compose(["kill", "backup"]))
         const result = await restoring
         expect(result.stdout, "killed too late").not.toMatch(/Switching/)
+        // Docker may still call it running for a moment: it would not start it.
+        await waitFor(async () =>
+          expect(await stack.inspect("backup", "{{.State.Running}}")).toBe(
+            "false"
+          )
+        )
         await stack.up("backup")
 
         const after = await liveState()

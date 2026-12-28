@@ -22,14 +22,17 @@ export type ReadReportResult =
   | { ok: true; lines: ReportLine[] }
   | { ok: false; error: "NOT_A_REPORT" | "OTHER_LIST" }
 
-/** Too long is shortened, and nothing said is null. */
+/**
+ * Too long is shortened, and nothing said is null. So is "…": the example of
+ * the instructions, copied as it is, must not count as a product.
+ */
 const text = (max: number) =>
   z
     .string()
     .nullish()
     .transform((value) => {
       const line = value?.replace(/[\s\p{Cc}]+/gu, " ").trim() ?? ""
-      return line.slice(0, max).trim() || null
+      return /^(…|\.{3})$/.test(line) ? null : line.slice(0, max).trim() || null
     })
 
 /** Models also write "1,99 €". */

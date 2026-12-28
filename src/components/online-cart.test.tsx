@@ -108,6 +108,12 @@ it("reads a report, has it completed, then saves it", async () => {
   expect(within(oil).getByText("Enter the product and its count.")).toBeTruthy()
 
   await user.type(within(oil).getByLabelText("Product"), "Olive oil")
+  for (const count of ["0", "2,5"]) {
+    await user.clear(within(oil).getByLabelText("Count"))
+    await user.type(within(oil).getByLabelText("Count"), count)
+    expect(within(oil).getByText(/^The count must be a whole/)).toBeTruthy()
+  }
+  await user.clear(within(oil).getByLabelText("Count"))
   await user.type(within(oil).getByLabelText("Count"), "1")
   expect(screen.getByText(/^Total: at least €3.00/)).toBeTruthy()
   await user.type(within(oil).getByLabelText("Unit price"), "4,25")

@@ -530,6 +530,7 @@
   "cart_problem_repeated": "Mentioned several times: check what is in the cart.",
   "cart_problem_unreadable": "Unreadable answer: check what is in the cart.",
   "cart_error_product": "Enter the product and its count.",
+  "cart_error_count": "The count must be a whole number from 1 to {max}.",
   "cart_error_price": "This price is not valid.",
   "cart_total": "Total: {amount}",
   "cart_total_partial": "Total: at least {amount}, some prices are missing.",

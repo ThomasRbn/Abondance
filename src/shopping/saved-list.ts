@@ -142,7 +142,8 @@ export function saveList(list: ShoppingData) {
 /** Checks an item off, or not. It is sent with the next sync. */
 export function saveCheck(item: ShoppingItem, isChecked: boolean) {
   const check = {
-    id: crypto.randomUUID(),
+    // Not randomUUID: browsers only have it over HTTPS.
+    id: `${Date.now()}-${Math.random()}`,
     name: item.name,
     checkedFor: isChecked ? amountKey(item) : null,
   }

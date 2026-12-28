@@ -111,6 +111,20 @@ it("keeps the checks of someone whose session ended", async () => {
   expect(hasChecks()).toBe(true)
 })
 
+it("checks off over plain HTTP, where randomUUID is missing", async () => {
+  vi.stubGlobal("crypto", { randomUUID: undefined })
+  try {
+    const { saveCheck, saved } = await open()
+    saveCheck(item("Leek"), true)
+    const first = saved().checks.Leek?.id
+    saveCheck(item("Leek"), true)
+    expect(first).toBeTruthy()
+    expect(saved().checks.Leek?.id).not.toBe(first)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it("never goes back to an older list", async () => {
   const { saveList, saved } = await open()
   saveList(list(2, item("Leek")))

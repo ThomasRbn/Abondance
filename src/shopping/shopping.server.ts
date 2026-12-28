@@ -1,4 +1,15 @@
-import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm"
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm"
 import type { Database, Transaction } from "@/db/client"
 import {
   cartRun,
@@ -11,24 +22,28 @@ import {
   recipeIngredient,
   shoppingEdit,
   stapleToBuy,
+  stockItem,
 } from "@/db/schema"
 import { ingredientKey } from "@/ingredients/key"
 import type { Day } from "@/meals/week"
 import {
   type Edit,
+  isCovered,
   leftovers,
   type Need,
   type ShoppingItem,
+  type Stock,
   shoppingList,
 } from "./list"
 import type { CheckInput, EditInput, ExtraInput } from "./shopping.schema"
 
-/** Meals to shop for: without a date, or from a day on. */
+/** Meals still to eat: without a date, or from a day on. */
 const isAhead = (from: Day) =>
-  and(
-    isNull(plannedMeal.shoppedAt),
-    or(isNull(plannedMeal.date), gte(plannedMeal.date, from))
-  )
+  or(isNull(plannedMeal.date), gte(plannedMeal.date, from))
+
+/** Those to shop for. */
+const isToShop = (from: Day) =>
+  and(isNull(plannedMeal.shoppedAt), isAhead(from))
 
 /** One change at a time, so that nothing slips in while shopping is done. */
 export const lockList = (tx: Transaction) =>
@@ -36,8 +51,8 @@ export const lockList = (tx: Transaction) =>
 
 /**
  * What to buy for the meals without a date and those from a day on, and what
- * was added by hand. What the meals need is never stored, but the staples to
- * buy: the list can never disagree with the plan.
+ * was added by hand. What the meals need, and take from the pantry, is never
+ * stored, but the staples to buy: the list can never disagree with the plan.
  */
 export async function readShoppingList(
   db: Database | Transaction,
@@ -61,6 +76,7 @@ export async function readShoppingList(
       recipeId: recipe.id,
       title: recipe.title,
       recipeServings: recipe.servings,
+      isShopped: sql<boolean>`${plannedMeal.shoppedAt} is not null`,
     })
     .from(plannedMeal)
     .innerJoin(recipe, eq(recipe.id, plannedMeal.recipeId))
@@ -83,21 +99,43 @@ export async function readShoppingList(
     )
   const needs = rows.map((row): Need => {
     const { written, known, quantity, unit, ...rest } = row
-    const { mealId, recipeId, title, servings, recipeServings, ...about } = rest
+    const {
+      mealId,
+      recipeId,
+      title,
+      servings,
+      recipeServings,
+      isShopped,
+      ...about
+    } = rest
     return {
       ...about,
       quantity,
       unit,
       key: row.ingredientId ?? ingredientKey(written),
       name: known ?? written,
-      from: { mealId, recipeId, title, servings, recipeServings },
+      from: { mealId, recipeId, title, servings, recipeServings, isShopped },
     }
   })
   return shoppingList(
     [...needs, ...(await readExtras(db))],
     language,
-    await readEdits(db)
+    await readEdits(db),
+    await readMeasured(db)
   )
+}
+
+/** What is measured at home. A level such as "opened" says too little. */
+async function readMeasured(db: Database | Transaction): Promise<Stock[]> {
+  return db
+    .select({
+      key: sql<string>`coalesce(${ingredientName.ingredientId}::text, ${stockItem.key})`,
+      quantity: stockItem.quantity,
+      unit: stockItem.unit,
+    })
+    .from(stockItem)
+    .leftJoin(ingredientName, eq(ingredientName.key, stockItem.key))
+    .where(and(eq(stockItem.isFinished, false), isNotNull(stockItem.quantity)))
 }
 
 /** The last one wins when two ingredients were merged. */
@@ -220,7 +258,9 @@ export async function saveChecks(
   await db.transaction(async (tx) => {
     await lockList(tx)
     const listed = new Set(
-      (await readShoppingList(tx, from, language)).map(({ key }) => key)
+      (await readShoppingList(tx, from, language))
+        .filter((item) => !isCovered(item))
+        .map(({ key }) => key)
     )
     for (const { name, checkedFor } of checks) {
       const key = ingredientKey(name)
@@ -287,7 +327,7 @@ export async function finishShopping(
     const meals = await tx
       .select({ id: plannedMeal.id })
       .from(plannedMeal)
-      .where(isAhead(from))
+      .where(isToShop(from))
       .for("update")
     const items = await readShoppingList(tx, from, language)
     const seen = new Set(meals.map(({ id }) => id))
@@ -350,9 +390,12 @@ export async function readSuggestions(
       desc(extraHabit.lastAddedAt),
       asc(extraHabit.key)
     )
-  // A staple still to check is not bought yet: it can be suggested.
+  // What is not to buy yet can be suggested: a staple still to check, or what
+  // is at home.
   const listed = new Set(
-    items.filter(({ toCheck }) => !toCheck).map(({ key }) => key)
+    items
+      .filter((item) => !item.toCheck && !isCovered(item))
+      .map(({ key }) => key)
   )
   const names: string[] = []
   for (const { key, name, ingredientId } of rows) {
@@ -386,7 +429,7 @@ export async function setToBuy(
       .from(plannedMeal)
       .where(
         and(
-          isAhead(from),
+          isToShop(from),
           inArray(
             plannedMeal.recipeId,
             tx

@@ -159,6 +159,10 @@ A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Co
 **To buy = planned meal needs − available stock − items already ordered**
 
 - The calculation covers all planned meals together: the same stock is never used twice.
+- Stock is reserved in the calculation itself, never stored: removing a meal frees its share. A meal already shopped for keeps its share, which was counted on.
+- Only a measured stock that converts to the need is deducted. "Full" or "opened" says too little to buy less.
+- An item that the pantry covers leaves the list, and shows under "Already at home".
+- What was added by hand is bought whatever is at home.
 - Cooked or removed meals no longer count.
 - Meals count from today on, and those without a date always do. Past ones no longer do, cooked or not.
 - The list is calculated each time it is opened, from the plan, the recipes and the catalog. It shows which recipes need each item, and how much.

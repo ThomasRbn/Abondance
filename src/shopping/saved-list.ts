@@ -33,6 +33,8 @@ const listSchema = z.object({
       calculated: needed.nullable(),
       isRemoved: z.boolean(),
       isChecked: z.boolean(),
+      // Absent from what an older version saved.
+      fromStock: z.array(amount).default([]),
       uses: z.array(
         amount.extend({
           mealId: z.string(),

@@ -8,9 +8,11 @@ import {
   recipe,
   recipeIngredient,
   shoppingEdit,
+  stockItem,
 } from "@/db/schema"
 import { mergeIngredients, setStaple } from "@/ingredients/ingredients.server"
 import { addMeal, readWeek, removeMeal, updateMeal } from "@/meals/meals.server"
+import { addStock, changeStock } from "@/pantry/pantry.server"
 import type { RecipeInput } from "@/recipes/recipes.schema"
 import { createRecipe, updateRecipe } from "@/recipes/recipes.server"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
@@ -68,6 +70,7 @@ describe.skipIf(!testDatabaseUrl)("readShoppingList", () => {
     await db.delete(extraItem)
     await db.delete(extraHabit)
     await db.delete(shoppingEdit)
+    await db.delete(stockItem)
     soup = await createRecipe(
       db,
       input("Soupe", [{ name: "Oignons", quantity: 2, unit: null }])
@@ -206,6 +209,69 @@ describe.skipIf(!testDatabaseUrl)("readShoppingList", () => {
     expect(await items()).toMatchObject([
       { amounts: [], extras: [{ name: "Sacs poubelle" }] },
     ])
+  })
+
+  const putAway = async (
+    name: string,
+    quantity: number,
+    unit: "g" | null = "g"
+  ) => {
+    const { db } = connection
+    await addStock(db, {
+      name,
+      amount: { tracking: "exact", quantity, unit },
+      location: null,
+    })
+    const [row] = await db
+      .select({ id: stockItem.id })
+      .from(stockItem)
+      .where(eq(stockItem.quantity, quantity))
+    return row?.id ?? ""
+  }
+
+  it("deducts what is measured at home, whatever its name", async () => {
+    const { db } = connection
+    await plan(pie, null, 7)
+    expect(await list()).toContainEqual(["Farine", "700 g", "Tarte"])
+    const id = await putAway("farines", 300)
+    expect(await list()).toContainEqual(["Farine", "400 g", "Tarte"])
+    // Opened, nobody knows how much is left.
+    await changeStock(db, { id, change: { type: "use", level: "opened" } })
+    expect(await list()).toContainEqual(["Farine", "700 g", "Tarte"])
+    const other = await putAway("Farine", 250)
+    await changeStock(db, { id: other, change: { type: "finish" } })
+    expect(await list()).toContainEqual(["Farine", "700 g", "Tarte"])
+  })
+
+  it("never counts the same stock for two meals", async () => {
+    const { db } = connection
+    await putAway("Farine", 300)
+    const first = await plan(pie, "2026-12-17")
+    expect(await list()).toContainEqual(["Farine", "", "Tarte"])
+    await finishShopping(db, today, "fr")
+    const second = await plan(pie, null)
+    // 200 g are for the first one, even once its shopping is done.
+    expect(await list()).toContainEqual(["Farine", "100 g", "Tarte"])
+    await removeMeal(db, first)
+    expect(await list()).toContainEqual(["Farine", "", "Tarte"])
+    await updateMeal(db, { id: second, servings: 4 })
+    expect(await list()).toContainEqual(["Farine", "100 g", "Tarte"])
+  })
+
+  it("leaves what is at home out of what is still to buy", async () => {
+    const { db } = connection
+    await putAway("Farine", 300)
+    await plan(pie, null)
+    // Sent late, by a phone that saw the list before.
+    await saveChecks(
+      db,
+      [{ name: "Farine", checkedFor: '[[[200,"g"]],false]' }],
+      today,
+      "fr"
+    )
+    expect(await db.select().from(shoppingEdit)).toEqual([])
+    await finishShopping(db, today, "fr")
+    expect(await items()).toMatchObject([{ name: "Oignons" }])
   })
 
   it("files an addition like the ingredient that has its name", async () => {

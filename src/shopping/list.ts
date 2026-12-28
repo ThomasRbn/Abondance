@@ -1,6 +1,7 @@
 import { type Aisle, aisles } from "@/ingredients/aisles"
 import { type Amount, addUp, type Equivalences } from "@/ingredients/quantities"
 import { roundUp, scaleAmount } from "@/recipes/scale"
+import { takeFrom } from "./stock"
 
 /** What someone added by hand. */
 export type Extra = Amount & { id: string; name: string; isLeftover: boolean }
@@ -20,7 +21,12 @@ type Use = {
   title: string
   recipeServings: number
   servings: number
+  /** Nothing more is bought for it, but it still needs what is at home. */
+  isShopped: boolean
 }
+
+/** What is measured at home, of an ingredient or of an unknown name. */
+export type Stock = Amount & { key: string }
 
 /** An ingredient of a planned meal, or something added by hand. */
 export type Need = Amount &
@@ -53,25 +59,43 @@ export type ShoppingItem = {
   isChecked: boolean
   /** Whether some is needed without saying how much. */
   vague: boolean
+  /** What the meals take from the pantry, and is not bought. */
+  fromStock: Amount[]
   /** What it is for, in the order of the meals. */
   uses: (Amount & { mealId: string; recipeId: string; title: string })[]
   /** What was added by hand, oldest first. */
   extras: Extra[]
 }
 
+/** What a line needs, before any rounding. */
+const exactly = ({ quantity, unit, from }: Need): Amount => ({
+  quantity:
+    quantity && "mealId" in from
+      ? (quantity * from.servings) / from.recipeServings
+      : quantity,
+  unit,
+})
+
+const isShopped = ({ from }: Need) => "mealId" in from && from.isShopped
+
 /**
  * What to buy for all the meals together, with what was added by hand. Exact
  * needs are added up, then rounded once: rounding each meal first would add up
  * the errors.
+ *
+ * What is at home goes first to the meals already shopped for, which counted on
+ * it. The others share the rest. What was added by hand is always bought.
  */
 export function shoppingList(
   needs: Need[],
   language: string,
-  edits: Edit[] = []
+  edits: Edit[] = [],
+  stock: Stock[] = []
 ): ShoppingItem[] {
   const editOf = new Map(edits.map((edit) => [edit.key, edit]))
   const groups = new Map<string, [Need, ...Need[]]>()
   for (const need of needs) {
+    if (isShopped(need)) continue
     const group = groups.get(need.key)
     if (group) group.push(need)
     else groups.set(need.key, [need])
@@ -79,14 +103,23 @@ export function shoppingList(
   return [...groups]
     .map(([key, group]): ShoppingItem => {
       const [first] = group
+      const free = takeFrom(
+        stock.filter((item) => item.key === key),
+        needs
+          .filter((need) => need.key === key && isShopped(need))
+          .map(exactly),
+        first
+      ).left
+      const { missing, taken } = takeFrom(
+        free,
+        group.filter(({ from }) => "mealId" in from).map(exactly),
+        first
+      )
       const totals = addUp(
-        group.map(({ quantity, unit, from }) => ({
-          quantity:
-            quantity && "mealId" in from
-              ? (quantity * from.servings) / from.recipeServings
-              : quantity,
-          unit,
-        })),
+        [
+          ...missing,
+          ...group.filter(({ from }) => !("mealId" in from)).map(exactly),
+        ],
         first
       )
       const edit = editOf.get(key)
@@ -110,12 +143,18 @@ export function shoppingList(
         aisle: first.aisle,
         staple: first.staple,
         // Out of it for one meal is out of it for all.
-        toCheck: first.staple && !group.some(({ confirmed }) => confirmed),
+        toCheck:
+          first.staple &&
+          !isCovered({ amounts, vague }) &&
+          !group.some(({ confirmed }) => confirmed),
         amounts,
         vague,
         calculated: isCorrected ? calculated : null,
         isRemoved: edit?.isRemoved ?? false,
-        isChecked: edit?.checkedFor === amountKey({ amounts, vague }),
+        isChecked:
+          !isCovered({ amounts, vague }) &&
+          edit?.checkedFor === amountKey({ amounts, vague }),
+        fromStock: taken,
         uses: group.flatMap(({ quantity, unit, from }) => {
           if (!("mealId" in from)) return []
           const { mealId, recipeId, title, recipeServings, servings } = from
@@ -142,9 +181,18 @@ export const amountKey = ({
 }: Pick<ShoppingItem, "amounts" | "vague">): string =>
   JSON.stringify([amounts.map(({ quantity, unit }) => [quantity, unit]), vague])
 
+/** Whether the pantry has all that the meals need. */
+export const isCovered = ({
+  amounts,
+  vague,
+}: Pick<ShoppingItem, "amounts" | "vague">) => amounts.length === 0 && !vague
+
 /** What is not in the basket yet. Without an answer, a staple is not bought. */
 export const toBuy = (items: ShoppingItem[]) =>
-  items.filter((item) => !item.isChecked && !item.isRemoved && !item.toCheck)
+  items.filter(
+    (item) =>
+      !item.isChecked && !item.isRemoved && !item.toCheck && !isCovered(item)
+  )
 
 /** What is left to buy once shopping is done. */
 export const leftovers = (

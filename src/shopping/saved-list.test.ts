@@ -30,6 +30,7 @@ const item = (name: string, quantity = 1): ShoppingItem => ({
   calculated: null,
   isRemoved: false,
   isChecked: false,
+  fromStock: [],
   vague: false,
   uses: [{ mealId: "m", recipeId: "r", title: "Pie", quantity, unit: "kg" }],
   extras: [],

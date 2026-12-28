@@ -1,12 +1,22 @@
+import { Link } from "@tanstack/react-router"
 import { useEffect, useId, useRef, useState } from "react"
 import { AddExtra } from "@/components/add-extra"
 import { FinishShopping } from "@/components/finish-shopping"
-import { ShoppingItemRow, totalLabel } from "@/components/shopping-item"
+import {
+  homeLabel,
+  ShoppingItemRow,
+  totalLabel,
+} from "@/components/shopping-item"
 import { Button } from "@/components/ui/button"
 import { aisleLabel } from "@/ingredients/format"
 import type { Formatter } from "@/lib/regional"
 import { m } from "@/paraglide/messages"
-import { byAisle, leftovers, type ShoppingItem } from "@/shopping/list"
+import {
+  byAisle,
+  isCovered,
+  leftovers,
+  type ShoppingItem,
+} from "@/shopping/list"
 import type { EditInput, ExtraInput } from "@/shopping/shopping.schema"
 
 export type ShoppingActions = {
@@ -48,6 +58,8 @@ export function ShoppingList({
   const listed = items.filter((item) => !item.isRemoved)
   const removed = items.filter((item) => item.isRemoved)
   const toCheck = listed.filter((item) => item.toCheck)
+  const covered = listed.filter(isCovered)
+  const wanted = listed.filter((item) => !item.toCheck && !isCovered(item))
 
   // The item moves, with its button: the keyboard's place follows it.
   const [place, setPlace] = useState<Place | null>(null)
@@ -185,7 +197,7 @@ export function ShoppingList({
           </ul>
         </section>
       )}
-      {byAisle(listed.filter((item) => !item.toCheck)).map((group) => (
+      {byAisle(wanted).map((group) => (
         <AisleSection
           key={group.aisle ?? ""}
           name={group.aisle ? aisleLabel(group.aisle) : m.ingredients_unfiled()}
@@ -250,6 +262,34 @@ export function ShoppingList({
           ))}
         </AisleSection>
       ))}
+      {covered.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <AisleSection name={m.shopping_at_home()}>
+            {covered.map((item) => (
+              <li
+                key={item.key}
+                className="flex min-h-12 items-center gap-3 text-[15px] text-muted-foreground"
+              >
+                <span className="min-w-0 flex-1 wrap-anywhere">
+                  {item.name}
+                </span>
+                <span className="shrink-0">
+                  {homeLabel(item.fromStock, format)}
+                </span>
+              </li>
+            ))}
+          </AisleSection>
+          <p className="px-1 pt-1 text-sm text-muted-foreground">
+            {m.shopping_at_home_hint()}
+          </p>
+          <Link
+            to="/pantry"
+            className="flex min-h-11 w-fit items-center rounded-lg px-1 text-sm font-medium text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+          >
+            {m.shopping_at_home_open()}
+          </Link>
+        </div>
+      )}
       {removed.length > 0 && (
         <AisleSection name={m.shopping_removed_title()}>
           {removed.map((item) => (

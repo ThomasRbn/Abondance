@@ -17,6 +17,7 @@ export const movementReasons = [
   "correction",
   "card",
   "cooking",
+  "shopping",
 ] as const
 
 export type MovementReason = (typeof movementReasons)[number]

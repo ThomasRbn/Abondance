@@ -43,6 +43,33 @@ export const changeSchema = z.object({
 
 export type ChangeInput = z.infer<typeof changeSchema>
 
+/** What became of what was bought. */
+export const putAwaySchema = z
+  .array(
+    z.discriminatedUnion("outcome", [
+      z.object({ id: z.uuid(), outcome: z.literal("keep"), amount, location }),
+      /** Not received: to buy again. */
+      z.object({ id: z.uuid(), outcome: z.literal("missing") }),
+      /** Nobody wants it in the pantry. */
+      z.object({ id: z.uuid(), outcome: z.literal("ignore") }),
+    ])
+  )
+  .min(1)
+  .max(5000)
+
+export type PutAwayInput = z.infer<typeof putAwaySchema>
+
+/** Bought, and still to put away. */
+export type Purchase = {
+  id: string
+  name: string
+  /** What the online cart had for it. */
+  product: string | null
+  amount: StockAmount
+  /** Where it usually goes. */
+  location: z.infer<typeof location>
+}
+
 export type StockItem = {
   id: string
   name: string

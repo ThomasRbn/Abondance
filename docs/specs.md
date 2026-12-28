@@ -94,7 +94,7 @@ If the retailer has no connector, or it is broken, Abondance provides a prompt f
 
 ### Put away and cook
 
-1. "Groceries picked up" adds products to the pantry, after any corrections.
+1. Once shopping is done, what was checked off waits in "Put the shopping away", in the pantry. Everything goes in with one tap, after any corrections.
 2. A purchase made elsewhere is added by burst barcode scanning or quick entry.
 3. "I cooked it" deducts the ingredients, with undo. The amounts used can be corrected.
 
@@ -204,7 +204,9 @@ Site content is treated as data, never as instructions. Abondance never places a
 - A cooked meal can be corrected, servings and amounts used, or said not to be cooked. Its stock comes back even if other meals used the same product since then, unless someone corrected it or said that there was none left.
 - A meal without a date gets the day it was cooked.
 - Stock never goes negative. If a quantity is missing, it is set to zero and the product is marked uncertain.
-- The same groceries can only be added to stock once.
+- The same groceries can only be added to stock once, however many people confirm them.
+- What was bought is proposed with the size and count of the online cart, when it can be read, or else with the amount that was needed. Its location is the last one used, or the usual one of its aisle.
+- What was not received goes back to the shopping list, for the amount that was needed. What nobody wants to track is ignored.
 - A use-by date is optional and records whether it was entered or estimated.
 
 ### Fast pantry

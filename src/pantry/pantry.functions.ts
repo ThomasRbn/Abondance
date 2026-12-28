@@ -3,7 +3,7 @@ import { z } from "zod"
 import { requireCurrentSession } from "@/auth/session.server"
 import { getDb } from "@/db/index.server"
 import { getLocale } from "@/paraglide/runtime"
-import { changeSchema, entrySchema } from "./pantry.schema"
+import { changeSchema, entrySchema, putAwaySchema } from "./pantry.schema"
 import {
   addStock,
   changeStock,
@@ -11,15 +11,31 @@ import {
   listStock,
   undoMovement,
 } from "./pantry.server"
+import { countPurchases, listPurchases, putAway } from "./purchases.server"
 
 export const getPantry = createServerFn({ method: "GET" }).handler(async () => {
   await requireCurrentSession()
-  const [items, names] = await Promise.all([
+  const [items, names, toPutAway] = await Promise.all([
     listStock(getDb(), getLocale()),
     knownNames(getDb(), getLocale()),
+    countPurchases(getDb()),
   ])
-  return { items, names }
+  return { items, names, toPutAway }
 })
+
+export const getPurchases = createServerFn({ method: "GET" }).handler(
+  async () => {
+    await requireCurrentSession()
+    return listPurchases(getDb())
+  }
+)
+
+export const putAwayFn = createServerFn({ method: "POST" })
+  .validator(putAwaySchema)
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    return putAway(getDb(), data)
+  })
 
 export const addStockFn = createServerFn({ method: "POST" })
   .validator(entrySchema)

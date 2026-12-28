@@ -550,6 +550,34 @@ export const cartLine = pgTable(
   ]
 )
 
+/** What was bought, until someone puts it away. */
+export const purchase = pgTable(
+  "purchase",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** That of the list. */
+    name: text().notNull(),
+    /** What the online cart had for it. */
+    product: text(),
+    /** What was needed, to buy it again if it never came. */
+    amounts: jsonb().$type<Amount[]>().notNull(),
+    vague: boolean().notNull(),
+    /** What was bought, as far as anyone knows. */
+    quantity: numeric({ precision: 9, scale: 3, mode: "number" }),
+    unit: text({ enum: units }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** When it was put away, or not received. It then no longer counts. */
+    settledAt: timestamp({ withTimezone: true }),
+  },
+  (table) => [
+    index("purchase_to_settle")
+      .on(table.createdAt)
+      .where(sql`${table.settledAt} is null`),
+    check("purchase_name_not_blank", sql`btrim(${table.name}) <> ''`),
+    check("purchase_quantity_positive", sql`${table.quantity} > 0`),
+  ]
+)
+
 /** How often each name was added by hand, to suggest it again. */
 export const extraHabit = pgTable("extra_habit", {
   key: text().primaryKey(),

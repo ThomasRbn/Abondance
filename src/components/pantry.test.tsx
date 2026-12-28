@@ -7,6 +7,12 @@ import type { StockItem } from "@/pantry/pantry.schema"
 import { overwriteGetLocale } from "@/paraglide/runtime"
 import { Pantry } from "./pantry"
 
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+    <a href={to}>{children}</a>
+  ),
+}))
+
 const item = (name: string, change: Partial<StockItem> = {}): StockItem => ({
   id: name,
   name,
@@ -21,11 +27,13 @@ const actions = {
   undo: vi.fn(),
   refresh: vi.fn(),
 }
+let waiting = 0
 const show = (...items: StockItem[]) =>
   render(
     <Pantry
       items={items}
       names={["Rice"]}
+      toPutAway={waiting}
       format={createFormatter("en", { region: "FR", currency: "EUR" })}
       actions={actions}
     />
@@ -34,6 +42,7 @@ const button = (name: string) => screen.getByRole("button", { name })
 const adding = () => within(screen.getByRole("form", { name: "Add a product" }))
 
 beforeEach(() => {
+  waiting = 0
   overwriteGetLocale(() => "en")
   actions.add.mockReset().mockResolvedValue(1)
   actions.change.mockReset().mockResolvedValue(2)
@@ -53,6 +62,16 @@ it("groups what is at home by location, with what is left", () => {
     within(screen.getByRole("region", { name: "Fridge" })).getByText("Full")
   ).toBeTruthy()
   expect(screen.queryByRole("region", { name: "Freezer" })).toBeNull()
+})
+
+it("leads to what was bought and waits", () => {
+  waiting = 3
+  show()
+  expect(
+    screen
+      .getByRole("link", { name: "3 purchases to put away" })
+      .getAttribute("href")
+  ).toBe("/pantry/put-away")
 })
 
 it("adds a product by its name alone, ready for the next one", async () => {

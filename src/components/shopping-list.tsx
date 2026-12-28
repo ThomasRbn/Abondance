@@ -361,7 +361,11 @@ export function ShoppingList({
           left={left}
           onFinish={() =>
             run(() => actions.finish(), {
-              notice: { text: m.shopping_finished() },
+              notice: {
+                text: listed.some((item) => item.isChecked)
+                  ? m.shopping_finished_put_away()
+                  : m.shopping_finished(),
+              },
             })
           }
         />

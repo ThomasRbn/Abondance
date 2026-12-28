@@ -20,6 +20,7 @@ import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as AuthedIngredientsIndexRouteImport } from './routes/_authed/ingredients/index'
 import { Route as AuthedIngredientsIngredientIdRouteImport } from './routes/_authed/ingredients/$ingredientId'
 import { Route as AuthedIngredientsNewRouteImport } from './routes/_authed/ingredients/new'
+import { Route as AuthedPantryPutAwayRouteImport } from './routes/_authed/pantry_.put-away'
 import { Route as AuthedRecipesImportRouteImport } from './routes/_authed/recipes/import'
 import { Route as AuthedRecipesLinkRouteImport } from './routes/_authed/recipes/link'
 import { Route as AuthedRecipesNewRouteImport } from './routes/_authed/recipes/new'
@@ -90,6 +91,11 @@ const AuthedIngredientsIngredientIdRoute =
 const AuthedIngredientsNewRoute = AuthedIngredientsNewRouteImport.update({
   id: '/ingredients/new',
   path: '/ingredients/new',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedPantryPutAwayRoute = AuthedPantryPutAwayRouteImport.update({
+  id: '/pantry_/put-away',
+  path: '/pantry/put-away',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedRecipesImportRoute = AuthedRecipesImportRouteImport.update({
@@ -186,6 +192,7 @@ export interface FileRoutesByFullPath {
   '/api/health': typeof ApiHealthRoute
   '/ingredients/$ingredientId': typeof AuthedIngredientsIngredientIdRoute
   '/ingredients/new': typeof AuthedIngredientsNewRoute
+  '/pantry/put-away': typeof AuthedPantryPutAwayRoute
   '/recipes/import': typeof AuthedRecipesImportRoute
   '/recipes/link': typeof AuthedRecipesLinkRoute
   '/recipes/new': typeof AuthedRecipesNewRoute
@@ -214,6 +221,7 @@ export interface FileRoutesByTo {
   '/': typeof AuthedIndexRoute
   '/ingredients/$ingredientId': typeof AuthedIngredientsIngredientIdRoute
   '/ingredients/new': typeof AuthedIngredientsNewRoute
+  '/pantry/put-away': typeof AuthedPantryPutAwayRoute
   '/recipes/import': typeof AuthedRecipesImportRoute
   '/recipes/link': typeof AuthedRecipesLinkRoute
   '/recipes/new': typeof AuthedRecipesNewRoute
@@ -244,6 +252,7 @@ export interface FileRoutesById {
   '/_authed/': typeof AuthedIndexRoute
   '/_authed/ingredients/$ingredientId': typeof AuthedIngredientsIngredientIdRoute
   '/_authed/ingredients/new': typeof AuthedIngredientsNewRoute
+  '/_authed/pantry_/put-away': typeof AuthedPantryPutAwayRoute
   '/_authed/recipes/import': typeof AuthedRecipesImportRoute
   '/_authed/recipes/link': typeof AuthedRecipesLinkRoute
   '/_authed/recipes/new': typeof AuthedRecipesNewRoute
@@ -274,6 +283,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/ingredients/$ingredientId'
     | '/ingredients/new'
+    | '/pantry/put-away'
     | '/recipes/import'
     | '/recipes/link'
     | '/recipes/new'
@@ -302,6 +312,7 @@ export interface FileRouteTypes {
     | '/'
     | '/ingredients/$ingredientId'
     | '/ingredients/new'
+    | '/pantry/put-away'
     | '/recipes/import'
     | '/recipes/link'
     | '/recipes/new'
@@ -331,6 +342,7 @@ export interface FileRouteTypes {
     | '/_authed/'
     | '/_authed/ingredients/$ingredientId'
     | '/_authed/ingredients/new'
+    | '/_authed/pantry_/put-away'
     | '/_authed/recipes/import'
     | '/_authed/recipes/link'
     | '/_authed/recipes/new'
@@ -438,6 +450,13 @@ declare module '@tanstack/react-router' {
       path: '/ingredients/new'
       fullPath: '/ingredients/new'
       preLoaderRoute: typeof AuthedIngredientsNewRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/pantry_/put-away': {
+      id: '/_authed/pantry_/put-away'
+      path: '/pantry/put-away'
+      fullPath: '/pantry/put-away'
+      preLoaderRoute: typeof AuthedPantryPutAwayRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/recipes/import': {
@@ -562,6 +581,7 @@ interface AuthedRouteChildren {
   AuthedIndexRoute: typeof AuthedIndexRoute
   AuthedIngredientsIngredientIdRoute: typeof AuthedIngredientsIngredientIdRoute
   AuthedIngredientsNewRoute: typeof AuthedIngredientsNewRoute
+  AuthedPantryPutAwayRoute: typeof AuthedPantryPutAwayRoute
   AuthedRecipesImportRoute: typeof AuthedRecipesImportRoute
   AuthedRecipesLinkRoute: typeof AuthedRecipesLinkRoute
   AuthedRecipesNewRoute: typeof AuthedRecipesNewRoute
@@ -584,6 +604,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedIndexRoute: AuthedIndexRoute,
   AuthedIngredientsIngredientIdRoute: AuthedIngredientsIngredientIdRoute,
   AuthedIngredientsNewRoute: AuthedIngredientsNewRoute,
+  AuthedPantryPutAwayRoute: AuthedPantryPutAwayRoute,
   AuthedRecipesImportRoute: AuthedRecipesImportRoute,
   AuthedRecipesLinkRoute: AuthedRecipesLinkRoute,
   AuthedRecipesNewRoute: AuthedRecipesNewRoute,

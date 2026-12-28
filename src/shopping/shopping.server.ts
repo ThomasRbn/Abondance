@@ -17,6 +17,7 @@ import { ingredientKey } from "@/ingredients/key"
 import { convert } from "@/ingredients/quantities"
 import type { Day } from "@/meals/week"
 import { addStock, changeStock, undoMovement } from "@/pantry/pantry.server"
+import { recordPurchases } from "@/pantry/purchases.server"
 import {
   type Edit,
   isCovered,
@@ -434,6 +435,8 @@ export async function finishShopping(
       throw new Error("The week changed while shopping was being done")
     }
     const left = leftovers(items)
+    // Before the cart is closed: it says what the products are.
+    await recordPurchases(tx, items)
     await tx.delete(extraItem)
     await tx.delete(shoppingEdit)
     // Their reports are about this shopping, not the next one.

@@ -1,3 +1,5 @@
+import { CaretRightIcon } from "@phosphor-icons/react"
+import { Link } from "@tanstack/react-router"
 import { useEffect, useId, useRef, useState } from "react"
 import {
   LocationField,
@@ -32,12 +34,15 @@ type Notice = { text: string; movement?: number }
 export function Pantry({
   items,
   names,
+  toPutAway,
   format,
   actions,
 }: {
   items: StockItem[]
   /** Those of the ingredients, to type less. */
   names: string[]
+  /** How many purchases wait. */
+  toPutAway: number
   format: Formatter
   actions: PantryActions
 }) {
@@ -104,6 +109,17 @@ export function Pantry({
 
   return (
     <div className="flex flex-col gap-6 pb-8">
+      {toPutAway > 0 && (
+        <Link
+          to="/pantry/put-away"
+          className="flex min-h-13 items-center justify-between gap-3 rounded-2xl bg-primary-soft px-4 py-2 font-semibold text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+        >
+          {toPutAway === 1
+            ? m.put_away_open_one()
+            : m.put_away_open_other({ count: toPutAway })}
+          <CaretRightIcon aria-hidden="true" className="size-5 shrink-0" />
+        </Link>
+      )}
       <AddStock names={names} busy={busy} onAdd={add} />
       <p role="alert" className="text-sm text-destructive empty:hidden">
         {failed && m.week_failed()}

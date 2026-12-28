@@ -11,7 +11,13 @@ export const levels = ["full", "opened", "almost_empty"] as const
 export type Level = (typeof levels)[number]
 
 /** Why the stock changed. "card" is an answer given from the shopping list. */
-export const movementReasons = ["entry", "use", "correction", "card"] as const
+export const movementReasons = [
+  "entry",
+  "use",
+  "correction",
+  "card",
+  "cooking",
+] as const
 
 export type MovementReason = (typeof movementReasons)[number]
 

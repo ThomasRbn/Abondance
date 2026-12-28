@@ -1,5 +1,7 @@
 import { z } from "zod"
-import { limits } from "@/recipes/recipes.schema"
+import type { CookedUse } from "@/db/schema"
+import { ingredientSchema, limits } from "@/recipes/recipes.schema"
+import { units } from "@/recipes/units"
 import { type Day, daySchema } from "./week"
 
 const servings = z.number().int().min(1).max(limits.servings)
@@ -13,6 +15,34 @@ export const addMealSchema = z.object({
   /** Put back after a mistake, with its shopping already done. */
   isShopped: z.boolean().optional(),
 })
+
+/** What was made, when it is not what was planned. */
+export const cookMealSchema = z.object({
+  id: z.uuid(),
+  servings: servings.optional(),
+  used: z
+    .array(
+      z.object({
+        name: ingredientSchema.shape.name,
+        /** Zero when the meal did without. */
+        quantity: z.number().min(0).max(limits.quantity),
+        unit: z.enum(units).nullable(),
+      })
+    )
+    .max(limits.ingredients)
+    .optional(),
+})
+
+export type CookMeal = z.infer<typeof cookMealSchema>
+
+export type CookResult =
+  | { ok: true }
+  /** The meal was removed, or the pantry changed too much to correct it. */
+  | { ok: false; error: "MEAL_GONE" | "STOCK_CHANGED" }
+
+export type UncookResult =
+  /** Not complete when some products changed too much since then. */
+  { ok: true; isComplete: boolean } | { ok: false; error: "MEAL_GONE" }
 
 /** Only what changes. */
 export const updateMealSchema = z.object({
@@ -32,6 +62,8 @@ export type PlannedMeal = {
   servings: number
   /** Whether its shopping is done. */
   isShopped: boolean
+  /** What it used, once it was cooked. */
+  used: CookedUse[] | null
   title: string
   photoId: string | null
 }

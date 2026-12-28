@@ -96,7 +96,7 @@ If the retailer has no connector, or it is broken, Abondance provides a prompt f
 
 1. "Groceries picked up" adds products to the pantry, after any corrections.
 2. A purchase made elsewhere is added by burst barcode scanning or quick entry.
-3. "I cooked it" deducts the ingredients, with undo.
+3. "I cooked it" deducts the ingredients, with undo. The amounts used can be corrected.
 
 ## 4. Business rules
 
@@ -200,6 +200,9 @@ Site content is treated as data, never as instructions. Abondance never places a
 - A movement can be undone as long as the product has not changed since.
 - A product added by name alone is full, and goes where it was the last time, or where products of its aisle usually go.
 - Opening a measured product makes it approximate: nobody knows what is left in it.
+- **"I cooked it"** takes what the recipe needs out of the pantry, for the servings of the meal: the oldest package first, and only what is measured. Of what is not, a full package becomes opened.
+- A cooked meal can be corrected, servings and amounts used, or said not to be cooked. Its stock comes back even if other meals used the same product since then, unless someone corrected it or said that there was none left.
+- A meal without a date gets the day it was cooked.
 - Stock never goes negative. If a quantity is missing, it is set to zero and the product is marked uncertain.
 - The same groceries can only be added to stock once.
 - A use-by date is optional and records whether it was entered or estimated.
@@ -306,7 +309,7 @@ Logical model, to be implemented with the stack chosen in [decision 0001](decisi
 | **Shopping trip**        | status (in progress, ordered, picked up), dates                                                                         | items, cart runs                                  |
 | **Shopping item**        | free name, quantity, unit, origin (calculated, manual), correction, checked                                             | shopping trip, optional ingredient, related meals |
 | **Stock item**           | name, location, quantity or level (full, opened, almost empty), finished. Later: use-by date, date source, uncertain    | ingredient, optional barcode                      |
-| **Stock movement**       | state before and after, reason (entry, use, correction; later shopping, scan, card, cooking), date, date undone         | stock item, meal or shopping trip                 |
+| **Stock movement**       | state before and after, reason (entry, use, correction, card, cooking; later shopping, scan), date, date undone         | stock item, meal or shopping trip                 |
 | **Store**                | retailer, URL. Its connector, if any, is found from the URL                                                             |                                                   |
 | **Store product**        | retailer ID, name, brand, size, URL, last price, price date                                                             | store                                             |
 | **Usual product**        | priority                                                                                                                | ingredient, store product                         |

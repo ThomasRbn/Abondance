@@ -143,7 +143,8 @@ const write = (tx: Transaction, id: string, state: StockState) =>
 export function changeStock(
   db: Database | Transaction,
   { id, change }: ChangeInput,
-  reason: MovementReason = change.type === "correct" ? "correction" : "use"
+  reason: MovementReason = change.type === "correct" ? "correction" : "use",
+  mealId: string | null = null
 ): Promise<number | null> {
   return db.transaction(async (tx) => {
     const before = await lockItem(tx, id)
@@ -171,10 +172,86 @@ export function changeStock(
     return record(tx, {
       itemId: id,
       reason,
+      mealId,
       before,
       after,
     })
   })
+}
+
+/** Hides what floating point adds: 0.1 + 0.2 is 0.3. */
+const round = (value: number) => Math.round(value * 1000) / 1000
+
+/** A measured item with more or less in it. Nothing left is finished. */
+const withQuantity = (state: StockState, quantity: number): StockState =>
+  quantity > 0
+    ? { ...state, quantity, isFinished: false }
+    : { ...state, isFinished: true }
+
+const remaining = ({ quantity, isFinished }: StockState) =>
+  isFinished ? 0 : (quantity ?? 0)
+
+/** Takes what a meal used out of a measured item, in its own unit. */
+export async function takeOut(
+  tx: Transaction,
+  id: string,
+  quantity: number,
+  mealId: string
+): Promise<void> {
+  const before = await lockItem(tx, id)
+  if (!before || before.isFinished || before.quantity === null) return
+  const after = withQuantity(before, round(before.quantity - quantity))
+  await write(tx, id, after)
+  await record(tx, { itemId: id, reason: "cooking", mealId, before, after })
+}
+
+/**
+ * Undoes what a meal took, even if other meals used the same item since then.
+ * False when nobody knows any more what there was.
+ */
+export async function giveBack(
+  tx: Transaction,
+  movementId: number
+): Promise<boolean> {
+  if (await undoMovement(tx, movementId)) return true
+  const [movement] = await tx
+    .select()
+    .from(stockMovement)
+    .where(eq(stockMovement.id, movementId))
+  if (!movement?.before) return false
+  const markUndone = () =>
+    tx
+      .update(stockMovement)
+      .set({ undoneAt: sql`now()` })
+      .where(eq(stockMovement.id, movementId))
+  if (movement.before.quantity === null) {
+    // It was only opened, and someone said more about it since then.
+    await markUndone()
+    return true
+  }
+  const { itemId, before: then, after: taken } = movement
+  const before = await lockItem(tx, itemId)
+  if (!before || before.quantity === null || before.unit !== then.unit) {
+    return false
+  }
+  const [last] = await tx
+    .select({ reason: stockMovement.reason })
+    .from(stockMovement)
+    .where(
+      and(eq(stockMovement.itemId, itemId), isNull(stockMovement.undoneAt))
+    )
+    .orderBy(desc(stockMovement.id))
+    .limit(1)
+  // Someone saw that there was none left.
+  if (before.isFinished && last?.reason !== "cooking") return false
+  const after = withQuantity(
+    before,
+    round(remaining(before) + remaining(then) - remaining(taken))
+  )
+  await write(tx, itemId, after)
+  await record(tx, { itemId, reason: "cooking", before, after })
+  await markUndone()
+  return true
 }
 
 /** Undoes a movement. False when the item has changed since. */

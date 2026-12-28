@@ -87,4 +87,8 @@ test("fills an online cart through an AI agent", async ({ page }, testInfo) => {
   await page.getByRole("button", { name: "Courses terminées" }).click()
   await page.getByRole("button", { name: "Terminer", exact: true }).click()
   await expect(page.getByText("Courses terminées.")).toBeVisible()
+  // What was not bought stays on the list.
+  await page.locator("summary", { hasText: missing }).click()
+  await page.getByRole("button", { name: `Retirer : ${missing}` }).click()
+  await expect(page.locator("summary", { hasText: missing })).toHaveCount(0)
 })

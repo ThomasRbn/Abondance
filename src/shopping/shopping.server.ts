@@ -380,6 +380,8 @@ export function answerStock(
         if (movement !== null) movements.push(movement)
       }
     }
+    // Only its own changes: an earlier answer was true at the time, and undoing
+    // this one must not bring back what was finished then.
     await writeEdit(tx, name, { answer, answeredFor: askedFor, movements })
     return true
   })

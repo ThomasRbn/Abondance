@@ -13,6 +13,7 @@ import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
+import { Route as AuthedPantryRouteImport } from './routes/_authed/pantry'
 import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
 import { Route as AuthedShoppingRouteImport } from './routes/_authed/shopping'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -53,6 +54,11 @@ const SignInRoute = SignInRouteImport.update({
 const AuthedIndexRoute = AuthedIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedPantryRoute = AuthedPantryRouteImport.update({
+  id: '/pantry',
+  path: '/pantry',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedSettingsRoute = AuthedSettingsRouteImport.update({
@@ -174,6 +180,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
+  '/pantry': typeof AuthedPantryRoute
   '/settings': typeof AuthedSettingsRoute
   '/shopping': typeof AuthedShoppingRoute
   '/api/health': typeof ApiHealthRoute
@@ -200,6 +207,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
+  '/pantry': typeof AuthedPantryRoute
   '/settings': typeof AuthedSettingsRoute
   '/shopping': typeof AuthedShoppingRoute
   '/api/health': typeof ApiHealthRoute
@@ -229,6 +237,7 @@ export interface FileRoutesById {
   '/_authed': typeof AuthedRouteWithChildren
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
+  '/_authed/pantry': typeof AuthedPantryRoute
   '/_authed/settings': typeof AuthedSettingsRoute
   '/_authed/shopping': typeof AuthedShoppingRoute
   '/api/health': typeof ApiHealthRoute
@@ -259,6 +268,7 @@ export interface FileRouteTypes {
     | '/'
     | '/setup'
     | '/sign-in'
+    | '/pantry'
     | '/settings'
     | '/shopping'
     | '/api/health'
@@ -285,6 +295,7 @@ export interface FileRouteTypes {
   to:
     | '/setup'
     | '/sign-in'
+    | '/pantry'
     | '/settings'
     | '/shopping'
     | '/api/health'
@@ -313,6 +324,7 @@ export interface FileRouteTypes {
     | '/_authed'
     | '/setup'
     | '/sign-in'
+    | '/_authed/pantry'
     | '/_authed/settings'
     | '/_authed/shopping'
     | '/api/health'
@@ -377,6 +389,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AuthedIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/pantry': {
+      id: '/_authed/pantry'
+      path: '/pantry'
+      fullPath: '/pantry'
+      preLoaderRoute: typeof AuthedPantryRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/settings': {
@@ -537,6 +556,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthedRouteChildren {
+  AuthedPantryRoute: typeof AuthedPantryRoute
   AuthedSettingsRoute: typeof AuthedSettingsRoute
   AuthedShoppingRoute: typeof AuthedShoppingRoute
   AuthedIndexRoute: typeof AuthedIndexRoute
@@ -558,6 +578,7 @@ interface AuthedRouteChildren {
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
+  AuthedPantryRoute: AuthedPantryRoute,
   AuthedSettingsRoute: AuthedSettingsRoute,
   AuthedShoppingRoute: AuthedShoppingRoute,
   AuthedIndexRoute: AuthedIndexRoute,
@@ -594,12 +615,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

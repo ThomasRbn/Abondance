@@ -1,0 +1,43 @@
+import { createFileRoute, useRouter } from "@tanstack/react-router"
+import { useServerFn } from "@tanstack/react-start"
+import { MainPage } from "@/components/main-page"
+import { Pantry } from "@/components/pantry"
+import { useFormatter } from "@/lib/use-formatter"
+import {
+  addStockFn,
+  changeStockFn,
+  getPantry,
+  undoMovementFn,
+} from "@/pantry/pantry.functions"
+import { m } from "@/paraglide/messages"
+
+export const Route = createFileRoute("/_authed/pantry")({
+  // Someone else may have changed it.
+  gcTime: 0,
+  loader: () => getPantry(),
+  head: () => ({ meta: [{ title: `${m.pantry_title()} · Abondance` }] }),
+  component: PantryPage,
+})
+
+function PantryPage() {
+  const router = useRouter()
+  const { items, names } = Route.useLoaderData()
+  const add = useServerFn(addStockFn)
+  const change = useServerFn(changeStockFn)
+  const undo = useServerFn(undoMovementFn)
+  return (
+    <MainPage title={m.pantry_title()} className="max-w-3xl">
+      <Pantry
+        items={items}
+        names={names}
+        format={useFormatter()}
+        actions={{
+          add: (data) => add({ data }),
+          change: (data) => change({ data }),
+          undo: (id) => undo({ data: { id } }),
+          refresh: () => router.invalidate({ sync: true }),
+        }}
+      />
+    </MainPage>
+  )
+}

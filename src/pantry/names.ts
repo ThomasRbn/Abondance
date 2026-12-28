@@ -10,6 +10,17 @@ export const levels = ["full", "opened", "almost_empty"] as const
 
 export type Level = (typeof levels)[number]
 
+/** How many days what someone said about a product can be relied on. */
+const reliableDays: Record<Location, number> = {
+  fridge: 14,
+  cupboard: 180,
+  freezer: 180,
+}
+
+/** Whether nobody has said anything about it for too long. */
+export const isOld = (location: Location, since: Date, now = new Date()) =>
+  now.getTime() - since.getTime() > reliableDays[location] * 24 * 3600 * 1000
+
 /** Why the stock changed. "card" is an answer given from the shopping list. */
 export const movementReasons = [
   "entry",

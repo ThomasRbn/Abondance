@@ -11,6 +11,7 @@ import {
   stockItem,
 } from "@/db/schema"
 import { mergeIngredients, setStaple } from "@/ingredients/ingredients.server"
+import { ingredientKey } from "@/ingredients/key"
 import { addMeal, readWeek, removeMeal, updateMeal } from "@/meals/meals.server"
 import type { StockAnswer } from "@/pantry/names"
 import { addStock, changeStock, listStock } from "@/pantry/pantry.server"
@@ -293,6 +294,66 @@ describe.skipIf(!testDatabaseUrl)("readShoppingList", () => {
       "fr"
     )
   const pantry = () => listStock(connection.db, "fr")
+
+  const measure = (name: string, quantity: number, isUncertain = true) =>
+    connection.db
+      .insert(stockItem)
+      .values({
+        key: ingredientKey(name),
+        name,
+        location: "cupboard",
+        quantity,
+        unit: "g",
+        isUncertain,
+      })
+      .returning({ id: stockItem.id })
+
+  it("counts doubtful stock only once someone confirmed it", async () => {
+    const { db } = connection
+    await plan(pie, null)
+    await measure("Farine", 5000)
+    const doubt = await ask("Farine")
+    expect(doubt.askedFor).not.toBeNull()
+    const taken = async () =>
+      (await items()).find(({ name }) => name === "Farine")?.fromStock
+    expect(await taken()).toEqual([])
+
+    expect(await answer("Farine", "have")).toBe(true)
+    const [found] = await pantry()
+    expect(found).toMatchObject({ isUncertain: false })
+    const covered = await ask("Farine")
+    expect(covered).toMatchObject({ amounts: [], answer: "have" })
+    expect(await taken()).toEqual(doubt.amounts)
+    // Another meal takes from it too, without a question.
+    const other = await plan(pie, null)
+    expect(await ask("Farine")).toMatchObject({ amounts: [], askedFor: null })
+    await removeMeal(db, other)
+
+    await undoAnswer(db, "Farine")
+    expect(await pantry()).toMatchObject([{ isUncertain: true }])
+    expect((await ask("Farine")).askedFor).toBe(doubt.askedFor)
+  })
+
+  it("leaves in doubt what says less than was found", async () => {
+    await plan(pie, null)
+    await measure("Farine", 10)
+    expect(await answer("Farine", "have")).toBe(true)
+    expect(await ask("Farine")).toMatchObject({ amounts: [], answer: "have" })
+    expect(await pantry()).toMatchObject([
+      { isUncertain: true, amount: { quantity: 10 } },
+    ])
+  })
+
+  it("empties what was in doubt when there is none", async () => {
+    await plan(pie, null)
+    await measure("Farine", 5000)
+    await measure("Farine", 10, false)
+    expect(await answer("Farine", "none")).toBe(true)
+    // What was already counted stays.
+    expect(await pantry()).toMatchObject([{ amount: { quantity: 10 } }])
+    await undoAnswer(connection.db, "Farine")
+    expect(await pantry()).toHaveLength(2)
+  })
 
   it("puts what someone has in the pantry, and takes it back", async () => {
     const { db } = connection

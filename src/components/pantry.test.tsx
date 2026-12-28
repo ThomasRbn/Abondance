@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createFormatter } from "@/lib/regional"
-import type { StockItem } from "@/pantry/pantry.schema"
+import type { Restock, StockItem } from "@/pantry/pantry.schema"
 import { overwriteGetLocale } from "@/paraglide/runtime"
 import { Pantry } from "./pantry"
 
@@ -15,25 +15,30 @@ vi.mock("@tanstack/react-router", () => ({
 
 const item = (name: string, change: Partial<StockItem> = {}): StockItem => ({
   id: name,
+  key: name,
   name,
   aisle: null,
   location: "cupboard",
   amount: { tracking: "approximate", level: "full" },
+  isUncertain: false,
   ...change,
 })
 const actions = {
   add: vi.fn(),
   change: vi.fn(),
   undo: vi.fn(),
+  restock: vi.fn(),
   refresh: vi.fn(),
 }
 let waiting = 0
+let restock: Restock[] = []
 const show = (...items: StockItem[]) =>
   render(
     <Pantry
       items={items}
       names={["Rice"]}
       toPutAway={waiting}
+      restock={restock}
       format={createFormatter("en", { region: "FR", currency: "EUR" })}
       actions={actions}
     />
@@ -43,10 +48,12 @@ const adding = () => within(screen.getByRole("form", { name: "Add a product" }))
 
 beforeEach(() => {
   waiting = 0
+  restock = []
   overwriteGetLocale(() => "en")
   actions.add.mockReset().mockResolvedValue(1)
   actions.change.mockReset().mockResolvedValue(2)
   actions.undo.mockReset().mockResolvedValue(true)
+  actions.restock.mockReset().mockResolvedValue(undefined)
   actions.refresh.mockReset().mockResolvedValue(undefined)
 })
 afterEach(cleanup)
@@ -199,4 +206,62 @@ it("still says that a change is saved when the list cannot be read", async () =>
   await user.click(button("Finished: Rice"))
   expect(await screen.findByRole("button", { name: "Undo" })).toBeTruthy()
   expect(screen.getByRole("alert").textContent).toBe("")
+})
+
+it("confirms what is in doubt with one tap", async () => {
+  const user = userEvent.setup()
+  show(item("Rice", { isUncertain: true }), item("Milk"))
+  expect(screen.getAllByText("To check")).toHaveLength(1)
+  await user.click(button("Still there: Rice"))
+  expect(actions.change).toHaveBeenCalledWith({
+    id: "Rice",
+    change: { type: "confirm" },
+  })
+  await user.click(button("Undo"))
+  expect(actions.undo).toHaveBeenCalledWith(2)
+})
+
+it("sets when to buy a product again", async () => {
+  const user = userEvent.setup()
+  show(item("Rice"))
+  await user.click(screen.getByRole("button", { expanded: false }))
+  const form = within(
+    screen.getByRole("form", { name: "Suggest buying more (Rice)" })
+  )
+  const save = form.getByRole("button", { name: "Save restock level" })
+  await user.selectOptions(form.getByLabelText("Suggest buying more"), "below")
+  await user.click(save)
+  // It needs an amount.
+  expect(actions.restock).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(form.getByLabelText("Quantity"))
+  await user.type(form.getByLabelText("Quantity"), "500")
+  await user.selectOptions(form.getByLabelText("Unit"), "g")
+  await user.click(save)
+  expect(actions.restock).toHaveBeenLastCalledWith({
+    name: "Rice",
+    rule: { quantity: 500, unit: "g" },
+  })
+  await user.selectOptions(
+    form.getByLabelText("Suggest buying more"),
+    "almost_empty"
+  )
+  await user.click(save)
+  expect(actions.restock).toHaveBeenLastCalledWith({
+    name: "Rice",
+    rule: { quantity: null, unit: null },
+  })
+})
+
+it("lists the restock levels, even of what is finished", async () => {
+  const user = userEvent.setup()
+  restock = [
+    { key: "Coffee", name: "Coffee", quantity: null, unit: null },
+    { key: "Rice", name: "Rice", quantity: 500, unit: "g" },
+  ]
+  show(item("Rice"))
+  const levels = within(screen.getByRole("region", { name: "Restock levels" }))
+  expect(levels.getByText("Almost empty or finished")).toBeTruthy()
+  expect(levels.getByText(/^Less than 500\sg$/)).toBeTruthy()
+  await user.click(button("Remove restock level: Coffee"))
+  expect(actions.restock).toHaveBeenCalledWith({ name: "Coffee", rule: null })
 })

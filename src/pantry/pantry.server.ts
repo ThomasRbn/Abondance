@@ -8,7 +8,12 @@ import {
   stockMovement,
 } from "@/db/schema"
 import { ingredientKey } from "@/ingredients/key"
-import { type Location, type MovementReason, usualLocation } from "./names"
+import {
+  isOld,
+  type Location,
+  type MovementReason,
+  usualLocation,
+} from "./names"
 import type {
   ChangeInput,
   EntryInput,
@@ -38,7 +43,15 @@ const stateColumns = {
   unit: stockItem.unit,
   level: stockItem.level,
   isFinished: stockItem.isFinished,
+  isUncertain: stockItem.isUncertain,
 }
+
+/** In doubt since a meal, or because nobody said anything for too long. */
+export const isInDoubt = (item: {
+  isUncertain: boolean
+  location: Location
+  updatedAt: Date
+}) => item.isUncertain || isOld(item.location, item.updatedAt)
 
 /** What is at home, by name. */
 export async function listStock(
@@ -46,18 +59,26 @@ export async function listStock(
   language: string
 ): Promise<StockItem[]> {
   const rows = await db
-    .select({ ...stateColumns, id: stockItem.id, aisle: ingredient.aisle })
+    .select({
+      ...stateColumns,
+      id: stockItem.id,
+      key: sql<string>`coalesce(${ingredientName.ingredientId}::text, ${stockItem.key})`,
+      updatedAt: stockItem.updatedAt,
+      aisle: ingredient.aisle,
+    })
     .from(stockItem)
     .leftJoin(ingredientName, eq(ingredientName.key, stockItem.key))
     .leftJoin(ingredient, eq(ingredient.id, ingredientName.ingredientId))
     .where(eq(stockItem.isFinished, false))
   return rows
-    .map(({ id, name, aisle, location, ...state }) => ({
+    .map(({ id, key, name, aisle, location, ...state }) => ({
       id,
+      key,
       name,
       aisle,
       location,
       amount: amountOf(state),
+      isUncertain: isInDoubt({ ...state, location }),
     }))
     .sort(
       (a, b) =>
@@ -126,17 +147,24 @@ async function lockItem(
   id: string
 ): Promise<StockState | undefined> {
   const [item] = await tx
-    .select(stateColumns)
+    .select({ ...stateColumns, updatedAt: stockItem.updatedAt })
     .from(stockItem)
     .where(eq(stockItem.id, id))
     .for("update")
-  return item
+  if (!item) return
+  const { updatedAt, ...state } = item
+  // Undoing a change brings the doubt back, although the item was just written.
+  return { ...state, isUncertain: isInDoubt(item) }
 }
 
 const write = (tx: Transaction, id: string, state: StockState) =>
   tx
     .update(stockItem)
-    .set({ ...state, key: ingredientKey(state.name) })
+    .set({
+      ...state,
+      isUncertain: state.isUncertain ?? false,
+      key: ingredientKey(state.name),
+    })
     .where(eq(stockItem.id, id))
 
 /**
@@ -152,19 +180,23 @@ export function changeStock(
   return db.transaction(async (tx) => {
     const before = await lockItem(tx, id)
     if (!before || before.isFinished) return null
+    // Someone looked at it.
+    const known = { ...before, isUncertain: false }
     const after = ((): StockState => {
       switch (change.type) {
+        case "confirm":
+          return known
         case "use":
           // Nobody knows how much is left in an opened package.
           return {
-            ...before,
+            ...known,
             ...columnsOf({ tracking: "approximate", level: change.level }),
           }
         case "finish":
-          return { ...before, isFinished: true }
+          return { ...known, isFinished: true }
         case "correct":
           return {
-            ...before,
+            ...known,
             name: change.name,
             location: change.location,
             ...columnsOf(change.amount),
@@ -180,6 +212,15 @@ export function changeStock(
       after,
     })
   })
+}
+
+/** A meal used some, and nobody knows what is left. */
+export async function doubt(tx: Transaction, id: string, mealId: string) {
+  const before = await lockItem(tx, id)
+  if (!before || before.isFinished || before.isUncertain) return
+  const after = { ...before, isUncertain: true }
+  await write(tx, id, after)
+  await record(tx, { itemId: id, reason: "cooking", mealId, before, after })
 }
 
 /** Hides what floating point adds: 0.1 + 0.2 is 0.3. */

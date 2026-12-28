@@ -23,6 +23,8 @@ const listSchema = z.object({
   day: z.string(),
   readAt: z.number(),
   suggestions: z.array(z.string()),
+  // Absent from what an older version saved.
+  restock: z.array(z.string()).default([]),
   items: z.array(
     needed.extend({
       key: z.string(),

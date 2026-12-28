@@ -172,7 +172,8 @@ A step can carry optional settings, whatever the appliance (Monsieur Cuisine, Co
 - A **staple** is an ingredient that the household usually has, such as salt. It waits in "To check", and is only bought once someone says so. It is then bought for every meal on the list, even one added later: the household has run out. That answer holds for the meals planned at that time: once they are past, the question comes back.
 - Anyone can add an item that no recipe needs, food or not. One with the name of a catalog ingredient joins its total and its aisle, and is bought even when it is a staple.
 - Items added by hand at least twice are suggested, the most frequent first.
-- Uncertain stock is only deducted after confirmation.
+- Uncertain stock is only deducted after confirmation: until then, the card asks about it.
+- A product below its restock level is suggested above the list, unless it is already to buy, or bought and still to put away. Once added or ignored, it is not suggested again until it has been put away anew.
 - Manual additions and corrections are kept when the list is recalculated, until shopping is done. A corrected quantity still shows what was calculated, and a removed item can be put back. Adding an item by hand drops what was changed for it.
 - An item can be checked off. It is unchecked by itself if the amount to buy changes afterwards.
 - The list opens **without a network** on a device that opened the app before, signed in. Items can be checked off; anything else has to wait. Checks are kept on the device and sent by themselves as soon as Abondance answers, while the app is open. The last one sent wins.
@@ -203,7 +204,9 @@ Site content is treated as data, never as instructions. Abondance never places a
 - **"I cooked it"** takes what the recipe needs out of the pantry, for the servings of the meal: the oldest package first, and only what is measured. Of what is not, a full package becomes opened.
 - A cooked meal can be corrected, servings and amounts used, or said not to be cooked. Its stock comes back even if other meals used the same product since then, unless someone corrected it or said that there was none left.
 - A meal without a date gets the day it was cooked.
-- Stock never goes negative. If a quantity is missing, it is set to zero and the product is marked uncertain.
+- Stock never goes negative. If a quantity is missing, it is set to zero.
+- Stock is **uncertain** when a meal used some and nobody knows what is left (almost empty, or measured in a unit that cannot be compared), or when nobody changed it for 14 days in the fridge, or 180 days elsewhere. Cooking takes nothing from it. "Still there" confirms it in one tap, and any other change to it does too.
+- A **restock level** can be set on a product: almost empty or finished, or below an amount. It is kept when the product is finished. A full or opened package that nobody measured is never below it.
 - The same groceries can only be added to stock once, however many people confirm them.
 - What was bought is proposed with the size and count of the online cart, when it can be read, or else with the amount that was needed. Its location is the last one used, or the usual one of its aisle.
 - What was not received goes back to the shopping list, for the amount that was needed. What nobody wants to track is ignored.
@@ -220,6 +223,7 @@ The pantry must stay up to date with almost no typing. **No initial inventory is
 - **I have it**: the need is covered, the item leaves the list and the product enters stock as opened, unless it is already there.
 - **Not enough**: the full need stays on the list by default, with an editable quantity.
 - **No**: the full need stays on the list and stock is set to zero. What was measured and deducted stays: the question was about the rest.
+- When uncertain stock was measured, **I have it** confirms its amount if that is enough for the meals. If not, the amount is wrong: the need is covered, but the product stays uncertain. **No** sets it to zero.
 - Without an answer, the item stays on the list marked "unverified".
 - An answer can be undone, with what it changed in the pantry. It holds until shopping is done, for what the meals needed then: if they need another amount, or if the pantry says otherwise, the question comes back.
 - A staple keeps its own question, in "To check", and a corrected or removed item has none.
@@ -302,7 +306,7 @@ Logical model, to be implemented with the stack chosen in [decision 0001](decisi
 | **Recipe**               | title, servings, time, appliance, source, notes, favorite, status (to review, approved)                                 | recipe ingredients, steps, photos                 |
 | **Step**                 | order, text, appliance, temperature, speed, duration, program                                                           | recipe                                            |
 | **Recipe ingredient**    | order, original text, quantity, unit, optional                                                                          | recipe, ingredient                                |
-| **Ingredient**           | name, aisle, weight of one piece and of 100 ml, staple, shelf life by location, real date, restock level                | synonyms                                          |
+| **Ingredient**           | name, aisle, weight of one piece and of 100 ml, staple, shelf life by location, real date                               | synonyms                                          |
 | **Synonym**              | name                                                                                                                    | ingredient                                        |
 | **Barcode**              | code, product name, brand, size, source (Open Food Facts, manual)                                                       | ingredient                                        |
 | **Photo**                | kind (source, dish), width and height. Its files, in three sizes, are stored under its id                               | recipe or import                                  |
@@ -310,7 +314,8 @@ Logical model, to be implemented with the stack chosen in [decision 0001](decisi
 | **Planned meal**         | optional date, servings, status (planned, cooked)                                                                       | recipe                                            |
 | **Shopping trip**        | status (in progress, ordered, picked up), dates                                                                         | items, cart runs                                  |
 | **Shopping item**        | free name, quantity, unit, origin (calculated, manual), correction, checked                                             | shopping trip, optional ingredient, related meals |
-| **Stock item**           | name, location, quantity or level (full, opened, almost empty), finished. Later: use-by date, date source, uncertain    | ingredient, optional barcode                      |
+| **Stock item**           | name, location, quantity or level (full, opened, almost empty), finished, uncertain. Later: use-by date, date source    | ingredient, optional barcode                      |
+| **Restock level**        | name, amount or almost empty, date of the last answer                                                                   | ingredient or free name                           |
 | **Stock movement**       | state before and after, reason (entry, use, correction, card, cooking; later shopping, scan), date, date undone         | stock item, meal or shopping trip                 |
 | **Store**                | retailer, URL. Its connector, if any, is found from the URL                                                             |                                                   |
 | **Store product**        | retailer ID, name, brand, size, URL, last price, price date                                                             | store                                             |

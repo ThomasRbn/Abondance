@@ -123,6 +123,37 @@ describe.skipIf(!testDatabaseUrl)("cooking", () => {
     expect(await pantry()).toEqual(["Flour 89g", "Flour full"])
   })
 
+  const doubtful = async () =>
+    (await listStock(connection.db, "en"))
+      .filter(({ isUncertain }) => isUncertain)
+      .map(({ name }) => name)
+
+  it("puts in doubt what it cannot follow, and undoes it", async () => {
+    await put("Flour", { tracking: "exact", quantity: 1, unit: null })
+    await put("Egg", { tracking: "approximate", level: "almost_empty" })
+    // Nobody knows how much "some" is, but it was measured.
+    await put("Salt", grams(500))
+    const id = await plan()
+    await cook(id)
+    expect(await pantry()).toEqual(["Egg almost_empty", "Flour 1", "Salt 500g"])
+    expect(await doubtful()).toEqual(["Egg", "Flour"])
+    expect(await uncook(id)).toEqual(done)
+    expect(await doubtful()).toEqual([])
+  })
+
+  it("takes nothing from what is in doubt", async () => {
+    const { db } = connection
+    await put("Flour", grams(500))
+    await put("Egg", { tracking: "exact", quantity: 6, unit: null })
+    await put("Salt", full)
+    // Months ago.
+    await db.update(stockItem).set({ updatedAt: new Date("2025-01-01") })
+    await put("Flour", grams(150))
+    await cook(await plan())
+    expect(await pantry()).toEqual(["Egg 6", "Flour 500g", "Salt full"])
+    expect(await doubtful()).toEqual(["Egg", "Flour", "Salt"])
+  })
+
   it("does nothing without stock, or with one it cannot compare", async () => {
     await put("Flour", { tracking: "exact", quantity: 1, unit: null })
     const id = await plan()

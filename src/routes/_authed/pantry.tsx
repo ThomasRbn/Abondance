@@ -21,7 +21,7 @@ export const Route = createFileRoute("/_authed/pantry")({
 
 function PantryPage() {
   const router = useRouter()
-  const { items, names } = Route.useLoaderData()
+  const { items, names, toPutAway } = Route.useLoaderData()
   const add = useServerFn(addStockFn)
   const change = useServerFn(changeStockFn)
   const undo = useServerFn(undoMovementFn)
@@ -30,6 +30,7 @@ function PantryPage() {
       <Pantry
         items={items}
         names={names}
+        toPutAway={toPutAway}
         format={useFormatter()}
         actions={{
           add: (data) => add({ data }),

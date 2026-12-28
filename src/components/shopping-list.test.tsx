@@ -441,7 +441,9 @@ it("ends the shopping, after saying what is left", async () => {
   await user.click(finish)
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
   expect(done.finish).toHaveBeenCalledTimes(2)
-  expect(screen.getByRole("status").textContent).toBe("Shopping is done.")
+  expect(screen.getByRole("status").textContent).toBe(
+    "Shopping is done. Put it away from the pantry."
+  )
 })
 
 it("does not take the keyboard back from someone who moved on", async () => {

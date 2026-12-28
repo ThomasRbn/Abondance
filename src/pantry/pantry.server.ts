@@ -21,7 +21,7 @@ const columnsOf = (amount: StockAmount) =>
     ? { quantity: amount.quantity, unit: amount.unit, level: null }
     : { quantity: null, unit: null, level: amount.level }
 
-function amountOf({
+export function amountOf({
   quantity,
   unit,
   level,
@@ -66,7 +66,10 @@ export async function listStock(
 }
 
 /** Where it was the last time, or where such things usually go. */
-async function locationFor(tx: Transaction, key: string): Promise<Location> {
+export async function locationFor(
+  tx: Transaction,
+  key: string
+): Promise<Location> {
   const [last] = await tx
     .select({ location: stockItem.location })
     .from(stockItem)

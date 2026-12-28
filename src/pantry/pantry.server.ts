@@ -8,7 +8,7 @@ import {
   stockMovement,
 } from "@/db/schema"
 import { ingredientKey } from "@/ingredients/key"
-import { type Location, usualLocation } from "./names"
+import { type Location, type MovementReason, usualLocation } from "./names"
 import type {
   ChangeInput,
   EntryInput,
@@ -96,8 +96,9 @@ async function record(
 
 /** Puts something away. Returns the movement, to undo it. */
 export function addStock(
-  db: Database,
-  { name, amount, location }: EntryInput
+  db: Database | Transaction,
+  { name, amount, location }: EntryInput,
+  reason: MovementReason = "entry"
 ): Promise<number> {
   const key = ingredientKey(name)
   return db.transaction(async (tx) => {
@@ -112,7 +113,7 @@ export function addStock(
       .values({ ...after, key })
       .returning({ id: stockItem.id })
     if (!item) throw new Error("The stock item is missing")
-    return record(tx, { itemId: item.id, reason: "entry", before: null, after })
+    return record(tx, { itemId: item.id, reason, before: null, after })
   })
 }
 
@@ -140,8 +141,9 @@ const write = (tx: Transaction, id: string, state: StockState) =>
  * null when the item is no longer there.
  */
 export function changeStock(
-  db: Database,
-  { id, change }: ChangeInput
+  db: Database | Transaction,
+  { id, change }: ChangeInput,
+  reason: MovementReason = change.type === "correct" ? "correction" : "use"
 ): Promise<number | null> {
   return db.transaction(async (tx) => {
     const before = await lockItem(tx, id)
@@ -168,7 +170,7 @@ export function changeStock(
     await write(tx, id, after)
     return record(tx, {
       itemId: id,
-      reason: change.type === "correct" ? "correction" : "use",
+      reason,
       before,
       after,
     })
@@ -177,7 +179,7 @@ export function changeStock(
 
 /** Undoes a movement. False when the item has changed since. */
 export function undoMovement(
-  db: Database,
+  db: Database | Transaction,
   movementId: number
 ): Promise<boolean> {
   return db.transaction(async (tx) => {

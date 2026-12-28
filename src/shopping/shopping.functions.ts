@@ -6,9 +6,15 @@ import { setStaple } from "@/ingredients/ingredients.server"
 import { type Day, daySchema } from "@/meals/week"
 import { getLocale } from "@/paraglide/runtime"
 import type { ShoppingItem } from "./list"
-import { checksSchema, editSchema, extraSchema } from "./shopping.schema"
+import {
+  answerSchema,
+  checksSchema,
+  editSchema,
+  extraSchema,
+} from "./shopping.schema"
 import {
   addExtra,
+  answerStock,
   editItem,
   finishShopping,
   readShoppingList,
@@ -16,6 +22,7 @@ import {
   removeExtra,
   saveChecks,
   setToBuy,
+  undoAnswer,
 } from "./shopping.server"
 
 export type ShoppingData = {
@@ -63,6 +70,21 @@ export const editItemFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await requireCurrentSession()
     await editItem(getDb(), data)
+    return { ok: true }
+  })
+
+export const answerStockFn = createServerFn({ method: "POST" })
+  .validator(answerSchema.extend({ day: daySchema }))
+  .handler(async ({ data: { day, ...answer } }) => {
+    await requireCurrentSession()
+    return answerStock(getDb(), answer, day, getLocale())
+  })
+
+export const undoAnswerFn = createServerFn({ method: "POST" })
+  .validator(answerSchema.pick({ name: true }))
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    await undoAnswer(getDb(), data.name)
     return { ok: true }
   })
 

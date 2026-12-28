@@ -12,7 +12,8 @@ import {
 } from "@/db/schema"
 import { mergeIngredients, setStaple } from "@/ingredients/ingredients.server"
 import { addMeal, readWeek, removeMeal, updateMeal } from "@/meals/meals.server"
-import { addStock, changeStock } from "@/pantry/pantry.server"
+import type { StockAnswer } from "@/pantry/names"
+import { addStock, changeStock, listStock } from "@/pantry/pantry.server"
 import type { RecipeInput } from "@/recipes/recipes.schema"
 import { createRecipe, updateRecipe } from "@/recipes/recipes.server"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
@@ -21,6 +22,7 @@ import { amountKey } from "./list"
 import { type EditInput, editSchema, extraSchema } from "./shopping.schema"
 import {
   addExtra,
+  answerStock,
   editItem,
   finishShopping,
   readShoppingList,
@@ -28,6 +30,7 @@ import {
   removeExtra,
   saveChecks,
   setToBuy,
+  undoAnswer,
 } from "./shopping.server"
 
 const input = (
@@ -272,6 +275,108 @@ describe.skipIf(!testDatabaseUrl)("readShoppingList", () => {
     expect(await db.select().from(shoppingEdit)).toEqual([])
     await finishShopping(db, today, "fr")
     expect(await items()).toMatchObject([{ name: "Oignons" }])
+  })
+
+  const ask = async (name: string) => {
+    const item = (await items()).find((item) => item.name === name)
+    return {
+      askedFor: item?.askedFor ?? null,
+      amounts: item?.amounts,
+      answer: item?.answer,
+    }
+  }
+  const answer = async (name: string, answer: StockAnswer, askedFor?: string) =>
+    answerStock(
+      connection.db,
+      { name, answer, askedFor: askedFor ?? (await ask(name)).askedFor ?? "" },
+      today,
+      "fr"
+    )
+  const pantry = () => listStock(connection.db, "fr")
+
+  it("puts what someone has in the pantry, and takes it back", async () => {
+    const { db } = connection
+    await plan(pie, null)
+    expect(await answer("Farine", "have")).toBe(true)
+    expect(await ask("Farine")).toMatchObject({ amounts: [], answer: "have" })
+    const opened = { tracking: "approximate", level: "opened" }
+    expect(await pantry()).toMatchObject([{ name: "Farine", amount: opened }])
+    // Another meal needs more: asked again, and nothing is put away twice.
+    const other = await plan(pie, null)
+    expect((await ask("Farine")).askedFor).not.toBeNull()
+    expect(await answer("Farine", "have")).toBe(true)
+    expect(await pantry()).toHaveLength(1)
+    await removeMeal(db, other)
+    expect(await answer("Farine", "have")).toBe(true)
+
+    await undoAnswer(db, "farines")
+    expect((await ask("Farine")).askedFor).not.toBeNull()
+  })
+
+  it("empties the pantry of what is not there, and undoes it", async () => {
+    const { db } = connection
+    await plan(pie, null)
+    await putAway("Farine", 50)
+    await addStock(db, {
+      name: "farine",
+      amount: { tracking: "approximate", level: "full" },
+      location: null,
+    })
+    expect(await answer("Farine", "none")).toBe(true)
+    // What was measured is still deducted.
+    expect(await ask("Farine")).toEqual({
+      askedFor: null,
+      amounts: [{ quantity: 150, unit: "g" }],
+      answer: "none",
+    })
+    expect(await pantry()).toHaveLength(1)
+    await undoAnswer(db, "Farine")
+    expect(await pantry()).toHaveLength(2)
+    expect((await ask("Farine")).askedFor).not.toBeNull()
+    // Nothing left to undo.
+    await undoAnswer(db, "Farine")
+    expect(await pantry()).toHaveLength(2)
+  })
+
+  it("keeps an entry changed since, when its answer is undone", async () => {
+    const { db } = connection
+    await plan(pie, null)
+    await answer("Farine", "have")
+    const [entry] = await pantry()
+    await changeStock(db, {
+      id: entry?.id ?? "",
+      change: { type: "use", level: "almost_empty" },
+    })
+    await undoAnswer(db, "Farine")
+    expect(await pantry()).toHaveLength(1)
+  })
+
+  it("refuses an answer to another question", async () => {
+    await plan(pie, null)
+    const { askedFor } = await ask("Farine")
+    await plan(pie, null)
+    expect(await answer("Farine", "have", askedFor ?? "")).toBe(false)
+    expect(await answer("Inconnu", "have", askedFor ?? "")).toBe(false)
+    expect(await pantry()).toEqual([])
+  })
+
+  it("keeps one answer when two people give it at once", async () => {
+    await plan(pie, null)
+    const { askedFor } = await ask("Farine")
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => answer("Farine", "have", askedFor ?? ""))
+    )
+    expect(results.filter(Boolean)).toHaveLength(1)
+    expect(await pantry()).toHaveLength(1)
+  })
+
+  it("asks again for the next shopping", async () => {
+    await plan(pie, null)
+    await answer("Farine", "have")
+    await finishShopping(connection.db, today, "fr")
+    expect(await items()).toMatchObject([{ name: "Oignons" }])
+    await plan(pie, null)
+    expect((await ask("Farine")).askedFor).not.toBeNull()
   })
 
   it("files an addition like the ingredient that has its name", async () => {

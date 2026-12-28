@@ -172,3 +172,12 @@ it("says when a change failed, or came too late", async () => {
   await user.type(name, "Oil{Enter}")
   expect(name.value).toBe("Oil")
 })
+
+it("still says that a change is saved when the list cannot be read", async () => {
+  const user = userEvent.setup()
+  actions.refresh.mockRejectedValueOnce(new Error("offline"))
+  show(item("Rice"))
+  await user.click(button("Finished: Rice"))
+  expect(await screen.findByRole("button", { name: "Undo" })).toBeTruthy()
+  expect(screen.getByRole("alert").textContent).toBe("")
+})

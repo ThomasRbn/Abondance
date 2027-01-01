@@ -33,6 +33,18 @@ export const cookMealSchema = z.object({
     .optional(),
 })
 
+/** Cooked without being planned. Its id makes sending it twice harmless. */
+export const cookRecipeSchema = z.object({
+  id: z.uuid(),
+  recipeId: z.uuid(),
+  servings,
+})
+
+export type CookRecipe = z.infer<typeof cookRecipeSchema>
+
+/** The planned meal that someone who cooks a recipe is most likely making. */
+export type MealToCook = { id: string; date: Day | null; servings: number }
+
 export type CookMeal = z.infer<typeof cookMealSchema>
 
 export type CookResult =

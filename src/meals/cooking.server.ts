@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
 import type { Database, Transaction } from "@/db/client"
 import {
   type CookedUse,
@@ -26,7 +26,14 @@ import {
 } from "@/pantry/pantry.server"
 import { scaleAmount } from "@/recipes/scale"
 import { lockList, sameItem } from "@/shopping/shopping.server"
-import type { CookMeal, CookResult, UncookResult } from "./meals.schema"
+import type {
+  CookMeal,
+  CookRecipe,
+  CookResult,
+  MealToCook,
+  UncookResult,
+} from "./meals.schema"
+import { canPlan } from "./meals.server"
 import type { Day } from "./week"
 
 type Needed = { name: string; amounts: Amount[]; equivalences: Equivalences }
@@ -252,4 +259,49 @@ export function uncookMeal(
       .where(eq(stockMovement.mealId, id))
     return { ok: true, isComplete: refused === 0 }
   })
+}
+
+/** The one planned for today, or else the oldest without a date. */
+export async function findMealToCook(
+  db: Database,
+  recipeId: string,
+  today: Day
+): Promise<MealToCook | null> {
+  const [meal] = await db
+    .select({
+      id: plannedMeal.id,
+      date: plannedMeal.date,
+      servings: plannedMeal.servings,
+    })
+    .from(plannedMeal)
+    .where(
+      and(
+        eq(plannedMeal.recipeId, recipeId),
+        isNull(plannedMeal.cookedAt),
+        or(eq(plannedMeal.date, today), isNull(plannedMeal.date))
+      )
+    )
+    // PostgreSQL puts those without a date last.
+    .orderBy(asc(plannedMeal.date), asc(plannedMeal.createdAt))
+    .limit(1)
+  return meal ?? null
+}
+
+/** Cooks a recipe that nobody planned. Sent twice, it still counts once. */
+export async function cookRecipe(
+  db: Database,
+  { id, recipeId, servings }: CookRecipe,
+  today: Day
+): Promise<CookResult> {
+  const exists = await db.transaction(async (tx) => {
+    if (!(await canPlan(tx, recipeId))) return false
+    await tx
+      .insert(plannedMeal)
+      .values({ id, recipeId, servings, date: today })
+      .onConflictDoNothing()
+    return true
+  })
+  return exists
+    ? cookMeal(db, { id, servings }, today)
+    : { ok: false, error: "MEAL_GONE" }
 }

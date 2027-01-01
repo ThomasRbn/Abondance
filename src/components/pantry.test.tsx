@@ -6,6 +6,7 @@ import { createFormatter } from "@/lib/regional"
 import type { Restock, StockItem } from "@/pantry/pantry.schema"
 import { overwriteGetLocale } from "@/paraglide/runtime"
 import { Pantry } from "./pantry"
+import type { ReadDate } from "./use-by"
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
@@ -32,6 +33,7 @@ const actions = {
   refresh: vi.fn(),
 }
 let waiting = 0
+let readDate: ReadDate | null = null
 let restock: Restock[] = []
 const show = (...items: StockItem[]) =>
   render(
@@ -41,6 +43,7 @@ const show = (...items: StockItem[]) =>
       toPutAway={waiting}
       restock={restock}
       today="2026-12-30"
+      readDate={readDate}
       format={createFormatter("en", { region: "FR", currency: "EUR" })}
       actions={actions}
     />
@@ -50,6 +53,7 @@ const adding = () => within(screen.getByRole("form", { name: "Add a product" }))
 
 beforeEach(() => {
   waiting = 0
+  readDate = null
   restock = []
   overwriteGetLocale(() => "en")
   actions.add.mockReset().mockResolvedValue(1)
@@ -344,4 +348,90 @@ it("offers a date for what keeps for long only once it is opened", async () => {
   await user.click(screen.getByRole("button", { name: /^Rice/ }))
   expect(screen.getByText("No date")).toBeTruthy()
   expect(button("Enter the date: Rice")).toBeTruthy()
+})
+
+const photo = new File(["x"], "date.jpg", { type: "image/jpeg" })
+async function takePhoto(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(button("Enter the date: Chicken"))
+  const picker = document.querySelector<HTMLInputElement>("input[type=file]")
+  if (!picker) throw new Error("No file field")
+  await user.upload(picker, photo)
+}
+
+it("offers a photo only with an AI that reads them", async () => {
+  const user = userEvent.setup()
+  show(item("Chicken", { useBy: { source: "unknown" } }))
+  await user.click(button("Enter the date: Chicken"))
+  expect(screen.queryByRole("button", { name: /photo/ })).toBeNull()
+  expect(document.querySelector("input[type=file]")).toBeNull()
+})
+
+it("proposes the date of a photo, and saves it only when told to", async () => {
+  const user = userEvent.setup()
+  readDate = vi.fn<ReadDate>().mockResolvedValue({
+    status: "read",
+    day: "2027-01-05",
+    printed: "Use by 05/01/27",
+  })
+  show(item("Chicken", { useBy: { source: "unknown" } }))
+  await takePhoto(user)
+  expect(await screen.findByText(/Use by 05\/01\/27/)).toBeTruthy()
+  const field = screen.getByLabelText<HTMLInputElement>("Another date")
+  expect(field.value).toBe("2027-01-05")
+  expect(document.activeElement).toBe(field)
+  expect(actions.change).not.toHaveBeenCalled()
+  const form = within(screen.getByRole("form", { name: /^Date on/ }))
+  await user.click(form.getByRole("button", { name: "Save" }))
+  expect(actions.change).toHaveBeenCalledExactlyOnceWith({
+    id: "Chicken",
+    change: { type: "date", useBy: "2027-01-05" },
+  })
+})
+
+it.each([
+  ["no date", { status: "none" }, /cannot be read/],
+  ["an AI failure", { status: "failed", error: "RATE_LIMITED" }, /./],
+  ["a network failure", null, /could not be read/],
+] as const)(
+  "says so after %s, and proposes nothing",
+  async (_, answer, text) => {
+    const user = userEvent.setup()
+    const read = vi.fn<ReadDate>()
+    readDate = answer
+      ? read.mockResolvedValue(answer)
+      : read.mockRejectedValue(new Error("offline"))
+    show(item("Chicken", { useBy: { source: "unknown" } }))
+    await takePhoto(user)
+    const form = within(screen.getByRole("form", { name: /^Date on/ }))
+    await vi.waitFor(() =>
+      expect(form.getByRole("status").textContent).toMatch(text)
+    )
+    expect(screen.getByLabelText<HTMLInputElement>("Another date").value).toBe(
+      ""
+    )
+    expect(button("Read the date from a photo").ariaDisabled).not.toBe("true")
+  }
+)
+
+it("forgets a photo whose date comes too late", async () => {
+  const user = userEvent.setup()
+  let finish: Parameters<ConstructorParameters<typeof Promise>[0]>[0] = () => {}
+  const read = vi.fn<ReadDate>(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve as typeof finish
+      })
+  )
+  readDate = read
+  show(item("Chicken", { useBy: { source: "unknown" } }))
+  await takePhoto(user)
+  expect(button("Reading the date…")).toBeTruthy()
+  const form = within(screen.getByRole("form", { name: /^Date on/ }))
+  await user.click(form.getByRole("button", { name: "Cancel" }))
+  expect(read.mock.calls[0]?.[1].aborted).toBe(true)
+  await user.click(button("Enter the date: Chicken"))
+  finish({ status: "read", day: "2027-01-05", printed: "05/01/27" })
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(screen.getByLabelText<HTMLInputElement>("Another date").value).toBe("")
+  expect(screen.queryByText(/05\/01\/27/)).toBeNull()
 })

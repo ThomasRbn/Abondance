@@ -1,14 +1,8 @@
-import { photoSizes } from "@/photos/sizes"
+import { photoSizes, sentHeader } from "@/photos/sizes"
 import type { ImportError, ImportState } from "./import-status"
 
 /** Pages of one recipe that can be read at once. */
 export const maxPages = 6
-
-/**
- * A page on another site cannot send this header: the browser would ask for
- * permission first, and gets none.
- */
-export const readHeader = "X-Abondance"
 
 export type ReadAnswer =
   | { status: "done"; recipeId: string }
@@ -42,7 +36,7 @@ async function sendPages(pages: Blob[], signal: AbortSignal): Promise<string> {
   for (const page of pages) body.append("page", page)
   const response = await fetch("/api/recipes/read", {
     method: "POST",
-    headers: { [readHeader]: "1" },
+    headers: { [sentHeader]: "1" },
     body,
     signal,
   })

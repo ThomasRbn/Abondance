@@ -13,7 +13,7 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button"
 import { FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { UseByLine } from "@/components/use-by"
+import { type ReadDate, UseByLine } from "@/components/use-by"
 import type { Formatter } from "@/lib/regional"
 import type { Day } from "@/meals/week"
 import { amountLabel, locationLabels } from "@/pantry/labels"
@@ -49,6 +49,7 @@ export function Pantry({
   toPutAway,
   restock,
   today,
+  readDate,
   format,
   actions,
 }: {
@@ -60,6 +61,8 @@ export function Pantry({
   /** The products to buy again. */
   restock: Restock[]
   today: Day
+  /** Null without an AI that reads photos. */
+  readDate: ReadDate | null
   format: Formatter
   actions: PantryActions
 }) {
@@ -201,6 +204,7 @@ export function Pantry({
               key={item.id}
               item={item}
               today={today}
+              readDate={readDate}
               format={format}
               busy={busy}
               rule={restock.find(({ key }) => key === item.key) ?? null}
@@ -355,6 +359,7 @@ function AddStock({
 function StockRow({
   item,
   today,
+  readDate,
   format,
   busy,
   rule,
@@ -363,6 +368,7 @@ function StockRow({
 }: {
   item: StockItem
   today: Day
+  readDate: ReadDate | null
   format: Formatter
   busy: boolean
   /** When it is to buy again. */
@@ -464,6 +470,7 @@ function StockRow({
           name={name}
           useBy={item.useBy}
           today={today}
+          readDate={readDate}
           format={format}
           busy={busy}
           onSave={(useBy) =>

@@ -37,6 +37,14 @@ export const sampleRecipe: CopiedRecipe = {
   unreadable: [],
 }
 
+/** What it reads on any package. */
+const sampleDate = {
+  printed: "À consommer jusqu’au 05/01/31",
+  day: 5,
+  month: 1,
+  year: 31,
+}
+
 const requestSchema = z.object({
   model: z.string(),
   messages: z.array(
@@ -79,7 +87,9 @@ const models: Record<string, (task: string) => Reply | null> = {
       JSON.stringify(
         task === "recipe"
           ? sampleRecipe
-          : { choice: "b", reason: "Ce sont des lentilles." }
+          : task === "package_date"
+            ? sampleDate
+            : { choice: "b", reason: "Ce sont des lentilles." }
       )
     ),
   fenced: () => answer(`\`\`\`json\n${JSON.stringify(sampleRecipe)}\n\`\`\`\n`),
@@ -121,6 +131,10 @@ const models: Record<string, (task: string) => Reply | null> = {
   leaky: () => refuse(400, `Bad request from ${fakeAiKey}`),
   redirect: () => ({ status: 307, headers: { Location: "/stolen" }, body: "" }),
   silent: () => null,
+  "no-date": () =>
+    answer(
+      JSON.stringify({ printed: null, day: null, month: null, year: null })
+    ),
   untitled: () => answer(JSON.stringify({ ...sampleRecipe, title: null })),
   "no-recipe": () =>
     answer(

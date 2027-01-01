@@ -31,6 +31,7 @@ import { Route as AuthedSettingsStoreRouteImport } from './routes/_authed/settin
 import { Route as AuthedShoppingOnlineRouteImport } from './routes/_authed/shopping_.online'
 import { Route as AuthedWeekIndexRouteImport } from './routes/_authed/week/index'
 import { Route as AuthedWeekAddRouteImport } from './routes/_authed/week/add'
+import { Route as ApiPantryDateRouteImport } from './routes/api/pantry.date'
 import { Route as ApiRecipesExportRouteImport } from './routes/api/recipes.export'
 import { Route as ApiRecipesReadRouteImport } from './routes/api/recipes.read'
 import { Route as AuthedRecipesRecipeIdIndexRouteImport } from './routes/_authed/recipes/$recipeId/index'
@@ -149,6 +150,11 @@ const AuthedWeekAddRoute = AuthedWeekAddRouteImport.update({
   path: '/week/add',
   getParentRoute: () => AuthedRoute,
 } as any)
+const ApiPantryDateRoute = ApiPantryDateRouteImport.update({
+  id: '/api/pantry/date',
+  path: '/api/pantry/date',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRecipesExportRoute = ApiRecipesExportRouteImport.update({
   id: '/api/recipes/export',
   path: '/api/recipes/export',
@@ -208,6 +214,7 @@ export interface FileRoutesByFullPath {
   '/settings/store': typeof AuthedSettingsStoreRoute
   '/shopping/online': typeof AuthedShoppingOnlineRoute
   '/week/add': typeof AuthedWeekAddRoute
+  '/api/pantry/date': typeof ApiPantryDateRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/api/recipes/read': typeof ApiRecipesReadRoute
   '/ingredients/': typeof AuthedIngredientsIndexRoute
@@ -238,6 +245,7 @@ export interface FileRoutesByTo {
   '/settings/store': typeof AuthedSettingsStoreRoute
   '/shopping/online': typeof AuthedShoppingOnlineRoute
   '/week/add': typeof AuthedWeekAddRoute
+  '/api/pantry/date': typeof ApiPantryDateRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/api/recipes/read': typeof ApiRecipesReadRoute
   '/ingredients': typeof AuthedIngredientsIndexRoute
@@ -270,6 +278,7 @@ export interface FileRoutesById {
   '/_authed/settings_/store': typeof AuthedSettingsStoreRoute
   '/_authed/shopping_/online': typeof AuthedShoppingOnlineRoute
   '/_authed/week/add': typeof AuthedWeekAddRoute
+  '/api/pantry/date': typeof ApiPantryDateRoute
   '/api/recipes/export': typeof ApiRecipesExportRoute
   '/api/recipes/read': typeof ApiRecipesReadRoute
   '/_authed/ingredients/': typeof AuthedIngredientsIndexRoute
@@ -302,6 +311,7 @@ export interface FileRouteTypes {
     | '/settings/store'
     | '/shopping/online'
     | '/week/add'
+    | '/api/pantry/date'
     | '/api/recipes/export'
     | '/api/recipes/read'
     | '/ingredients/'
@@ -332,6 +342,7 @@ export interface FileRouteTypes {
     | '/settings/store'
     | '/shopping/online'
     | '/week/add'
+    | '/api/pantry/date'
     | '/api/recipes/export'
     | '/api/recipes/read'
     | '/ingredients'
@@ -363,6 +374,7 @@ export interface FileRouteTypes {
     | '/_authed/settings_/store'
     | '/_authed/shopping_/online'
     | '/_authed/week/add'
+    | '/api/pantry/date'
     | '/api/recipes/export'
     | '/api/recipes/read'
     | '/_authed/ingredients/'
@@ -379,6 +391,7 @@ export interface RootRouteChildren {
   SetupRoute: typeof SetupRoute
   SignInRoute: typeof SignInRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiPantryDateRoute: typeof ApiPantryDateRoute
   ApiRecipesExportRoute: typeof ApiRecipesExportRoute
   ApiRecipesReadRoute: typeof ApiRecipesReadRoute
   ApiPhotosPhotoIdSizeRoute: typeof ApiPhotosPhotoIdSizeRoute
@@ -541,6 +554,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedWeekAddRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/api/pantry/date': {
+      id: '/api/pantry/date'
+      path: '/api/pantry/date'
+      fullPath: '/api/pantry/date'
+      preLoaderRoute: typeof ApiPantryDateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/recipes/export': {
       id: '/api/recipes/export'
       path: '/api/recipes/export'
@@ -649,6 +669,7 @@ const rootRouteChildren: RootRouteChildren = {
   SetupRoute: SetupRoute,
   SignInRoute: SignInRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiPantryDateRoute: ApiPantryDateRoute,
   ApiRecipesExportRoute: ApiRecipesExportRoute,
   ApiRecipesReadRoute: ApiRecipesReadRoute,
   ApiPhotosPhotoIdSizeRoute: ApiPhotosPhotoIdSizeRoute,

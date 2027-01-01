@@ -5,6 +5,7 @@ import { Pantry } from "@/components/pantry"
 import { useFormatter } from "@/lib/use-formatter"
 import { useToday } from "@/meals/use-today"
 import { today } from "@/meals/week"
+import { readPackageDate } from "@/pantry/package-date"
 import {
   addStockFn,
   changeStockFn,
@@ -24,7 +25,8 @@ export const Route = createFileRoute("/_authed/pantry")({
 
 function PantryPage() {
   const router = useRouter()
-  const { items, names, toPutAway, restock, day } = Route.useLoaderData()
+  const { items, names, toPutAway, restock, canReadDates, day } =
+    Route.useLoaderData()
   const add = useServerFn(addStockFn)
   const change = useServerFn(changeStockFn)
   const setRestock = useServerFn(setRestockFn)
@@ -38,6 +40,7 @@ function PantryPage() {
         restock={restock}
         today={useToday(day)}
         format={useFormatter()}
+        readDate={canReadDates ? readPackageDate : null}
         actions={{
           add: (data) => add({ data }),
           change: (data) => change({ data }),

@@ -55,18 +55,18 @@ The containers restart on their own after a crash or a server reboot, as long as
 
 All settings are in `.env`. Restart after a change: `docker compose up -d`.
 
-| Setting             | Default        | Meaning                                                                                               |
-| ------------------- | -------------- | ----------------------------------------------------------------------------------------------------- |
-| `POSTGRES_PASSWORD` | none, required | Database password. Letters and digits only.                                                           |
+| Setting             | Default        | Meaning                                                                                                       |
+| ------------------- | -------------- | ------------------------------------------------------------------------------------------------------------- |
+| `POSTGRES_PASSWORD` | none, required | Database password. Letters and digits only.                                                                   |
 | `AUTH_SECRET`       | auto-generated | Optional session signing and AI key encryption secret (32+ chars). Stored in `/data/.auth-secret` when unset. |
 | `APP_URL`           | auto-detected  | Optional public URL (`https://…`). Used to mark session cookies `Secure` when no proxy header is set.         |
-| `ABONDANCE_TAG`     | `main`         | Image version: `main` follows the latest build, `sha-<commit>` pins one.                              |
-| `ABONDANCE_ADDRESS` | `127.0.0.1`    | Where the app listens. `0.0.0.0` makes it reachable from other machines.                              |
-| `ABONDANCE_PORT`    | `3000`         | Port of the app on the server.                                                                        |
-| `BACKUP_SCHEDULE`   | `30 3 * * *`   | When to back up, in cron format.                                                                      |
-| `BACKUP_KEEP_DAYS`  | `14`           | How long to keep backups.                                                                             |
-| `BACKUP_DIR`        | `./backups`    | Where backups are written on the server.                                                              |
-| `TZ`                | `Europe/Paris` | Time zone of the backup schedule.                                                                     |
+| `ABONDANCE_TAG`     | `main`         | Image version: `main` follows the latest build, `sha-<commit>` pins one.                                      |
+| `ABONDANCE_ADDRESS` | `127.0.0.1`    | Where the app listens. `0.0.0.0` makes it reachable from other machines.                                      |
+| `ABONDANCE_PORT`    | `3000`         | Port of the app on the server.                                                                                |
+| `BACKUP_SCHEDULE`   | `30 3 * * *`   | When to back up, in cron format.                                                                              |
+| `BACKUP_KEEP_DAYS`  | `14`           | How long to keep backups.                                                                                     |
+| `BACKUP_DIR`        | `./backups`    | Where backups are written on the server.                                                                      |
+| `TZ`                | `Europe/Paris` | Time zone of the backup schedule.                                                                             |
 
 ### Photos in S3-compatible storage
 

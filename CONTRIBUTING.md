@@ -26,17 +26,17 @@ bun run dev        # http://localhost:3000
 
 Defaults in [`.env.example`](.env.example) match [`compose.yaml`](compose.yaml) for local development. All runtime variables are validated by [`src/env.ts`](src/env.ts):
 
-| Variable               | Purpose                                                                                                                                      |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`         | PostgreSQL URL for the app (`postgres://…`). Required.                                                                                       |
-| `TEST_DATABASE_URL`    | PostgreSQL URL for automated tests. Tests needing a database skip without it.                                                                |
-| `DATA_DIR`             | Folder for local photo storage and `.auth-secret` (`./data` in `.env.example`, ignored by git; defaults to `/data` when unset).              |
-| `AUTH_SECRET`          | Optional session signing and AI key encryption secret (32+ chars). Auto-generated in `<DATA_DIR>/.auth-secret` or memory when unset.         |
-| `APP_URL`              | Optional public `http://` or `https://` URL.                                                                                                 |
-| `APP_ROLE`             | Optional `web` or `worker`. Leave unset in development so one process serves HTTP and runs background jobs.                                  |
-| `TEST_S3_ENDPOINT`     | Enables S3 storage tests (`http://localhost:7070` after `bun run s3:up`).                                                                    |
-| `S3_*`                 | Optional S3-compatible photo storage (`S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`; `S3_REGION` defaults to `us-east-1`). If any `S3_*` variable is set, all four required ones must be set. |
-| `OPEN_FOOD_FACTS_URL`  | Optional alternate Open Food Facts base URL (`http://` or `https://`), such as a mirror. Defaults to `https://world.openfoodfacts.org`.      |
+| Variable              | Purpose                                                                                                                                                                                                                |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`        | PostgreSQL URL for the app (`postgres://…`). Required.                                                                                                                                                                 |
+| `TEST_DATABASE_URL`   | PostgreSQL URL for automated tests. Tests needing a database skip without it.                                                                                                                                          |
+| `DATA_DIR`            | Folder for local photo storage and `.auth-secret` (`./data` in `.env.example`, ignored by git; defaults to `/data` when unset).                                                                                        |
+| `AUTH_SECRET`         | Optional session signing and AI key encryption secret (32+ chars). Auto-generated in `<DATA_DIR>/.auth-secret` or memory when unset.                                                                                   |
+| `APP_URL`             | Optional public `http://` or `https://` URL.                                                                                                                                                                           |
+| `APP_ROLE`            | Optional `web` or `worker`. Leave unset in development so one process serves HTTP and runs background jobs.                                                                                                            |
+| `TEST_S3_ENDPOINT`    | Enables S3 storage tests (`http://localhost:7070` after `bun run s3:up`).                                                                                                                                              |
+| `S3_*`                | Optional S3-compatible photo storage (`S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`; `S3_REGION` defaults to `us-east-1`). If any `S3_*` variable is set, all four required ones must be set. |
+| `OPEN_FOOD_FACTS_URL` | Optional alternate Open Food Facts base URL (`http://` or `https://`), such as a mirror. Defaults to `https://world.openfoodfacts.org`.                                                                                |
 
 ### Photo storage locally
 
@@ -50,34 +50,34 @@ bun run s3:up
 
 ### Common commands
 
-| Command                   | Purpose                                              |
-| ------------------------- | ---------------------------------------------------- |
-| `bun run dev`             | Start the dev server on `http://localhost:3000`      |
-| `bun run build`           | Build the production bundle                          |
-| `bun run start`           | Run the production build (applies migrations first)  |
-| `bun run check`           | Lint and format check with Biome                     |
-| `bun run fix`             | Apply safe Biome lint and format fixes               |
-| `bun run typecheck`       | Compile i18n messages and check TypeScript types     |
-| `bun run i18n:check`      | Check translation files with Inlang                  |
-| `bun run secrets:check`   | Scan the whole git history for secrets (needs Docker)|
-| `bun run db:up`           | Start local PostgreSQL                               |
-| `bun run s3:up`           | Start local S3 gateway for storage tests             |
-| `bun run db:down`         | Stop local Docker Compose services                   |
-| `bun run db:generate`     | Generate a migration after editing `src/db/schema.ts`|
-| `bun run db:migrate`      | Apply pending migrations to `DATABASE_URL`           |
-| `bun run db:studio`       | Browse the local database with Drizzle Studio        |
+| Command                 | Purpose                                               |
+| ----------------------- | ----------------------------------------------------- |
+| `bun run dev`           | Start the dev server on `http://localhost:3000`       |
+| `bun run build`         | Build the production bundle                           |
+| `bun run start`         | Run the production build (applies migrations first)   |
+| `bun run check`         | Lint and format check with Biome                      |
+| `bun run fix`           | Apply safe Biome lint and format fixes                |
+| `bun run typecheck`     | Compile i18n messages and check TypeScript types      |
+| `bun run i18n:check`    | Check translation files with Inlang                   |
+| `bun run secrets:check` | Scan the whole git history for secrets (needs Docker) |
+| `bun run db:up`         | Start local PostgreSQL                                |
+| `bun run s3:up`         | Start local S3 gateway for storage tests              |
+| `bun run db:down`       | Stop local Docker Compose services                    |
+| `bun run db:generate`   | Generate a migration after editing `src/db/schema.ts` |
+| `bun run db:migrate`    | Apply pending migrations to `DATABASE_URL`            |
+| `bun run db:studio`     | Browse the local database with Drizzle Studio         |
 
 ## Test suites
 
 Tests live next to the code they cover (`src/**/*.test.{ts,tsx}`), except built-app and Docker suites, which live in [`tests/`](tests/).
 
-| Command               | Needs                                                                        | What it covers                                                                                                                                      |
-| --------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bun run test`        | Nothing for pure unit/component tests; `TEST_DATABASE_URL` (`bun run db:up`) for DB tests; `TEST_S3_ENDPOINT` (`bun run s3:up`) for S3 tests | `src/**/*.test.{ts,tsx}`: domain logic, validation, migrations, translations, storage and components. Use `bun run test:watch` while developing.    |
-| `bun run test:server` | `bun run build` first, `TEST_DATABASE_URL` (`bun run db:up`); `TEST_S3_ENDPOINT` for S3 cases | `tests/server/`: the built app run as in production (`node scripts/start.ts`), including `/api/health`, static assets, auth, photos, exports, AI, startup/shutdown, deploy script tests and a proxy that cuts or stalls PostgreSQL. |
-| `bun run test:e2e`    | `bun run build` first, `TEST_DATABASE_URL` (`bun run db:up`), Playwright Chromium | `tests/e2e/`: the built app in Chromium on desktop and phone viewports (uses a fresh `abondance_e2e` database, temp `DATA_DIR` and a local fake Open Food Facts server). |
-| `bun run test:docker` | Docker                                                                       | `tests/docker/`: builds the `web`, `worker` and `backup` images and runs `deploy/compose.yaml` (install, backups, restores, damaged archives, full disk, interruptions, updates, crashes). |
-| `bun run test:all`    | All of the above                                                             | Runs `test`, `build`, `test:server`, `test:e2e` and `test:docker` in order.                                                                         |
+| Command               | Needs                                                                                                                                        | What it covers                                                                                                                                                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run test`        | Nothing for pure unit/component tests; `TEST_DATABASE_URL` (`bun run db:up`) for DB tests; `TEST_S3_ENDPOINT` (`bun run s3:up`) for S3 tests | `src/**/*.test.{ts,tsx}`: domain logic, validation, migrations, translations, storage and components. Use `bun run test:watch` while developing.                                                                                    |
+| `bun run test:server` | `bun run build` first, `TEST_DATABASE_URL` (`bun run db:up`); `TEST_S3_ENDPOINT` for S3 cases                                                | `tests/server/`: the built app run as in production (`node scripts/start.ts`), including `/api/health`, static assets, auth, photos, exports, AI, startup/shutdown, deploy script tests and a proxy that cuts or stalls PostgreSQL. |
+| `bun run test:e2e`    | `bun run build` first, `TEST_DATABASE_URL` (`bun run db:up`), Playwright Chromium                                                            | `tests/e2e/`: the built app in Chromium on desktop and phone viewports (uses a fresh `abondance_e2e` database, temp `DATA_DIR` and a local fake Open Food Facts server).                                                            |
+| `bun run test:docker` | Docker                                                                                                                                       | `tests/docker/`: builds the `web`, `worker` and `backup` images and runs `deploy/compose.yaml` (install, backups, restores, damaged archives, full disk, interruptions, updates, crashes).                                          |
+| `bun run test:all`    | All of the above                                                                                                                             | Runs `test`, `build`, `test:server`, `test:e2e` and `test:docker` in order.                                                                                                                                                         |
 
 Each database test that modifies the schema creates and drops its own temporary database.
 

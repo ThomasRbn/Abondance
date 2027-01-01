@@ -6,7 +6,12 @@ import { addStock, changeStock, listStock } from "@/pantry/pantry.server"
 import { createRecipe } from "@/recipes/recipes.server"
 import { readShoppingList } from "@/shopping/shopping.server"
 import { createTemporaryDatabase, testDatabaseUrl } from "@/test/database"
-import { cookMeal, uncookMeal } from "./cooking.server"
+import {
+  cookMeal,
+  cookRecipe,
+  findMealToCook,
+  uncookMeal,
+} from "./cooking.server"
 import type { CookMeal } from "./meals.schema"
 import { addMeal, readWeek, removeMeal } from "./meals.server"
 
@@ -264,5 +269,41 @@ describe.skipIf(!testDatabaseUrl)("cooking", () => {
     const gone = { ok: false, error: "MEAL_GONE" }
     expect(await cook(id)).toEqual(gone)
     expect(await uncook(id)).toEqual(gone)
+  })
+
+  it("finds the planned meal that is being cooked", async () => {
+    const { db } = connection
+    const find = () => findMealToCook(db, cake, today)
+    expect(await find()).toBeNull()
+    // Another day is another meal, even forgotten.
+    await plan("2026-12-15")
+    await plan("2026-12-17")
+    expect(await find()).toBeNull()
+    const undated = await plan(null, 3)
+    expect(await find()).toEqual({ id: undated, date: null, servings: 3 })
+    const planned = await plan(today, 4)
+    expect(await find()).toEqual({ id: planned, date: today, servings: 4 })
+    await cook(planned)
+    expect(await find()).toMatchObject({ id: undated })
+  })
+
+  it("cooks what nobody planned once, even sent twice", async () => {
+    const { db } = connection
+    await put("Flour", grams(1000))
+    const id = "00000000-0000-4000-8000-000000000001"
+    const meal = { id, recipeId: cake, servings: 4 }
+    const results = await Promise.all([
+      cookRecipe(db, meal, today),
+      cookRecipe(db, meal, today),
+    ])
+    expect(results).toEqual([{ ok: true }, { ok: true }])
+    expect(await pantry()).toEqual(["Flour 600g"])
+    expect(await meals()).toMatchObject([{ id, date: today, servings: 4 }])
+    expect(await uncook(id)).toEqual(done)
+    await removeMeal(db, id)
+    expect(await pantry()).toEqual(["Flour 1000g"])
+    await db.delete(recipe)
+    expect(await cookRecipe(db, meal, today)).toMatchObject({ ok: false })
+    expect(await pantry()).toEqual(["Flour 1000g"])
   })
 })

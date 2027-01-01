@@ -3,8 +3,18 @@ import { z } from "zod"
 import { requireCurrentSession } from "@/auth/session.server"
 import { getDb } from "@/db/index.server"
 import { getLocale } from "@/paraglide/runtime"
-import { cookMeal, uncookMeal } from "./cooking.server"
-import { addMealSchema, cookMealSchema, updateMealSchema } from "./meals.schema"
+import {
+  cookMeal,
+  cookRecipe,
+  findMealToCook,
+  uncookMeal,
+} from "./cooking.server"
+import {
+  addMealSchema,
+  cookMealSchema,
+  cookRecipeSchema,
+  updateMealSchema,
+} from "./meals.schema"
 import { addMeal, readWeek, removeMeal, updateMeal } from "./meals.server"
 import { daySchema } from "./week"
 
@@ -34,6 +44,22 @@ export const cookMealFn = createServerFn({ method: "POST" })
   .handler(async ({ data: { today, ...meal } }) => {
     await requireCurrentSession()
     return cookMeal(getDb(), meal, today)
+  })
+
+export const getMealToCook = createServerFn({ method: "GET" })
+  .validator(z.object({ recipeId: z.uuid(), today: daySchema }))
+  .handler(async ({ data }) => {
+    await requireCurrentSession()
+    const meal = await findMealToCook(getDb(), data.recipeId, data.today)
+    // For a meal nobody planned. Browsers only make ids over HTTPS.
+    return { meal, newId: crypto.randomUUID() }
+  })
+
+export const cookRecipeFn = createServerFn({ method: "POST" })
+  .validator(cookRecipeSchema.extend({ today: daySchema }))
+  .handler(async ({ data: { today, ...recipe } }) => {
+    await requireCurrentSession()
+    return cookRecipe(getDb(), recipe, today)
   })
 
 export const uncookMealFn = createServerFn({ method: "POST" })

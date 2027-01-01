@@ -1,5 +1,6 @@
 import {
   CaretDownIcon,
+  CookingPotIcon,
   DownloadSimpleIcon,
   PencilSimpleIcon,
 } from "@phosphor-icons/react"
@@ -21,6 +22,7 @@ import { PagePhotos } from "@/components/page-photos"
 import { exportAction } from "@/components/recipe-export"
 import { RecipeIngredients } from "@/components/recipe-ingredients"
 import { RecipePhoto, sendRecipePhoto } from "@/components/recipe-photo"
+import { StepSettings } from "@/components/step-settings"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useFormatter } from "@/lib/use-formatter"
 import { addMealFn, removeMealFn } from "@/meals/meals.functions"
@@ -119,6 +121,16 @@ function RecipePage() {
           {details.join(" · ")}
         </p>
         {recipe.source && <Source source={recipe.source} />}
+        {recipe.steps.length > 0 && (
+          <Link
+            to="/recipes/$recipeId/cook"
+            params={{ recipeId: recipe.id }}
+            className={cn(buttonVariants(), "h-13")}
+          >
+            <CookingPotIcon aria-hidden="true" />
+            {m.cooking_start()}
+          </Link>
+        )}
         <AddToWeek
           key={`week-${recipe.id}`}
           add={() => plan({ data: { recipeId: recipe.id, date: null } })}
@@ -242,25 +254,5 @@ function Source({ source }: { source: string }) {
         </>
       )}
     </p>
-  )
-}
-
-function StepSettings({ settings }: { settings: string[] }) {
-  if (settings.length === 0) return null
-  return (
-    <ul
-      aria-label={m.recipe_step_settings()}
-      className="flex flex-wrap gap-1.5"
-    >
-      {settings.map((setting, index) => (
-        <li
-          // biome-ignore lint/suspicious/noArrayIndexKey: the list never changes in place
-          key={index}
-          className="rounded-full bg-info-soft px-3 py-1 text-[13px] font-semibold wrap-anywhere text-info-ink"
-        >
-          {setting}
-        </li>
-      ))}
-    </ul>
   )
 }

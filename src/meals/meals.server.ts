@@ -63,7 +63,10 @@ export async function readWeek(
 }
 
 /** Nobody has checked the others yet. Kept until the meal is saved. */
-async function canPlan(tx: Transaction, recipeId: string): Promise<boolean> {
+export async function canPlan(
+  tx: Transaction,
+  recipeId: string
+): Promise<boolean> {
   const found = await tx
     .select({ id: recipe.id })
     .from(recipe)

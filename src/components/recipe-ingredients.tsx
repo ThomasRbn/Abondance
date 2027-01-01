@@ -16,6 +16,30 @@ export function RecipeIngredients({
   format: Formatter
 }) {
   const [servings, setServings] = useState(recipe.servings)
+  return (
+    <Ingredients
+      recipe={recipe}
+      format={format}
+      servings={servings}
+      setServings={setServings}
+    />
+  )
+}
+
+/** The same, for a screen that needs to know how many people it is for. */
+export function Ingredients({
+  recipe,
+  format,
+  servings,
+  setServings,
+  titleRef,
+}: {
+  recipe: Pick<Recipe, "servings" | "ingredients">
+  format: Formatter
+  servings: number
+  setServings: React.Dispatch<React.SetStateAction<number>>
+  titleRef?: React.Ref<HTMLHeadingElement>
+}) {
   const count = useRef<HTMLParagraphElement>(null)
 
   return (
@@ -23,7 +47,12 @@ export function RecipeIngredients({
       aria-labelledby="ingredients-title"
       className="flex min-w-0 flex-col gap-3"
     >
-      <h2 id="ingredients-title" className="text-lg font-semibold">
+      <h2
+        ref={titleRef}
+        tabIndex={titleRef ? -1 : undefined}
+        id="ingredients-title"
+        className="text-lg font-semibold outline-none"
+      >
         {m.recipe_ingredients_title()}
       </h2>
       {recipe.ingredients.length === 0 ? (

@@ -35,6 +35,7 @@ import { Route as ApiPantryDateRouteImport } from './routes/api/pantry.date'
 import { Route as ApiRecipesExportRouteImport } from './routes/api/recipes.export'
 import { Route as ApiRecipesReadRouteImport } from './routes/api/recipes.read'
 import { Route as AuthedRecipesRecipeIdIndexRouteImport } from './routes/_authed/recipes/$recipeId/index'
+import { Route as AuthedRecipesRecipeIdCookRouteImport } from './routes/_authed/recipes/$recipeId/cook'
 import { Route as AuthedRecipesRecipeIdEditRouteImport } from './routes/_authed/recipes/$recipeId/edit'
 import { Route as AuthedRecipesRecipeIdReviewRouteImport } from './routes/_authed/recipes/$recipeId/review'
 import { Route as ApiPhotosPhotoIdSizeRouteImport } from './routes/api/photos.$photoId.$size'
@@ -171,6 +172,12 @@ const AuthedRecipesRecipeIdIndexRoute =
     path: '/recipes/$recipeId/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedRecipesRecipeIdCookRoute =
+  AuthedRecipesRecipeIdCookRouteImport.update({
+    id: '/recipes/$recipeId/cook',
+    path: '/recipes/$recipeId/cook',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedRecipesRecipeIdEditRoute =
   AuthedRecipesRecipeIdEditRouteImport.update({
     id: '/recipes/$recipeId/edit',
@@ -219,6 +226,7 @@ export interface FileRoutesByFullPath {
   '/api/recipes/read': typeof ApiRecipesReadRoute
   '/ingredients/': typeof AuthedIngredientsIndexRoute
   '/week/': typeof AuthedWeekIndexRoute
+  '/recipes/$recipeId/cook': typeof AuthedRecipesRecipeIdCookRoute
   '/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
   '/recipes/$recipeId/review': typeof AuthedRecipesRecipeIdReviewRoute
   '/api/photos/$photoId/$size': typeof ApiPhotosPhotoIdSizeRoute
@@ -250,6 +258,7 @@ export interface FileRoutesByTo {
   '/api/recipes/read': typeof ApiRecipesReadRoute
   '/ingredients': typeof AuthedIngredientsIndexRoute
   '/week': typeof AuthedWeekIndexRoute
+  '/recipes/$recipeId/cook': typeof AuthedRecipesRecipeIdCookRoute
   '/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
   '/recipes/$recipeId/review': typeof AuthedRecipesRecipeIdReviewRoute
   '/api/photos/$photoId/$size': typeof ApiPhotosPhotoIdSizeRoute
@@ -283,6 +292,7 @@ export interface FileRoutesById {
   '/api/recipes/read': typeof ApiRecipesReadRoute
   '/_authed/ingredients/': typeof AuthedIngredientsIndexRoute
   '/_authed/week/': typeof AuthedWeekIndexRoute
+  '/_authed/recipes/$recipeId/cook': typeof AuthedRecipesRecipeIdCookRoute
   '/_authed/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
   '/_authed/recipes/$recipeId/review': typeof AuthedRecipesRecipeIdReviewRoute
   '/api/photos/$photoId/$size': typeof ApiPhotosPhotoIdSizeRoute
@@ -316,6 +326,7 @@ export interface FileRouteTypes {
     | '/api/recipes/read'
     | '/ingredients/'
     | '/week/'
+    | '/recipes/$recipeId/cook'
     | '/recipes/$recipeId/edit'
     | '/recipes/$recipeId/review'
     | '/api/photos/$photoId/$size'
@@ -347,6 +358,7 @@ export interface FileRouteTypes {
     | '/api/recipes/read'
     | '/ingredients'
     | '/week'
+    | '/recipes/$recipeId/cook'
     | '/recipes/$recipeId/edit'
     | '/recipes/$recipeId/review'
     | '/api/photos/$photoId/$size'
@@ -379,6 +391,7 @@ export interface FileRouteTypes {
     | '/api/recipes/read'
     | '/_authed/ingredients/'
     | '/_authed/week/'
+    | '/_authed/recipes/$recipeId/cook'
     | '/_authed/recipes/$recipeId/edit'
     | '/_authed/recipes/$recipeId/review'
     | '/api/photos/$photoId/$size'
@@ -582,6 +595,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedRecipesRecipeIdIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/recipes/$recipeId/cook': {
+      id: '/_authed/recipes/$recipeId/cook'
+      path: '/recipes/$recipeId/cook'
+      fullPath: '/recipes/$recipeId/cook'
+      preLoaderRoute: typeof AuthedRecipesRecipeIdCookRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/recipes/$recipeId/edit': {
       id: '/_authed/recipes/$recipeId/edit'
       path: '/recipes/$recipeId/edit'
@@ -632,6 +652,7 @@ interface AuthedRouteChildren {
   AuthedWeekAddRoute: typeof AuthedWeekAddRoute
   AuthedIngredientsIndexRoute: typeof AuthedIngredientsIndexRoute
   AuthedWeekIndexRoute: typeof AuthedWeekIndexRoute
+  AuthedRecipesRecipeIdCookRoute: typeof AuthedRecipesRecipeIdCookRoute
   AuthedRecipesRecipeIdEditRoute: typeof AuthedRecipesRecipeIdEditRoute
   AuthedRecipesRecipeIdReviewRoute: typeof AuthedRecipesRecipeIdReviewRoute
   AuthedRecipesRecipeIdIndexRoute: typeof AuthedRecipesRecipeIdIndexRoute
@@ -656,6 +677,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedWeekAddRoute: AuthedWeekAddRoute,
   AuthedIngredientsIndexRoute: AuthedIngredientsIndexRoute,
   AuthedWeekIndexRoute: AuthedWeekIndexRoute,
+  AuthedRecipesRecipeIdCookRoute: AuthedRecipesRecipeIdCookRoute,
   AuthedRecipesRecipeIdEditRoute: AuthedRecipesRecipeIdEditRoute,
   AuthedRecipesRecipeIdReviewRoute: AuthedRecipesRecipeIdReviewRoute,
   AuthedRecipesRecipeIdIndexRoute: AuthedRecipesRecipeIdIndexRoute,

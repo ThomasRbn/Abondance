@@ -599,6 +599,8 @@ export type StockState = {
   isFinished: boolean
   /** Absent from the oldest movements. */
   isUncertain?: boolean
+  /** Absent from the oldest movements. */
+  useBy?: string | null
 }
 
 /**
@@ -619,6 +621,8 @@ export const stockItem = pgTable(
     isFinished: boolean().notNull().default(false),
     /** What was cooked says otherwise. See also isOld in pantry/names.ts. */
     isUncertain: boolean().notNull().default(false),
+    /** Read on the package. An estimate is never saved: see pantry/use-by.ts. */
+    useBy: date({ mode: "string" }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })
       .notNull()

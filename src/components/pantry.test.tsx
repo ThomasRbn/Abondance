@@ -21,6 +21,7 @@ const item = (name: string, change: Partial<StockItem> = {}): StockItem => ({
   location: "cupboard",
   amount: { tracking: "approximate", level: "full" },
   isUncertain: false,
+  useBy: null,
   ...change,
 })
 const actions = {
@@ -32,17 +33,18 @@ const actions = {
 }
 let waiting = 0
 let restock: Restock[] = []
-const show = (...items: StockItem[]) =>
-  render(
-    <Pantry
-      items={items}
-      names={["Rice"]}
-      toPutAway={waiting}
-      restock={restock}
-      format={createFormatter("en", { region: "FR", currency: "EUR" })}
-      actions={actions}
-    />
-  )
+const pantryOf = (items: StockItem[]) => (
+  <Pantry
+    items={items}
+    names={["Rice"]}
+    toPutAway={waiting}
+    restock={restock}
+    today="2026-12-30"
+    format={createFormatter("en", { region: "FR", currency: "EUR" })}
+    actions={actions}
+  />
+)
+const show = (...items: StockItem[]) => render(pantryOf(items))
 const button = (name: string) => screen.getByRole("button", { name })
 const adding = () => within(screen.getByRole("form", { name: "Add a product" }))
 
@@ -264,4 +266,94 @@ it("lists the restock levels, even of what is finished", async () => {
   expect(levels.getByText(/^Less than 500\sg$/)).toBeTruthy()
   await user.click(button("Remove restock level: Coffee"))
   expect(actions.restock).toHaveBeenCalledWith({ name: "Coffee", rule: null })
+})
+
+it("never shows an estimate as certain, nor an unknown date as safe", () => {
+  show(
+    item("Chicken", { useBy: { source: "unknown" } }),
+    item("Ham", { useBy: { source: "entered", day: "2027-01-02" } }),
+    item("Trout", { useBy: { source: "entered", day: "2026-12-29" } }),
+    item("Eggs", { useBy: { source: "estimated", day: "2026-12-30" } }),
+    item("Butter", { useBy: { source: "estimated", day: "2026-12-29" } }),
+    item("Rice")
+  )
+  const texts = screen.getAllByRole("listitem").map((row) => row.textContent)
+  expect(texts[0]).toContain("Unknown date")
+  expect(texts[1]).toMatch(/Use by .*2027/)
+  expect(texts[2]).toContain("Date passed: ")
+  // Still good on the day itself.
+  expect(texts[3]).toContain("Estimate: around ")
+  expect(texts[4]).toContain("Estimate passed: around ")
+  expect(texts[5]).not.toMatch(/date/i)
+})
+
+it("enters a date in two taps, and undoes it", async () => {
+  const user = userEvent.setup()
+  show(item("Chicken", { useBy: { source: "unknown" } }))
+  await user.click(button("Enter the date: Chicken"))
+  await user.click(screen.getByRole("button", { name: /\b2 January 2027/ }))
+  expect(actions.change).toHaveBeenCalledExactlyOnceWith({
+    id: "Chicken",
+    change: { type: "date", useBy: "2027-01-02" },
+  })
+  expect(await screen.findByText("Date saved: Chicken")).toBeTruthy()
+  expect(screen.queryByRole("form", { name: /^Date on/ })).toBeNull()
+  await user.click(button("Undo"))
+  expect(actions.undo).toHaveBeenCalledWith(2)
+})
+
+it("takes a date further away, refuses a wrong one, and removes it", async () => {
+  const user = userEvent.setup()
+  show(item("Ham", { useBy: { source: "entered", day: "2027-01-02" } }))
+  await user.click(button("Change the date: Ham"))
+  const form = within(screen.getByRole("form", { name: /^Date on/ }))
+  const field = form.getByLabelText("Another date")
+  await user.clear(field)
+  await user.click(form.getByRole("button", { name: "Save" }))
+  expect(form.getByText("Enter a valid date.")).toBeTruthy()
+  expect(document.activeElement).toBe(field)
+  expect(actions.change).not.toHaveBeenCalled()
+  await user.type(field, "2027-03-15")
+  await user.click(form.getByRole("button", { name: "Save" }))
+  expect(actions.change).toHaveBeenLastCalledWith({
+    id: "Ham",
+    change: { type: "date", useBy: "2027-03-15" },
+  })
+  await user.click(button("Change the date: Ham"))
+  await user.click(button("Remove the date"))
+  expect(actions.change).toHaveBeenLastCalledWith({
+    id: "Ham",
+    change: { type: "date", useBy: null },
+  })
+})
+
+it("keeps the question open when the date was not saved", async () => {
+  const user = userEvent.setup()
+  actions.change.mockRejectedValue(new Error("offline"))
+  show(item("Chicken", { useBy: { source: "unknown" } }))
+  await user.click(button("Enter the date: Chicken"))
+  await user.click(screen.getByRole("button", { name: /30 December 2026/ }))
+  expect(screen.getByRole("alert").textContent).not.toBe("")
+  expect(screen.getByRole("form", { name: /^Date on/ })).toBeTruthy()
+})
+
+it("offers a date for what keeps for long only once it is opened", async () => {
+  const user = userEvent.setup()
+  show(item("Rice"))
+  expect(screen.queryByRole("button", { name: /the date/ })).toBeNull()
+  await user.click(screen.getByRole("button", { name: /^Rice/ }))
+  expect(screen.getByText("No date")).toBeTruthy()
+  expect(button("Enter the date: Rice")).toBeTruthy()
+})
+
+it("follows a date undone while its question is open", async () => {
+  const user = userEvent.setup()
+  const ham = (day: string) =>
+    item("Ham", { useBy: { source: "entered", day } })
+  const { rerender } = show(ham("2027-01-05"))
+  await user.click(button("Change the date: Ham"))
+  rerender(pantryOf([ham("2027-01-02")]))
+  expect(screen.getByLabelText<HTMLInputElement>("Another date").value).toBe(
+    "2027-01-02"
+  )
 })

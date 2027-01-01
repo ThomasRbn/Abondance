@@ -112,3 +112,31 @@ test("buys only what the pantry does not have", async ({ page }, testInfo) => {
   await page.getByRole("button", { name: "Retirer" }).click()
   await expect(page.getByRole("status")).toContainText("Repas retiré")
 })
+
+test("asks for the date of what is risky, in two taps", async ({
+  page,
+}, testInfo) => {
+  const name = `Rillettes ${testInfo.project.name}`
+  await signInAsDefault(page)
+  await page.goto("/pantry")
+  await page.waitForLoadState("networkidle")
+  const form = page.getByRole("form", { name: "Ajouter un produit" })
+  await form.getByRole("combobox", { name: "Ajouter un produit" }).fill(name)
+  await form.getByLabel("Emplacement").selectOption("fridge")
+  await form.getByRole("button", { name: "Ajouter", exact: true }).click()
+  const row = page.getByRole("listitem").filter({ hasText: name })
+  await expect(row.getByText("Date inconnue")).toBeVisible()
+
+  await row.getByRole("button", { name: `Indiquer la date : ${name}` }).click()
+  const question = row.getByRole("form", { name: /^Date sur l’emballage/ })
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
+  await question.getByRole("button", { pressed: false }).nth(3).click()
+  await expect(row.getByText(/^À consommer jusqu’au /)).toBeVisible()
+  await page.reload()
+  await expect(row.getByText(/^À consommer jusqu’au /)).toBeVisible()
+  await row.getByRole("button", { name: `Fini : ${name}` }).click()
+  await expect(row).toHaveCount(0)
+})

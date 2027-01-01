@@ -162,6 +162,13 @@
       "when": 1798464014411,
       "tag": "0022_barcodes",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798840504057,
+      "tag": "0023_use_by",
+      "breakpoints": true
     }
   ]
 }

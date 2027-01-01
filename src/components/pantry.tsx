@@ -13,7 +13,9 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button"
 import { FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { UseByLine } from "@/components/use-by"
 import type { Formatter } from "@/lib/regional"
+import type { Day } from "@/meals/week"
 import { amountLabel, locationLabels } from "@/pantry/labels"
 import { type Location, locations } from "@/pantry/names"
 import type {
@@ -46,6 +48,7 @@ export function Pantry({
   names,
   toPutAway,
   restock,
+  today,
   format,
   actions,
 }: {
@@ -56,6 +59,7 @@ export function Pantry({
   toPutAway: number
   /** The products to buy again. */
   restock: Restock[]
+  today: Day
   format: Formatter
   actions: PantryActions
 }) {
@@ -196,6 +200,7 @@ export function Pantry({
             <StockRow
               key={item.id}
               item={item}
+              today={today}
               format={format}
               busy={busy}
               rule={restock.find(({ key }) => key === item.key) ?? null}
@@ -349,6 +354,7 @@ function AddStock({
 /** Used or finished with one tap. Its name opens what can be corrected. */
 function StockRow({
   item,
+  today,
   format,
   busy,
   rule,
@@ -356,6 +362,7 @@ function StockRow({
   onRestock,
 }: {
   item: StockItem
+  today: Day
   format: Formatter
   busy: boolean
   /** When it is to buy again. */
@@ -450,6 +457,22 @@ function StockRow({
             {m.pantry_confirm()}
           </Button>
         </div>
+      )}
+      {/* What keeps for long only has a date for those who want one. */}
+      {(item.useBy || isOpen) && (
+        <UseByLine
+          name={name}
+          useBy={item.useBy}
+          today={today}
+          format={format}
+          busy={busy}
+          onSave={(useBy) =>
+            onChange(
+              { type: "date", useBy },
+              useBy ? m.use_by_saved({ name }) : m.use_by_removed({ name })
+            )
+          }
+        />
       )}
       {isOpen && (
         <CorrectStock

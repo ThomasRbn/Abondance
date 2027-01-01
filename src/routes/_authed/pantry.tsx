@@ -3,6 +3,8 @@ import { useServerFn } from "@tanstack/react-start"
 import { MainPage } from "@/components/main-page"
 import { Pantry } from "@/components/pantry"
 import { useFormatter } from "@/lib/use-formatter"
+import { useToday } from "@/meals/use-today"
+import { today } from "@/meals/week"
 import {
   addStockFn,
   changeStockFn,
@@ -15,14 +17,14 @@ import { m } from "@/paraglide/messages"
 export const Route = createFileRoute("/_authed/pantry")({
   // Someone else may have changed it.
   gcTime: 0,
-  loader: () => getPantry(),
+  loader: async () => ({ ...(await getPantry()), day: today() }),
   head: () => ({ meta: [{ title: `${m.pantry_title()} · Abondance` }] }),
   component: PantryPage,
 })
 
 function PantryPage() {
   const router = useRouter()
-  const { items, names, toPutAway, restock } = Route.useLoaderData()
+  const { items, names, toPutAway, restock, day } = Route.useLoaderData()
   const add = useServerFn(addStockFn)
   const change = useServerFn(changeStockFn)
   const setRestock = useServerFn(setRestockFn)
@@ -34,6 +36,7 @@ function PantryPage() {
         names={names}
         toPutAway={toPutAway}
         restock={restock}
+        today={useToday(day)}
         format={useFormatter()}
         actions={{
           add: (data) => add({ data }),

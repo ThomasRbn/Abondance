@@ -210,7 +210,7 @@ Site content is treated as data, never as instructions. Abondance never places a
 - The same groceries can only be added to stock once, however many people confirm them.
 - What was bought is proposed with the size and count of the online cart, when it can be read, or else with the amount that was needed. Its location is the last one used, or the usual one of its aisle.
 - What was not received goes back to the shopping list, for the amount that was needed. What nobody wants to track is ignored.
-- A use-by date is optional and records whether it was entered or estimated.
+- A use-by date is optional. Only a date read on the package is saved. An estimate is worked out when the pantry is shown, so it can never pass for an entered date.
 
 ### Fast pantry
 
@@ -252,8 +252,10 @@ A barcode identifies a product and often its size, but **contains neither the us
 **Dates**
 
 - Long-life products: no date asked.
-- Common fresh products: date estimated from the ingredient and location, shown as an estimate.
+- Common fresh products: date estimated from the ingredient and location, shown as an estimate. Only a short list of products is estimated, by their own name rather than that of their ingredient: see `src/pantry/use-by.ts`. Once opened, a dairy product has no estimate any more.
 - Meat, fish and other high-risk products: **never estimated**. The label date is asked for, in two taps or by photo. Without an answer, the product shows "unknown date".
+- In the fridge, a dairy product out of that list, or a product without an aisle, shows "unknown date" too: nobody said that it is safe.
+- Any product can have a date. It belongs to one package, and stays with it when it is opened, moved or corrected.
 
 ## 5. Connectors
 
@@ -321,7 +323,7 @@ Logical model, to be implemented with the stack chosen in [decision 0001](decisi
 | **Planned meal**         | optional date, servings, status (planned, cooked)                                                                       | recipe                                            |
 | **Shopping trip**        | status (in progress, ordered, picked up), dates                                                                         | items, cart runs                                  |
 | **Shopping item**        | free name, quantity, unit, origin (calculated, manual), correction, checked                                             | shopping trip, optional ingredient, related meals |
-| **Stock item**           | name, location, quantity or level (full, opened, almost empty), finished, uncertain. Later: use-by date, date source    | ingredient, optional barcode                      |
+| **Stock item**           | name, location, quantity or level (full, opened, almost empty), finished, uncertain, date read on the package           | ingredient, optional barcode                      |
 | **Restock level**        | name, amount or almost empty, date of the last answer                                                                   | ingredient or free name                           |
 | **Stock movement**       | state before and after, reason (entry, use, correction, card, cooking, shopping, scan), date, date undone               | stock item, meal or shopping trip                 |
 | **Store**                | retailer, URL. Its connector, if any, is found from the URL                                                             |                                                   |

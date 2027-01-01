@@ -68,7 +68,6 @@ export async function listStock(
       updatedAt: stockItem.updatedAt,
       createdAt: stockItem.createdAt,
       aisle: ingredient.aisle,
-      ingredientName: ingredient.name,
     })
     .from(stockItem)
     .leftJoin(ingredientName, eq(ingredientName.key, stockItem.key))
@@ -86,7 +85,7 @@ export async function listStock(
       useBy: expiryOf({
         entered: state.useBy,
         aisle,
-        names: state.ingredientName ? [name, state.ingredientName] : [name],
+        name,
         location,
         level: state.level,
         addedAt: state.createdAt,

@@ -637,7 +637,7 @@
   "use_by_unknown": "Date inconnue",
   "use_by_none": "Pas de date",
   "use_by_enter": "Indiquer la date",
-  "use_by_change": "Changer la date",
+  "use_by_change": "Changer",
   "use_by_enter_named": "Indiquer la date : {name}",
   "use_by_change_named": "Changer la date : {name}",
   "use_by_question": "Date sur l’emballage",

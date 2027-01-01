@@ -17,6 +17,7 @@ import {
   chooseProduct,
   deleteProvider,
   readAiSettings,
+  readDateFromPhoto,
   readingModels,
   readRecipeFromPhotos,
   saveProvider,
@@ -252,4 +253,18 @@ describe.skipIf(!testDatabaseUrl)("the AI configuration", () => {
       })
     }
   )
+
+  it("asks for formats without limits, which strict services refuse", async () => {
+    await use("read_recipe", "good")
+    await use("choose_product", "good")
+    const { db } = connection
+    await readRecipeFromPhotos(db, [samplePage])
+    await readDateFromPhoto(db, samplePage, "FR")
+    await chooseProduct(db, sampleProducts)
+    expect(ai.requests).toHaveLength(3)
+    for (const { body } of ai.requests) {
+      const { schema } = body.response_format.json_schema
+      expect(JSON.stringify(schema)).not.toMatch(/"(min|max|pattern|format)/)
+    }
+  })
 })

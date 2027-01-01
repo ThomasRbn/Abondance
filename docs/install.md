@@ -58,8 +58,8 @@ All settings are in `.env`. Restart after a change: `docker compose up -d`.
 | Setting             | Default        | Meaning                                                                                               |
 | ------------------- | -------------- | ----------------------------------------------------------------------------------------------------- |
 | `POSTGRES_PASSWORD` | none, required | Database password. Letters and digits only.                                                           |
-| `AUTH_SECRET`       | auto-generated | Optional session signing secret (32+ chars). Stored in `/data/.auth-secret` when unset.               |
-| `APP_URL`           | auto-detected  | Optional public URL (`https://…`). Used to mark session cookies `Secure` when no proxy header is set. |
+| `AUTH_SECRET`       | auto-generated | Optional session signing and AI key encryption secret (32+ chars). Stored in `/data/.auth-secret` when unset. |
+| `APP_URL`           | auto-detected  | Optional public URL (`https://…`). Used to mark session cookies `Secure` when no proxy header is set.         |
 | `ABONDANCE_TAG`     | `main`         | Image version: `main` follows the latest build, `sha-<commit>` pins one.                              |
 | `ABONDANCE_ADDRESS` | `127.0.0.1`    | Where the app listens. `0.0.0.0` makes it reachable from other machines.                              |
 | `ABONDANCE_PORT`    | `3000`         | Port of the app on the server.                                                                        |
@@ -80,23 +80,35 @@ Photos are kept in the `files` volume, which the backups cover. To keep them in 
 | `S3_ACCESS_KEY_ID`     | none        | Key allowed to read, write, delete and list the bucket.   |
 | `S3_SECRET_ACCESS_KEY` | none        | Its secret.                                               |
 
-**The backups below do not cover the bucket**: protect it with the tools of your service. To move existing photos, copy the `photos` folder of the volume to the top of the bucket, then restart.
+If you set any `S3_*` variable, all four required ones (`S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`) must be set, or the app refuses to start.
+
+**The backups below do not cover the bucket**: protect it with the tools of your service. The `files` volume is still used for `/data/.auth-secret` unless `AUTH_SECRET` is set in `.env`. To move existing photos, copy the `photos` folder of the volume to the top of the bucket, then restart.
 
 Household settings, such as the country and currency, are changed in the app, in Settings.
 
-### AI
+### AI (optional)
 
-AI is optional, and is set up in the app: **Settings → Artificial intelligence**. Add a service, choose a model for each task, then use "Test": it sends a sample and checks the answer.
+AI is optional, and is set up in the app: **Settings → Artificial intelligence**. Add a service, assign a model (and an optional fallback model) to a task, save, then use **Test** — it sends a sample to each configured model and checks the answer.
 
-- **Google Gemini**: create a key in [Google AI Studio](https://aistudio.google.com/apikey). Some projects have no free tier: Google then asks you to set up billing. Recipe photos and the products to compare are sent to Google, under its terms.
-- **A local model**, with [Ollama](https://ollama.com) for example: nothing leaves your network. The address is the one the `web` and `worker` containers can reach, such as `http://192.168.1.10:11434/v1`, not `localhost`. Reading recipes needs a model that accepts images.
-- **Any other service** with an OpenAI-compatible interface that supports images and structured output (`json_schema`).
+Two tasks can be configured: **Read a recipe from photos** (requires a model that accepts images and structured output) and **Choose between products** (text-only structured output; reserved for future automatic cart filling — see [online cart](online-cart.md)).
+
+- **Google Gemini**: create a key in [Google AI Studio](https://aistudio.google.com/apikey). Selecting Google Gemini pre-fills its OpenAI-compatible address and suggests `gemini-3.5-flash-lite` with `gemini-3.1-flash-lite` as fallback. Some projects have no free tier: Google then asks you to set up billing. Recipe photos and the products to compare are sent to Google, under its terms.
+- **A local model**, with [Ollama](https://ollama.com) for example: nothing leaves your network. Use an address that the `web` and `worker` containers can reach (such as `http://<host>:11434/v1`), not `localhost`. Reading recipes needs a model that accepts images.
+- **Any other service** with an OpenAI-compatible `/chat/completions` interface supporting structured output (`json_schema`), and images for recipe reading. Redirects are not followed, so use the exact final base URL.
 
 A recipe can also be imported from a PDF. The browser turns its pages into images, so any model that reads photos can read it.
 
-Reading a recipe takes a few seconds with Gemini, and can take minutes with a local model or a busy service. The `worker` does it in the background, one recipe at a time. Its log says what went wrong: `docker compose logs worker`.
+Reading a recipe takes a few seconds with Gemini, and can take minutes with a local model or a busy service (requests time out after 3 minutes). The `worker` processes imports in the background, one recipe at a time, and automatically retries on rate limits or temporary outages (after 1, 5, 15, 30, then every 60 minutes). Its log says what went wrong: `docker compose logs worker`.
 
-The key is encrypted in the database with the server's secret (`AUTH_SECRET`, or `/data/.auth-secret`). If that secret changes, enter the key again. A backup archive holds both the database and `/data`, so anyone who has one can read the key.
+API keys are encrypted in the database with the server's secret (`AUTH_SECRET`, or `/data/.auth-secret`) and are never shown again. Changing a service's address requires entering its key again. If the server's secret changes, enter the key again. When using the auto-generated `/data/.auth-secret`, a backup archive holds both the database and `/data`, so anyone who has one can read the key.
+
+### Barcode scanning and Open Food Facts
+
+When you scan a barcode that the household has not scanned before (except store-internal codes starting with `2` or `02`), the `web` container looks it up over outgoing HTTPS at `https://world.openfoodfacts.org` (`/api/v3/product/<code>`). Only the barcode and an `Abondance/<version>` user agent are sent, capped at 15 requests per minute with a 5-second timeout. Found products are stored in PostgreSQL, so known barcodes need no internet access afterwards.
+
+If your server has no outgoing access to `world.openfoodfacts.org` (or the service is unreachable), scanning still works: unknown barcodes are simply linked manually once, then remembered.
+
+To use another Open Food Facts instance or mirror, set `OPEN_FOOD_FACTS_URL` (an `http://` or `https://` base URL) in `.env`.
 
 ## Reverse proxy and HTTPS
 
@@ -108,25 +120,38 @@ abondance.example.com {
 }
 ```
 
+Caddy sends `X-Forwarded-Proto: https` automatically so session cookies are marked `Secure`. If your proxy does not send that header, set `APP_URL=https://abondance.example.com` in `.env`.
+
 If the proxy runs on another machine, set `ABONDANCE_ADDRESS=0.0.0.0`, and allow only the proxy to reach the port with the server's firewall.
 
-HTTPS is also what lets the app be installed on a phone, with "Add to home screen", and the shopping list open without a network. Over plain HTTP, browsers refuse both.
+HTTPS is required for several features that browsers refuse over plain HTTP:
+
+- **Camera barcode scanning**: browsers block camera access over plain HTTP (without HTTPS, barcodes must be typed manually).
+- **Phone installation and offline shopping list**: "Add to home screen" and opening the shopping list without a network both require HTTPS.
+- **One-tap copy** of [online-cart](online-cart.md) instructions (falls back to manual copy over plain HTTP).
 
 ## Update
 
+Take a backup first if you want to be able to roll back cleanly, then pull and restart:
+
 ```bash
+docker compose exec backup backup
 docker compose pull
 docker compose up -d --wait
 ```
 
-Migrations run at startup. With `ABONDANCE_TAG=sha-<commit>`, change the tag first. Every published image is listed on the [package page](https://github.com/ThomasRbn/Abondance/pkgs/container/abondance).
+Migrations run at startup on `web`, and `worker` waits for `web` to become healthy. Check `/api/health` or **Settings → About** to confirm the running version.
+
+With `ABONDANCE_TAG=sha-<commit>`, update the tag in `.env` before pulling. Every published image is listed on the [package page](https://github.com/ThomasRbn/Abondance/pkgs/container/abondance) (`abondance`, `abondance-worker` and `abondance-backup` share the same tags). To roll back to an older tag whose schema differs, restore the pre-update backup (see [Restore](#restore)).
 
 For automatic updates with attestation verification, health checks, rollback and GitHub Deployments tracking, see [automatic deployment](deploy.md).
 
-To check that an image was built from this repository:
+To check that the images were built from this repository:
 
 ```bash
-gh attestation verify oci://ghcr.io/thomasrbn/abondance:main --repo ThomasRbn/Abondance
+for image in abondance abondance-worker abondance-backup; do
+  gh attestation verify "oci://ghcr.io/thomasrbn/${image}:main" --repo ThomasRbn/Abondance
+done
 ```
 
 ### Adding the worker to an older installation
@@ -164,7 +189,7 @@ Logs: `docker compose logs backup`.
 
 ## Restore
 
-A restore replaces the database and the app files with those of an archive. To restore on a new server, install Abondance first, then copy the archive into its `BACKUP_DIR`.
+A restore replaces the database and the app files with those of an archive. To restore on a new server, install Abondance first (keeping the same `AUTH_SECRET` in `.env` if you set one, and the same `S3_*` settings if photos are in S3), then copy the archive into its `BACKUP_DIR`.
 
 ```bash
 docker compose stop web worker
@@ -172,9 +197,9 @@ docker compose exec backup restore /backups/abondance-20261218-033000.tar
 docker compose up -d --wait
 ```
 
-The restore refuses to run while the app is connected to the database. It reads the whole archive and restores the database aside first, so a damaged archive changes nothing. When the app starts again, it applies any migrations that are newer than the backup.
+`docker compose stop web worker` leaves `db` and `backup` running for the restore. The restore refuses to run while the app is connected to the database, and only one restore can run at a time. It reads the whole archive and restores the database and files aside first, so you need enough free disk space for a temporary copy, and a damaged archive or full disk changes nothing. If interrupted mid-switch, nothing is deleted and the script prints where the preserved database and files sit. When the app starts again, it applies any migrations that are newer than the backup.
 
-It also compares the photos in the database with their files. If some do not match, its log says which: `docker compose logs web`.
+It also compares the photos in the database with their files. If some do not match, its log says which: `docker compose logs web`. If `AUTH_SECRET` changed between the old and new servers, sessions sign out and saved AI keys must be entered again.
 
 ## Uninstall
 

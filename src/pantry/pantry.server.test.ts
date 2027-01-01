@@ -86,6 +86,94 @@ describe.skipIf(!testDatabaseUrl)("the pantry", () => {
     expect((await only()).isUncertain).toBe(false)
   })
 
+  it("keeps the date of a package through every change, and undoes it", async () => {
+    const { db } = connection
+    await createIngredient(db, {
+      name: "Poulet",
+      aisle: "meat",
+      staple: false,
+      synonyms: ["Blanc de poulet"],
+      pieceGrams: null,
+      gramsPer100Ml: null,
+    })
+    await add("Blancs de poulet")
+    expect((await only()).useBy).toEqual({ source: "unknown" })
+    const dated = await change({ type: "date", useBy: "2027-01-02" })
+    const entered = { source: "entered", day: "2027-01-02" }
+    expect((await only()).useBy).toEqual(entered)
+    const opened = await change({ type: "use", level: "opened" })
+    await change({
+      type: "correct",
+      name: "Poulet",
+      location: "freezer",
+      amount: grams(300),
+    })
+    const { id } = await only()
+    expect((await only()).useBy).toEqual(entered)
+    // Another package has its own date.
+    await change({ type: "finish" })
+    await add("Poulet")
+    expect((await only()).useBy).toEqual({ source: "unknown" })
+    expect((await only()).id).not.toBe(id)
+    // Something else happened since.
+    expect(await undo(dated)).toBe(false)
+    expect(await undo(opened)).toBe(false)
+  })
+
+  it("undoes a date, and a change made before dates existed", async () => {
+    const { db } = connection
+    await add("Jambon", { location: "fridge" })
+    const first = await change({ type: "date", useBy: "2027-01-02" })
+    const second = await change({ type: "date", useBy: null })
+    expect((await only()).useBy).toEqual({ source: "unknown" })
+    expect(await undo(second)).toBe(true)
+    expect((await only()).useBy).toMatchObject({ day: "2027-01-02" })
+    expect(await undo(first)).toBe(true)
+    expect((await only()).useBy).toEqual({ source: "unknown" })
+    const old = await change({ type: "use", level: "opened" })
+    const before = {
+      name: "Jambon",
+      location: "fridge" as const,
+      quantity: null,
+      unit: null,
+      level: "full" as const,
+      isFinished: false,
+    }
+    await db
+      .update(stockMovement)
+      .set({ before })
+      .where(eq(stockMovement.id, old ?? 0))
+    expect(await undo(old)).toBe(true)
+    expect(await only()).toMatchObject({
+      amount: full,
+      useBy: { source: "unknown" },
+    })
+  })
+
+  it("estimates from the ingredient, and saves no estimate", async () => {
+    const { db } = connection
+    await createIngredient(db, {
+      name: "Œufs",
+      aisle: "dairy",
+      staple: false,
+      synonyms: ["Oeufs fermiers"],
+      pieceGrams: null,
+      gramsPer100Ml: null,
+    })
+    await add("Oeufs fermiers")
+    expect((await only()).useBy?.source).toBe("estimated")
+    const [row] = await db.select({ useBy: stockItem.useBy }).from(stockItem)
+    expect(row?.useBy).toBeNull()
+  })
+
+  it("refuses what is not a date", () => {
+    const id = "00000000-0000-4000-8000-000000000000"
+    for (const useBy of ["", "2027-02-30", "0027-01-02", "tomorrow", 3]) {
+      const input = { id, change: { type: "date", useBy } }
+      expect(changeSchema.safeParse(input).success).toBe(false)
+    }
+  })
+
   it("puts things where they usually go", async () => {
     const { db } = connection
     await createIngredient(db, {

@@ -1,9 +1,11 @@
 import { z } from "zod"
 import type { Aisle } from "@/ingredients/aisles"
+import { daySchema } from "@/meals/week"
 import { ingredientSchema } from "@/recipes/recipes.schema"
 import { units } from "@/recipes/units"
 import { barcodeOf } from "./barcode"
 import { levels, locations } from "./names"
+import type { UseBy } from "./use-by"
 
 const { name } = ingredientSchema.shape
 const quantity = ingredientSchema.shape.quantity.unwrap()
@@ -71,6 +73,8 @@ export const changeSchema = z.object({
     /** Still there, as the pantry says. */
     z.object({ type: z.literal("confirm") }),
     z.object({ type: z.literal("correct"), name, amount, location }),
+    /** The date on the package. Null when it was wrong. */
+    z.object({ type: z.literal("date"), useBy: daySchema.nullable() }),
   ]),
 })
 
@@ -135,4 +139,6 @@ export type StockItem = {
   amount: StockAmount
   /** Old, or in doubt: someone has to look. */
   isUncertain: boolean
+  /** Null when its date does not matter. */
+  useBy: UseBy | null
 }

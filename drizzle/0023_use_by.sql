@@ -1,0 +1,1 @@
+ALTER TABLE "stock_item" ADD COLUMN "use_by" date;

@@ -20,6 +20,7 @@ import type {
   StockAmount,
   StockItem,
 } from "./pantry.schema"
+import { expiryOf } from "./use-by"
 
 const columnsOf = (amount: StockAmount) =>
   amount.tracking === "exact"
@@ -44,6 +45,7 @@ const stateColumns = {
   level: stockItem.level,
   isFinished: stockItem.isFinished,
   isUncertain: stockItem.isUncertain,
+  useBy: stockItem.useBy,
 }
 
 /** In doubt since a meal, or because nobody said anything for too long. */
@@ -64,7 +66,9 @@ export async function listStock(
       id: stockItem.id,
       key: sql<string>`coalesce(${ingredientName.ingredientId}::text, ${stockItem.key})`,
       updatedAt: stockItem.updatedAt,
+      createdAt: stockItem.createdAt,
       aisle: ingredient.aisle,
+      ingredientName: ingredient.name,
     })
     .from(stockItem)
     .leftJoin(ingredientName, eq(ingredientName.key, stockItem.key))
@@ -79,6 +83,14 @@ export async function listStock(
       location,
       amount: amountOf(state),
       isUncertain: isInDoubt({ ...state, location }),
+      useBy: expiryOf({
+        entered: state.useBy,
+        aisle,
+        names: state.ingredientName ? [name, state.ingredientName] : [name],
+        location,
+        level: state.level,
+        addedAt: state.createdAt,
+      }),
     }))
     .sort(
       (a, b) =>
@@ -163,6 +175,7 @@ const write = (tx: Transaction, id: string, state: StockState) =>
     .set({
       ...state,
       isUncertain: state.isUncertain ?? false,
+      useBy: state.useBy ?? null,
       key: ingredientKey(state.name),
     })
     .where(eq(stockItem.id, id))
@@ -174,7 +187,9 @@ const write = (tx: Transaction, id: string, state: StockState) =>
 export function changeStock(
   db: Database | Transaction,
   { id, change }: ChangeInput,
-  reason: MovementReason = change.type === "correct" ? "correction" : "use",
+  reason: MovementReason = change.type === "correct" || change.type === "date"
+    ? "correction"
+    : "use",
   mealId: string | null = null
 ): Promise<number | null> {
   return db.transaction(async (tx) => {
@@ -194,6 +209,8 @@ export function changeStock(
           }
         case "finish":
           return { ...known, isFinished: true }
+        case "date":
+          return { ...known, useBy: change.useBy }
         case "correct":
           return {
             ...known,

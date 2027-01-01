@@ -369,3 +369,35 @@ test("reads the pages of a PDF", async ({ page }) => {
   await removeAi(page)
   expect(errors).toEqual([])
 })
+
+test("proposes the date on a package from its photo", async ({
+  page,
+}, testInfo) => {
+  const name = `Terrine ${testInfo.project.name}`
+  await signInAsDefault(page)
+  await removeAi(page)
+  await addAi(page)
+  await page.goto("/pantry")
+  await page.waitForLoadState("networkidle")
+  const form = page.getByRole("form", { name: "Ajouter un produit" })
+  await form.getByRole("combobox", { name: "Ajouter un produit" }).fill(name)
+  await form.getByLabel("Emplacement").selectOption("fridge")
+  await form.getByRole("button", { name: "Ajouter", exact: true }).click()
+  const row = page.getByRole("listitem").filter({ hasText: name })
+  await row.getByRole("button", { name: `Indiquer la date : ${name}` }).click()
+  const picker = page.waitForEvent("filechooser")
+  await row.getByRole("button", { name: "Lire la date en photo" }).click()
+  await (await picker).setFiles({
+    name: "date.jpg",
+    mimeType: "image/jpeg",
+    buffer: await phonePhoto(),
+  })
+  await expect(row.getByText(/05\/01\/31/)).toBeVisible()
+  await expect(row.getByLabel("Autre date")).toHaveValue("2031-01-05")
+  // Nothing is saved until someone has checked it.
+  await expect(row.getByText("Date inconnue")).toBeVisible()
+  await row.getByRole("button", { name: "Enregistrer", exact: true }).click()
+  await expect(row.getByText(/^À consommer jusqu’au .*2031/)).toBeVisible()
+  await row.getByRole("button", { name: `Fini : ${name}` }).click()
+  await removeAi(page)
+})

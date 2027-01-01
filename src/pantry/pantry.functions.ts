@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
+import { readingModels } from "@/ai/ai.server"
 import { requireCurrentSession } from "@/auth/session.server"
 import { getDb } from "@/db/index.server"
 import { getLocale } from "@/paraglide/runtime"
@@ -24,13 +25,15 @@ import { listRestock, setRestock } from "./restock.server"
 
 export const getPantry = createServerFn({ method: "GET" }).handler(async () => {
   await requireCurrentSession()
-  const [items, names, toPutAway, restock] = await Promise.all([
+  const [items, names, toPutAway, restock, models] = await Promise.all([
     listStock(getDb(), getLocale()),
     knownNames(getDb(), getLocale()),
     countPurchases(getDb()),
     listRestock(getDb(), getLocale()),
+    readingModels(getDb()),
   ])
-  return { items, names, toPutAway, restock }
+  const canReadDates = models.length > 0
+  return { items, names, toPutAway, restock, canReadDates }
 })
 
 export const getPurchases = createServerFn({ method: "GET" }).handler(

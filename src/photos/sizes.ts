@@ -24,3 +24,9 @@ export const photoSizeNames = [
   "medium",
   "large",
 ] as const satisfies readonly PhotoSize[]
+
+/**
+ * A page on another site cannot send this header: the browser would ask for
+ * permission first, and gets none.
+ */
+export const sentHeader = "X-Abondance"

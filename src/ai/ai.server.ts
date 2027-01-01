@@ -17,12 +17,15 @@ import { decryptKey, encryptKey } from "./key.server"
 import { type AiTask, aiTasks } from "./names"
 import { samplePage, sampleProducts } from "./sample"
 import {
+  type CopiedDate,
   type CopiedRecipe,
   chooseProductInstructions,
+  copiedDateSchema,
   copiedRecipeSchema,
   type ProductChoice,
   type ProductChoiceInput,
   productChoiceSchema,
+  readDateInstructions,
   readRecipeInstructions,
 } from "./tasks"
 
@@ -203,6 +206,21 @@ export async function readRecipeFromPhotos(
   const result = await run(db, "read_recipe", request, model)
   return result.ok ? { ...result, data: convertRecipe(result.data) } : result
 }
+
+/** Reads the date on a package, with the models that read the recipes. */
+export const readDateFromPhoto = (
+  db: Database,
+  photo: AiImage,
+  /** Says whether the day or the month comes first. */
+  region: string
+): Promise<AiResult<CopiedDate>> =>
+  run(db, "read_recipe", {
+    name: "package_date",
+    instructions: readDateInstructions,
+    text: `Copy the date. Country: ${region}.`,
+    images: [photo],
+    schema: copiedDateSchema,
+  })
 
 /** The models that can read a recipe, the fallback one first. */
 export async function readingModels(db: Database): Promise<string[]> {

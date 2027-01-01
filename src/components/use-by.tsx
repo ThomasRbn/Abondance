@@ -1,12 +1,18 @@
+import { CameraIcon } from "@phosphor-icons/react"
 import { cn } from "cn"
-import { useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
+import { aiErrorMessage } from "@/components/ai-error"
 import { Button } from "@/components/ui/button"
 import { FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import type { Formatter } from "@/lib/regional"
 import { addDays, type Day, dateOf, daySchema } from "@/meals/week"
+import type { DateAnswer } from "@/pantry/package-date"
 import type { UseBy } from "@/pantry/use-by"
 import { m } from "@/paraglide/messages"
+import { photoTypes } from "@/photos/sizes"
+
+export type ReadDate = (photo: File, signal: AbortSignal) => Promise<DateAnswer>
 
 /** What is risky rarely keeps longer: its date is two taps away. */
 const nearDays = Array.from({ length: 14 }, (_, index) => index)
@@ -44,6 +50,7 @@ export function UseByLine({
   name,
   useBy,
   today,
+  readDate,
   format,
   busy,
   onSave,
@@ -52,6 +59,8 @@ export function UseByLine({
   /** Null when it does not matter. */
   useBy: UseBy | null
   today: Day
+  /** Null without an AI that reads photos. */
+  readDate: ReadDate | null
   format: Formatter
   busy: boolean
   /** Whether it was saved. */
@@ -62,14 +71,60 @@ export function UseByLine({
   const other = useRef<HTMLInputElement>(null)
   const [isAsking, setIsAsking] = useState(false)
   const [isInvalid, setIsInvalid] = useState(false)
+  const picker = useRef<HTMLInputElement>(null)
+  const reading = useRef<AbortController | null>(null)
+  const [isReading, setIsReading] = useState(false)
+  /** What the photo says, or why it says nothing. */
+  const [photoNote, setPhotoNote] = useState<string | null>(null)
+  useEffect(() => () => reading.current?.abort(), [])
   const entered = useBy?.source === "entered" ? useBy.day : null
   const isPassed =
     useBy !== null && useBy.source !== "unknown" && useBy.day < today
 
+  function forgetPhoto() {
+    reading.current?.abort()
+    setIsReading(false)
+    setPhotoNote(null)
+  }
+
   async function save(day: Day | null) {
     if (busy) return
     setIsInvalid(false)
+    forgetPhoto()
     if (await onSave(day)) setIsAsking(false)
+  }
+
+  /** Fills the field, and leaves it to people to check and save. */
+  async function read(photo: File) {
+    if (!readDate) return
+    forgetPhoto()
+    setIsInvalid(false)
+    setIsReading(true)
+    const controller = new AbortController()
+    reading.current = controller
+    let note: string
+    try {
+      const answer = await readDate(photo, controller.signal)
+      if (controller.signal.aborted) return
+      setIsInvalid(false)
+      if (answer.status === "read") {
+        note = m.use_by_photo_read({ text: answer.printed })
+        if (other.current) {
+          other.current.value = answer.day
+          other.current.focus()
+        }
+      } else {
+        note =
+          answer.status === "none"
+            ? m.use_by_photo_none()
+            : aiErrorMessage(answer.error)
+      }
+    } catch {
+      if (controller.signal.aborted) return
+      note = m.use_by_photo_failed()
+    }
+    setPhotoNote(note)
+    setIsReading(false)
   }
 
   return (
@@ -101,6 +156,7 @@ export function UseByLine({
           aria-controls={isAsking ? `${id}-form` : undefined}
           onClick={() => {
             setIsInvalid(false)
+            forgetPhoto()
             setIsAsking(!isAsking)
           }}
         >
@@ -147,6 +203,44 @@ export function UseByLine({
               )
             })}
           </div>
+          {readDate && (
+            <>
+              <input
+                ref={picker}
+                type="file"
+                accept={photoTypes}
+                capture="environment"
+                hidden
+                aria-label={m.use_by_photo()}
+                onChange={({ target }) => {
+                  const [photo] = target.files ?? []
+                  // The same photo can be chosen again.
+                  target.value = ""
+                  if (photo) void read(photo)
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11"
+                aria-disabled={busy || isReading}
+                onClick={() => {
+                  if (!busy && !isReading) picker.current?.click()
+                }}
+              >
+                <CameraIcon aria-hidden="true" />
+                {isReading ? m.use_by_photo_reading() : m.use_by_photo()}
+              </Button>
+            </>
+          )}
+          {/* Always there: what appears with its text may not be read out. */}
+          <p
+            id={`${id}-photo`}
+            role="status"
+            className="text-sm wrap-anywhere empty:-mt-3"
+          >
+            {photoNote}
+          </p>
           <div className="flex flex-col gap-1">
             <FieldLabel
               htmlFor={`${id}-other`}
@@ -166,7 +260,13 @@ export function UseByLine({
                 max="2999-12-31"
                 defaultValue={entered ?? ""}
                 aria-invalid={isInvalid ? true : undefined}
-                aria-describedby={isInvalid ? `${id}-problem` : undefined}
+                aria-describedby={
+                  isInvalid
+                    ? `${id}-problem`
+                    : photoNote
+                      ? `${id}-photo`
+                      : undefined
+                }
               />
               <Button
                 type="submit"
@@ -202,6 +302,7 @@ export function UseByLine({
               variant="ghost"
               className="h-11"
               onClick={() => {
+                forgetPhoto()
                 setIsAsking(false)
                 toggle.current?.focus()
               }}

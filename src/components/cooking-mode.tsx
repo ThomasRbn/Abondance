@@ -6,7 +6,7 @@ import {
   TimerIcon,
   XIcon,
 } from "@phosphor-icons/react"
-import { Link } from "@tanstack/react-router"
+import { Link, useBlocker } from "@tanstack/react-router"
 import { cn } from "cn"
 import { useEffect, useRef, useState } from "react"
 import { Ingredients } from "@/components/recipe-ingredients"
@@ -44,6 +44,13 @@ export function CookingMode({
   const [failed, setFailed] = useState(false)
   const { timers, start, stop } = useTimers()
   useScreenOn()
+  // Something may be in the oven.
+  const isTiming = () => timers.some(({ left }) => left > 0)
+  useBlocker({
+    shouldBlockFn: () =>
+      isTiming() && !window.confirm(m.cooking_leave_timers()),
+    enableBeforeUnload: isTiming,
+  })
   const title = useRef<HTMLHeadingElement>(null)
   const shown = useRef(position)
   const step = steps[position - 1]

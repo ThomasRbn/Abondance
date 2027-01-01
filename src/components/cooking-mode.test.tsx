@@ -14,7 +14,12 @@ import type { RecipeStep } from "@/recipes/recipes.schema"
 import { formatCountdown } from "@/recipes/use-timers"
 import { CookingMode } from "./cooking-mode"
 
+let blocker: { shouldBlockFn: () => boolean; enableBeforeUnload: () => boolean }
+
 vi.mock("@tanstack/react-router", () => ({
+  useBlocker: (options: typeof blocker) => {
+    blocker = options
+  },
   Link: ({ children }: { children: React.ReactNode }) => (
     <a href="/recipe">{children}</a>
   ),
@@ -117,6 +122,26 @@ it("keeps timers running on other steps, and says when they end", async () => {
   expect(screen.queryByText("Time is up")).toBeNull()
   expect(within(timers).getAllByRole("listitem")).toHaveLength(1)
   expect(button(/^Start the timer/)).toBeTruthy()
+})
+
+it("asks before leaving only while a timer runs", async () => {
+  const confirm = vi.fn(() => false)
+  vi.stubGlobal("confirm", confirm)
+  show()
+  click("Next")
+  click("Next")
+  expect(blocker.shouldBlockFn()).toBe(false)
+  expect(blocker.enableBeforeUnload()).toBe(false)
+  click(/^Start the timer/)
+  expect(blocker.shouldBlockFn()).toBe(true)
+  expect(blocker.enableBeforeUnload()).toBe(true)
+  confirm.mockReturnValue(true)
+  expect(blocker.shouldBlockFn()).toBe(false)
+  confirm.mockClear()
+  await pass(90)
+  expect(blocker.shouldBlockFn()).toBe(false)
+  expect(confirm).not.toHaveBeenCalled()
+  vi.unstubAllGlobals()
 })
 
 it("is right again after the phone has slept", async () => {

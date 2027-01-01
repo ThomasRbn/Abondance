@@ -90,6 +90,7 @@
   "recipe_step_speed_value": "speed {speed}",
   "cooking_start": "Cook",
   "cooking_leave": "Leave",
+  "cooking_leave_timers": "A timer is still running. Leave and stop it?",
   "cooking_step": "Step {step}",
   "cooking_step_of": "Step {step} of {total}",
   "cooking_previous": "Previous",

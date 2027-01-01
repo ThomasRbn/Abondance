@@ -101,7 +101,7 @@ If the retailer has no connector, or it is broken, Abondance provides a prompt f
 **Cooking mode** opens from a recipe: its ingredients, then one step at a time in large text, with the settings of the appliance.
 
 - The screen stays on, where the browser allows it. It needs HTTPS.
-- A step with a duration offers a timer. Several can run at once, whatever step is shown. They ring and say so when they end. Leaving the recipe stops them.
+- A step with a duration offers a timer. Several can run at once, whatever step is shown. They ring and say so when they end. Leaving the recipe stops them, after asking.
 - "I cooked it", at the end, is about the meal planned for today, or else one without a date. If there is none, the recipe is added to today as cooked.
 
 ## 4. Business rules

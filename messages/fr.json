@@ -90,6 +90,7 @@
   "recipe_step_speed_value": "vitesse {speed}",
   "cooking_start": "Cuisiner",
   "cooking_leave": "Quitter",
+  "cooking_leave_timers": "Un minuteur tourne encore. Quitter et l’arrêter ?",
   "cooking_step": "Étape {step}",
   "cooking_step_of": "Étape {step} sur {total}",
   "cooking_previous": "Précédent",

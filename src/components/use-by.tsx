@@ -78,9 +78,12 @@ export function UseByLine({
         <p
           className={cn(
             "min-w-0 text-sm text-muted-foreground",
-            (isPassed || useBy?.source === "unknown") &&
-              "font-medium text-warning-ink",
-            isPassed && entered && "text-destructive"
+            useBy && "rounded-lg border border-transparent px-2 py-0.5",
+            // An estimate never looks like a date someone read.
+            useBy?.source === "estimated" && "border-dashed border-current",
+            useBy?.source === "unknown" && "px-0 font-medium text-warning-ink",
+            entered && "bg-secondary font-medium text-foreground",
+            isPassed && "bg-warning-soft font-medium text-warning-ink"
           )}
         >
           {textOf(useBy, today, format)}

@@ -33,18 +33,18 @@ const actions = {
 }
 let waiting = 0
 let restock: Restock[] = []
-const show = (...items: StockItem[]) =>
-  render(
-    <Pantry
-      items={items}
-      names={["Rice"]}
-      toPutAway={waiting}
-      restock={restock}
-      today="2026-12-30"
-      format={createFormatter("en", { region: "FR", currency: "EUR" })}
-      actions={actions}
-    />
-  )
+const pantryOf = (items: StockItem[]) => (
+  <Pantry
+    items={items}
+    names={["Rice"]}
+    toPutAway={waiting}
+    restock={restock}
+    today="2026-12-30"
+    format={createFormatter("en", { region: "FR", currency: "EUR" })}
+    actions={actions}
+  />
+)
+const show = (...items: StockItem[]) => render(pantryOf(items))
 const button = (name: string) => screen.getByRole("button", { name })
 const adding = () => within(screen.getByRole("form", { name: "Add a product" }))
 
@@ -344,4 +344,16 @@ it("offers a date for what keeps for long only once it is opened", async () => {
   await user.click(screen.getByRole("button", { name: /^Rice/ }))
   expect(screen.getByText("No date")).toBeTruthy()
   expect(button("Enter the date: Rice")).toBeTruthy()
+})
+
+it("follows a date undone while its question is open", async () => {
+  const user = userEvent.setup()
+  const ham = (day: string) =>
+    item("Ham", { useBy: { source: "entered", day } })
+  const { rerender } = show(ham("2027-01-05"))
+  await user.click(button("Change the date: Ham"))
+  rerender(pantryOf([ham("2027-01-02")]))
+  expect(screen.getByLabelText<HTMLInputElement>("Another date").value).toBe(
+    "2027-01-02"
+  )
 })

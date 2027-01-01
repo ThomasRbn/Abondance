@@ -637,7 +637,7 @@
   "use_by_unknown": "Unknown date",
   "use_by_none": "No date",
   "use_by_enter": "Enter the date",
-  "use_by_change": "Change the date",
+  "use_by_change": "Change",
   "use_by_enter_named": "Enter the date: {name}",
   "use_by_change_named": "Change the date: {name}",
   "use_by_question": "Date on the package",

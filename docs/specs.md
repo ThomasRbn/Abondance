@@ -252,7 +252,7 @@ A barcode identifies a product and often its size, but **contains neither the us
 **Dates**
 
 - Long-life products: no date asked.
-- Common fresh products: date estimated from the ingredient and location, shown as an estimate. Only a short list of products is estimated: see `src/pantry/use-by.ts`. Once opened, a dairy product has no estimate any more.
+- Common fresh products: date estimated from the ingredient and location, shown as an estimate. Only a short list of products is estimated, by their own name rather than that of their ingredient: see `src/pantry/use-by.ts`. Once opened, a dairy product has no estimate any more.
 - Meat, fish and other high-risk products: **never estimated**. The label date is asked for, in two taps or by photo. Without an answer, the product shows "unknown date".
 - In the fridge, a dairy product out of that list, or a product without an aisle, shows "unknown date" too: nobody said that it is safe.
 - Any product can have a date. It belongs to one package, and stays with it when it is opened, moved or corrected.

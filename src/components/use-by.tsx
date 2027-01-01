@@ -156,6 +156,8 @@ export function UseByLine({
             </FieldLabel>
             <div className="flex gap-2">
               <Input
+                // Another date, after an undo, replaces the old one.
+                key={entered}
                 ref={other}
                 id={`${id}-other`}
                 type="date"

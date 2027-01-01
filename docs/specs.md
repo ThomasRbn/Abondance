@@ -325,7 +325,7 @@ Logical model, to be implemented with the stack chosen in [decision 0001](decisi
 | **Planned meal**         | optional date, servings, status (planned, cooked)                                                                       | recipe                                            |
 | **Shopping trip**        | status (in progress, ordered, picked up), dates                                                                         | items, cart runs                                  |
 | **Shopping item**        | free name, quantity, unit, origin (calculated, manual), correction, checked                                             | shopping trip, optional ingredient, related meals |
-| **Stock item**           | name, location, quantity or level (full, opened, almost empty), finished, uncertain. Later: use-by date, date source    | ingredient, optional barcode                      |
+| **Stock item**           | name, location, quantity or level (full, opened, almost empty), finished, uncertain, date read on the package           | ingredient, optional barcode                      |
 | **Restock level**        | name, amount or almost empty, date of the last answer                                                                   | ingredient or free name                           |
 | **Stock movement**       | state before and after, reason (entry, use, correction, card, cooking, shopping, scan), date, date undone               | stock item, meal or shopping trip                 |
 | **Store**                | retailer, URL. Its connector, if any, is found from the URL                                                             |                                                   |

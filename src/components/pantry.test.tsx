@@ -409,7 +409,9 @@ it.each([
     expect(screen.getByLabelText<HTMLInputElement>("Another date").value).toBe(
       ""
     )
-    expect(button("Read the date from a photo").ariaDisabled).not.toBe("true")
+    expect(
+      button("Read the date from a photo").getAttribute("aria-disabled")
+    ).not.toBe("true")
   }
 )
 

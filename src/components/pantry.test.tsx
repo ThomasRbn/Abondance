@@ -35,19 +35,19 @@ const actions = {
 let waiting = 0
 let readDate: ReadDate | null = null
 let restock: Restock[] = []
-const show = (...items: StockItem[]) =>
-  render(
-    <Pantry
-      items={items}
-      names={["Rice"]}
-      toPutAway={waiting}
-      restock={restock}
-      today="2026-12-30"
-      readDate={readDate}
-      format={createFormatter("en", { region: "FR", currency: "EUR" })}
-      actions={actions}
-    />
-  )
+const pantryOf = (items: StockItem[]) => (
+  <Pantry
+    items={items}
+    names={["Rice"]}
+    toPutAway={waiting}
+    restock={restock}
+    today="2026-12-30"
+    readDate={readDate}
+    format={createFormatter("en", { region: "FR", currency: "EUR" })}
+    actions={actions}
+  />
+)
+const show = (...items: StockItem[]) => render(pantryOf(items))
 const button = (name: string) => screen.getByRole("button", { name })
 const adding = () => within(screen.getByRole("form", { name: "Add a product" }))
 
@@ -381,6 +381,11 @@ it("proposes the date of a photo, and saves it only when told to", async () => {
   const field = screen.getByLabelText<HTMLInputElement>("Another date")
   expect(field.value).toBe("2027-01-05")
   expect(document.activeElement).toBe(field)
+  // What was read is said with the field.
+  const note = document.getElementById(
+    field.getAttribute("aria-describedby") ?? ""
+  )
+  expect(note?.textContent).toContain("Use by 05/01/27")
   expect(actions.change).not.toHaveBeenCalled()
   const form = within(screen.getByRole("form", { name: /^Date on/ }))
   await user.click(form.getByRole("button", { name: "Save" }))
@@ -453,4 +458,33 @@ it("shows what to use soon, without hiding unknown dates", () => {
   rerender(<div />)
   show(item("Chicken", { useBy: { source: "unknown" } }))
   expect(screen.queryByRole("region", { name: "Use soon" })).toBeNull()
+})
+
+it("follows a date undone while its question is open", async () => {
+  const user = userEvent.setup()
+  const ham = (day: string) =>
+    item("Ham", { useBy: { source: "entered", day } })
+  const { rerender } = show(ham("2027-01-05"))
+  await user.click(button("Change the date: Ham"))
+  rerender(pantryOf([ham("2027-01-02")]))
+  expect(screen.getByLabelText<HTMLInputElement>("Another date").value).toBe(
+    "2027-01-02"
+  )
+})
+
+it("takes back an error once the photo gives a date", async () => {
+  const user = userEvent.setup()
+  let finish: (answer: Awaited<ReturnType<ReadDate>>) => void = () => {}
+  readDate = () =>
+    new Promise((resolve) => {
+      finish = resolve
+    })
+  show(item("Chicken", { useBy: { source: "unknown" } }))
+  await takePhoto(user)
+  const form = within(screen.getByRole("form", { name: /^Date on/ }))
+  await user.click(form.getByRole("button", { name: "Save" }))
+  expect(form.getByText("Enter a valid date.")).toBeTruthy()
+  finish({ status: "read", day: "2027-01-05", printed: "05/01/27" })
+  expect(await form.findByText(/05\/01\/27/)).toBeTruthy()
+  expect(form.queryByText("Enter a valid date.")).toBeNull()
 })

@@ -83,15 +83,18 @@ function needsDate(aisle: Aisle | null, location: Location): boolean {
 export function expiryOf({
   entered,
   aisle,
-  names,
+  name,
   location,
   level,
   addedAt,
 }: {
   entered: Day | null
   aisle: Aisle | null
-  /** What it is called, here and among the ingredients. */
-  names: readonly string[]
+  /**
+   * Its own, not that of its ingredient: raw-milk butter may well be filed
+   * under butter.
+   */
+  name: string
   location: Location
   /** Null when it is measured. */
   level: Level | null
@@ -100,14 +103,11 @@ export function expiryOf({
   if (entered) return { source: "entered", day: entered }
   // Once opened, a package does not keep as long, and nobody knows since when.
   const isOpened = level === "opened" || level === "almost_empty"
-  const known = aisle && !(aisle === "dairy" && isOpened) && fresh[aisle]
-  if (known) {
-    for (const name of names) {
-      const days = known.get(ingredientKey(name))?.[location]
-      if (days !== undefined) {
-        return { source: "estimated", day: addDays(today(addedAt), days) }
-      }
-    }
+  const known =
+    aisle && !(aisle === "dairy" && isOpened) ? fresh[aisle] : undefined
+  const days = known?.get(ingredientKey(name))?.[location]
+  if (days) {
+    return { source: "estimated", day: addDays(today(addedAt), days) }
   }
   return needsDate(aisle, location) ? { source: "unknown" } : null
 }

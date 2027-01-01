@@ -133,6 +133,7 @@ export function UseByLine({
     try {
       const answer = await readDate(photo, controller.signal)
       if (controller.signal.aborted) return
+      setIsInvalid(false)
       if (answer.status === "read") {
         note = m.use_by_photo_read({ text: answer.printed })
         if (other.current) {
@@ -247,7 +248,12 @@ export function UseByLine({
               </Button>
             </>
           )}
-          <p role="status" className="text-sm wrap-anywhere empty:hidden">
+          {/* Always there: what appears with its text may not be read out. */}
+          <p
+            id={`${id}-photo`}
+            role="status"
+            className="text-sm wrap-anywhere empty:-mt-3"
+          >
             {photoNote}
           </p>
           <div className="flex flex-col gap-1">
@@ -259,6 +265,8 @@ export function UseByLine({
             </FieldLabel>
             <div className="flex gap-2">
               <Input
+                // Another date, after an undo, replaces the old one.
+                key={entered}
                 ref={other}
                 id={`${id}-other`}
                 type="date"
@@ -267,7 +275,13 @@ export function UseByLine({
                 max="2999-12-31"
                 defaultValue={entered ?? ""}
                 aria-invalid={isInvalid ? true : undefined}
-                aria-describedby={isInvalid ? `${id}-problem` : undefined}
+                aria-describedby={
+                  isInvalid
+                    ? `${id}-problem`
+                    : photoNote
+                      ? `${id}-photo`
+                      : undefined
+                }
               />
               <Button
                 type="submit"

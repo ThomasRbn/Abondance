@@ -109,9 +109,10 @@ export const chooseProductInstructions = `You choose which product to buy in a g
 export const copiedDateSchema = z.object({
   // First, so that the model copies before it interprets.
   printed: z.string().nullable(),
-  day: z.number().int().min(1).max(31).nullable(),
-  month: z.number().int().min(1).max(12).nullable(),
-  year: z.number().int().min(0).max(2999).nullable(),
+  // Checked by dayOfCopy: strict services refuse limits in the format.
+  day: z.number().nullable(),
+  month: z.number().nullable(),
+  year: z.number().nullable(),
 })
 
 export type CopiedDate = z.infer<typeof copiedDateSchema>

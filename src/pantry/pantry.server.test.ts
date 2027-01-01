@@ -150,20 +150,24 @@ describe.skipIf(!testDatabaseUrl)("the pantry", () => {
     })
   })
 
-  it("estimates from the ingredient, and saves no estimate", async () => {
+  it("estimates by its own name only, and saves no estimate", async () => {
     const { db } = connection
     await createIngredient(db, {
-      name: "Œufs",
+      name: "Beurre",
       aisle: "dairy",
       staple: false,
-      synonyms: ["Oeufs fermiers"],
+      synonyms: ["Beurre cru"],
       pieceGrams: null,
       gramsPer100Ml: null,
     })
-    await add("Oeufs fermiers")
+    // Filed with butter, but raw milk is another matter.
+    await add("Beurre cru")
+    expect((await only()).useBy).toEqual({ source: "unknown" })
+    await change({ type: "finish" })
+    await add("Beurre")
     expect((await only()).useBy?.source).toBe("estimated")
-    const [row] = await db.select({ useBy: stockItem.useBy }).from(stockItem)
-    expect(row?.useBy).toBeNull()
+    const rows = await db.select({ useBy: stockItem.useBy }).from(stockItem)
+    expect(rows).toEqual([{ useBy: null }, { useBy: null }])
   })
 
   it("refuses what is not a date", () => {

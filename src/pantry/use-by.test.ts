@@ -6,14 +6,14 @@ import { expiryOf, type UseBy, whatToUseFirst } from "./use-by"
 const product = {
   entered: null,
   aisle: null,
-  names: ["Inconnu"],
+  name: "Inconnu",
   location: "fridge",
   level: "full",
   addedAt: new Date(2026, 11, 30, 12),
 } as const
 
 it("estimates common fresh products from what they are and where", () => {
-  const tomatoes = { ...product, aisle: "produce", names: ["Tomate"] } as const
+  const tomatoes = { ...product, aisle: "produce", name: "Tomate" } as const
   expect(expiryOf(tomatoes)).toEqual({ source: "estimated", day: "2027-01-06" })
   expect(expiryOf({ ...tomatoes, location: "cupboard" })).toEqual({
     source: "estimated",
@@ -21,10 +21,10 @@ it("estimates common fresh products from what they are and where", () => {
   })
   // Frozen, it keeps for long.
   expect(expiryOf({ ...tomatoes, location: "freezer" })).toBeNull()
-  // By the name of its ingredient too.
-  expect(
-    expiryOf({ ...product, aisle: "dairy", names: ["Bio x6", "Œufs"] })
-  ).toEqual({ source: "estimated", day: "2027-01-20" })
+  expect(expiryOf({ ...product, aisle: "dairy", name: "Œufs" })).toEqual({
+    source: "estimated",
+    day: "2027-01-20",
+  })
 })
 
 it("never estimates meat or fish, whatever they are called", () => {
@@ -33,7 +33,7 @@ it("never estimates meat or fish, whatever they are called", () => {
       for (const level of [...levels, null]) {
         for (const name of ["Poulet", "Œufs", "Beurre", "Tomates"]) {
           expect(
-            expiryOf({ ...product, aisle, location, level, names: [name] })
+            expiryOf({ ...product, aisle, location, level, name })
           ).toEqual({ source: "unknown" })
         }
       }
@@ -56,7 +56,7 @@ it("never estimates a risky product put in the wrong aisle", () => {
   ]
   for (const aisle of [...aisles, null]) {
     for (const name of risky) {
-      expect(expiryOf({ ...product, aisle, names: [name] })?.source).not.toBe(
+      expect(expiryOf({ ...product, aisle, name })?.source).not.toBe(
         "estimated"
       )
     }
@@ -72,7 +72,7 @@ it("says that the date is unknown when it matters", () => {
 })
 
 it("does not estimate an opened dairy product", () => {
-  const butter = { ...product, aisle: "dairy", names: ["Beurre"] } as const
+  const butter = { ...product, aisle: "dairy", name: "Beurre" } as const
   expect(expiryOf(butter)?.source).toBe("estimated")
   expect(expiryOf({ ...butter, level: "opened" })).toEqual({
     source: "unknown",
@@ -93,7 +93,7 @@ it("asks nothing for what keeps for long", () => {
 it("prefers the date on the package to anything else", () => {
   for (const aisle of [...aisles, null]) {
     expect(
-      expiryOf({ ...product, aisle, names: ["Œufs"], entered: "2027-02-01" })
+      expiryOf({ ...product, aisle, name: "Œufs", entered: "2027-02-01" })
     ).toEqual({ source: "entered", day: "2027-02-01" })
   }
 })

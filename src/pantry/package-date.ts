@@ -19,6 +19,10 @@ export function dayOfCopy(
   today: Day
 ): Day | null {
   if (month === null) return null
+  const isWhole = [day ?? 1, month, year ?? 0].every(
+    (value) => Number.isInteger(value) && value >= 0
+  )
+  if (!isWhole) return null
   const inYear = (full: number): Day | null => {
     // "End of March 2027" is its last day.
     const last = new Date(Date.UTC(full, month, 0)).getUTCDate()

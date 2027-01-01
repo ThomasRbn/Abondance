@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 import { aisles } from "@/ingredients/aisles"
 import { levels, locations } from "./names"
-import { expiryOf } from "./use-by"
+import { expiryOf, type UseBy, whatToUseFirst } from "./use-by"
 
 const product = {
   entered: null,
@@ -96,4 +96,35 @@ it("prefers the date on the package to anything else", () => {
       expiryOf({ ...product, aisle, names: ["Œufs"], entered: "2027-02-01" })
     ).toEqual({ source: "entered", day: "2027-02-01" })
   }
+})
+
+it("puts first what is passed or ends within three days", () => {
+  const item = (
+    name: string,
+    useBy: UseBy | null,
+    location: "fridge" | "freezer" = "fridge"
+  ) => ({ name, useBy, location })
+  const on = (day: string, source: "entered" | "estimated" = "entered") => ({
+    source,
+    day,
+  })
+  const { soon, unknown } = whatToUseFirst(
+    [
+      item("In four days", on("2027-01-03")),
+      item("In three days", on("2027-01-02", "estimated")),
+      item("Today", on("2026-12-30")),
+      item("Passed", on("2026-12-01")),
+      item("Frozen", on("2026-12-01"), "freezer"),
+      item("Chicken", { source: "unknown" }),
+      item("Frozen chicken", { source: "unknown" }, "freezer"),
+      item("Rice", null),
+    ],
+    "2026-12-30"
+  )
+  expect(soon.map(({ name }) => name)).toEqual([
+    "Passed",
+    "Today",
+    "In three days",
+  ])
+  expect(unknown.map(({ name }) => name)).toEqual(["Chicken"])
 })

@@ -13,7 +13,7 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button"
 import { FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { type ReadDate, UseByLine } from "@/components/use-by"
+import { type ReadDate, UseByBadge, UseByLine } from "@/components/use-by"
 import type { Formatter } from "@/lib/regional"
 import type { Day } from "@/meals/week"
 import { amountLabel, locationLabels } from "@/pantry/labels"
@@ -25,6 +25,7 @@ import type {
   RestockInput,
   StockItem,
 } from "@/pantry/pantry.schema"
+import { whatToUseFirst } from "@/pantry/use-by"
 import { m } from "@/paraglide/messages"
 import { limits } from "@/recipes/recipes.schema"
 
@@ -194,6 +195,7 @@ export function Pantry({
           </p>
         </div>
       )}
+      <UseFirst items={items} today={today} format={format} />
       {locations.map((location) => (
         <LocationSection
           key={location}
@@ -221,6 +223,51 @@ export function Pantry({
         onRemove={(name) => void setRestock({ name, rule: null })}
       />
     </div>
+  )
+}
+
+/** What to eat before the rest. An unknown date is never passed over. */
+function UseFirst({
+  items,
+  today,
+  format,
+}: {
+  items: StockItem[]
+  today: Day
+  format: Formatter
+}) {
+  const id = useId()
+  const { soon, unknown } = whatToUseFirst(items, today)
+  if (soon.length === 0) return null
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <h2
+        id={id}
+        className="text-[13px] font-semibold tracking-[0.06em] text-muted-foreground uppercase"
+      >
+        {m.use_first_title()}
+      </h2>
+      <ul className="divide-y divide-border-soft rounded-2xl border border-border-soft bg-card px-4">
+        {soon.map(({ id: itemId, name, useBy }) => (
+          <li
+            key={itemId}
+            className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2"
+          >
+            <span className="min-w-0 text-[15px] font-medium wrap-anywhere">
+              {name}
+            </span>
+            <UseByBadge useBy={useBy} today={today} format={format} />
+          </li>
+        ))}
+      </ul>
+      {unknown.length > 0 && (
+        <p className="text-sm text-warning-ink">
+          {unknown.length === 1
+            ? m.use_first_unknown_one()
+            : m.use_first_unknown_other({ count: unknown.length })}
+        </p>
+      )}
+    </section>
   )
 }
 

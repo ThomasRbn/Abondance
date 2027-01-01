@@ -45,6 +45,35 @@ function textOf(useBy: UseBy | null, today: Day, format: Formatter): string {
   return isPassed ? m.use_by_passed({ day }) : m.use_by_entered({ day })
 }
 
+/** The date, and how it is known: an estimate never looks certain. */
+export function UseByBadge({
+  useBy,
+  today,
+  format,
+}: {
+  useBy: UseBy | null
+  today: Day
+  format: Formatter
+}) {
+  const isPassed =
+    useBy !== null && useBy.source !== "unknown" && useBy.day < today
+  return (
+    <p
+      className={cn(
+        "min-w-0 text-sm text-muted-foreground",
+        useBy && "rounded-lg border border-transparent px-2 py-0.5",
+        useBy?.source === "estimated" && "border-dashed border-current",
+        useBy?.source === "unknown" && "px-0 font-medium text-warning-ink",
+        useBy?.source === "entered" &&
+          "bg-secondary font-medium text-foreground",
+        isPassed && "bg-warning-soft font-medium text-warning-ink"
+      )}
+    >
+      {textOf(useBy, today, format)}
+    </p>
+  )
+}
+
 /** The use-by date, how it is known, and a way to say what the package says. */
 export function UseByLine({
   name,
@@ -78,8 +107,6 @@ export function UseByLine({
   const [photoNote, setPhotoNote] = useState<string | null>(null)
   useEffect(() => () => reading.current?.abort(), [])
   const entered = useBy?.source === "entered" ? useBy.day : null
-  const isPassed =
-    useBy !== null && useBy.source !== "unknown" && useBy.day < today
 
   function forgetPhoto() {
     reading.current?.abort()
@@ -130,19 +157,7 @@ export function UseByLine({
   return (
     <div className="flex flex-col">
       <div className="flex items-center justify-between gap-3">
-        <p
-          className={cn(
-            "min-w-0 text-sm text-muted-foreground",
-            useBy && "rounded-lg border border-transparent px-2 py-0.5",
-            // An estimate never looks like a date someone read.
-            useBy?.source === "estimated" && "border-dashed border-current",
-            useBy?.source === "unknown" && "px-0 font-medium text-warning-ink",
-            entered && "bg-secondary font-medium text-foreground",
-            isPassed && "bg-warning-soft font-medium text-warning-ink"
-          )}
-        >
-          {textOf(useBy, today, format)}
-        </p>
+        <UseByBadge useBy={useBy} today={today} format={format} />
         <Button
           ref={toggle}
           variant="ghost"

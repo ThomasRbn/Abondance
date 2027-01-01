@@ -124,7 +124,8 @@ test("asks for the date of what is risky, in two taps", async ({
   await form.getByRole("combobox", { name: "Ajouter un produit" }).fill(name)
   await form.getByLabel("Emplacement").selectOption("fridge")
   await form.getByRole("button", { name: "Ajouter", exact: true }).click()
-  const row = page.getByRole("listitem").filter({ hasText: name })
+  const fridge = page.getByRole("region", { name: "Réfrigérateur" })
+  const row = fridge.getByRole("listitem").filter({ hasText: name })
   await expect(row.getByText("Date inconnue")).toBeVisible()
 
   await row.getByRole("button", { name: `Indiquer la date : ${name}` }).click()
@@ -135,6 +136,8 @@ test("asks for the date of what is risky, in two taps", async ({
   expect(overflow).toBeLessThanOrEqual(0)
   await question.getByRole("button", { pressed: false }).nth(3).click()
   await expect(row.getByText(/^À consommer jusqu’au /)).toBeVisible()
+  const soon = page.getByRole("region", { name: "À consommer bientôt" })
+  await expect(soon.getByText(name)).toBeVisible()
   await page.reload()
   await expect(row.getByText(/^À consommer jusqu’au /)).toBeVisible()
   await row.getByRole("button", { name: `Fini : ${name}` }).click()

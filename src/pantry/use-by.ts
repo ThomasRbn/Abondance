@@ -111,3 +111,29 @@ export function expiryOf({
   }
   return needsDate(aisle, location) ? { source: "unknown" } : null
 }
+
+type Dated = { location: Location; useBy: UseBy | null }
+
+/** How many days ahead something is to use soon. */
+const soonDays = 3
+
+/**
+ * What is to use first, the most urgent first, and what nobody knows the date
+ * of. What is frozen waits: its date was for the fridge.
+ */
+export function whatToUseFirst<T extends Dated>(items: T[], today: Day) {
+  const dayOf = ({ useBy }: T) =>
+    useBy && useBy.source !== "unknown" ? useBy.day : null
+  const last = addDays(today, soonDays)
+  const kept = items.filter(({ location }) => location !== "freezer")
+  return {
+    soon: kept
+      .flatMap((item) => {
+        const day = dayOf(item)
+        return day !== null && day <= last ? [{ item, day }] : []
+      })
+      .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
+      .map(({ item }) => item),
+    unknown: kept.filter(({ useBy }) => useBy?.source === "unknown"),
+  }
+}

@@ -256,6 +256,7 @@ A barcode identifies a product and often its size, but **contains neither the us
 - Meat, fish and other high-risk products: **never estimated**. The label date is asked for, in two taps or by photo. Without an answer, the product shows "unknown date".
 - A photo only proposes a date, next to what was read: someone checks and saves it. Without a year, it is read only when the day is near. Anything unclear is not read. The photo is not kept.
 - In the fridge, a dairy product out of that list, or a product without an aisle, shows "unknown date" too: nobody said that it is safe.
+- "Use soon", above the pantry, lists what is passed or ends within three days, the most urgent first. It says when other products have an unknown date. What is frozen is left out.
 - Any product can have a date. It belongs to one package, and stays with it when it is opened, moved or corrected.
 
 ## 5. Connectors

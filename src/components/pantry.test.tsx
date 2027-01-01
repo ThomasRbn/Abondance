@@ -281,7 +281,9 @@ it("never shows an estimate as certain, nor an unknown date as safe", () => {
     item("Butter", { useBy: { source: "estimated", day: "2026-12-29" } }),
     item("Rice")
   )
-  const texts = screen.getAllByRole("listitem").map((row) => row.textContent)
+  const cupboards = screen.getByRole("region", { name: "Cupboards" })
+  const rows = within(cupboards).getAllByRole("listitem")
+  const texts = rows.map((row) => row.textContent)
   expect(texts[0]).toContain("Unknown date")
   expect(texts[1]).toMatch(/Use by .*2027/)
   expect(texts[2]).toContain("Date passed: ")
@@ -441,6 +443,21 @@ it("forgets a photo whose date comes too late", async () => {
   await new Promise((resolve) => setTimeout(resolve))
   expect(screen.getByLabelText<HTMLInputElement>("Another date").value).toBe("")
   expect(screen.queryByText(/05\/01\/27/)).toBeNull()
+})
+
+it("shows what to use soon, without hiding unknown dates", () => {
+  const passed = { source: "estimated", day: "2026-12-29" } as const
+  const { rerender } = show(
+    item("Chicken", { location: "fridge", useBy: { source: "unknown" } }),
+    item("Butter", { location: "fridge", useBy: passed })
+  )
+  const soon = screen.getByRole("region", { name: "Use soon" })
+  expect(within(soon).getAllByRole("listitem")).toHaveLength(1)
+  expect(soon.textContent).toContain("Estimate passed: around ")
+  expect(soon.textContent).toContain("The date of another product is unknown")
+  rerender(<div />)
+  show(item("Chicken", { useBy: { source: "unknown" } }))
+  expect(screen.queryByRole("region", { name: "Use soon" })).toBeNull()
 })
 
 it("follows a date undone while its question is open", async () => {
